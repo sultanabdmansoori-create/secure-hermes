@@ -1,0 +1,16 @@
+sequenceDiagram
+    participant H as Hermes
+    participant GW as Gateway
+    participant V as Vault
+    participant C as Core42 gpt-4o
+    participant F as Foundry gpt-6.1-sol
+    H->>GW: POST /v1/chat/completions (stream)
+    GW->>GW: rules + dictionary + GLiNER on every message
+    GW->>C: level + residual spans (new content)
+    C-->>GW: {"level":"SENSITIVE","spans":[…]} + logprobs
+    GW->>V: token_for(type, value) → [PERSON_1]…
+    GW->>GW: guard: vault match + rescan
+    GW->>F: masked payload + rank tags + contract
+    F-->>GW: stream "[ORG_2] won … <calc: [AMOUNT_2] - [AMOUNT_1]>"
+    GW->>V: reveal tokens (this session only)
+    GW-->>H: stream "Oryx Gate Facilities won … AED 2,795,000"

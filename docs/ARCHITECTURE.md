@@ -3,12 +3,20 @@
 This is the system that exists in this repository, not the target architecture. Differences
 from the architecture document are recorded in [DECISIONS.md](DECISIONS.md).
 
+Rendered versions of the three diagrams below (for the report and slides) are in
+[`diagrams/`](diagrams/): `components.png`, `state-machine.png` and `sequence.png`, plus SVG files.
+Re-render them with `make diagrams` after editing the `.mmd` sources.
+
+![Components and trust boundary](diagrams/components.png)
+
 ## Components and trust boundary
 
 ```mermaid
 flowchart LR
     subgraph ORG["Trust boundary: organisation laptop / host"]
-        U([User]) --> H["Hermes Agent v0.14<br/>isolated HERMES_HOME<br/>only provider = gateway"]
+        U([User, browser]) -- "I1 HTTP + SSE" --> P["sh-portal :8080<br/>chat + privacy receipt<br/>holds Hermes and gateway keys"]
+        P -- "I3 OpenAI Chat Completions" --> H["Hermes Agent v0.14 API server :8642<br/>(or Hermes CLI)<br/>isolated HERMES_HOME<br/>only provider = gateway"]
+        P -. "receipts: content-free records<br/>+ masked text that left" .-> GW
         H -- "I4 OpenAI Chat Completions + SSE<br/>Bearer key, ?sh_session=" --> GW
         subgraph GW["Secure Hermes gateway: one FastAPI process (ADR-8)"]
             SM["gateway.py<br/>request state machine"]
@@ -48,6 +56,8 @@ What crosses each boundary:
 | Hermes → gateway | Full conversation in plaintext (history, tool results, tool definitions) | Loopback, bearer key per runtime |
 | Gateway → Core42 | Plaintext of this turn's new content (classification) or of the whole conversation (local-only answer) | TLS, `api-key`. **Third-party processing: see ADR-6** |
 | Gateway → Foundry | Masked messages with typed tokens and rank tags, the surrogate contract, policy-filtered tool definitions. No `name`, `user` or vendor fields. | TLS, `api-key`; built from scratch from the masked segments |
+| Portal → Hermes, Hermes → gateway | Plaintext conversation (inside the boundary) | Loopback, bearer keys held by the portal backend, never sent to the browser |
+| Gateway → portal (receipts) | Content-free records plus the masked text that already left | Gateway key; masked copies kept in memory, expire with the vault |
 | Gateway → disk | Content-free rows only: levels, decisions, counts, durations, payload SHA-256, token counts, cost | `test_audit_schema_has_no_content_columns` |
 
 ## One turn through the state machine
@@ -97,6 +107,7 @@ sequenceDiagram
 
 | Path | Responsibility | Lines |
 |---|---|---|
+| `secure_hermes/portal/` | Chat page + privacy receipt; backend-for-frontend to the Hermes API server (ADR-16) | 404 |
 | `secure_hermes/app.py` | HTTP endpoints, SSE rendering, composition root, retention loop | 240 |
 | `secure_hermes/gateway.py` | State machine, guard loop, kill switch, tool authorisation, lanes | 355 |
 | `secure_hermes/sanitizer/` | Segmentation, rules, dictionaries, NER, pipeline | 700 |

@@ -1,0 +1,14 @@
+stateDiagram-v2
+    [*] --> RECEIVED: auth, session, schema checks
+    RECEIVED --> BLOCKED: tool limit, bad input
+    RECEIVED --> SANITIZED: detect → label/rule floors → classify (Core42) → decide
+    SANITIZED --> LOCAL_ANSWERING: Secret · images · classifier/NER down · kill switch
+    SANITIZED --> EGRESS_CHECKED: guard clean (or re-masked once)
+    SANITIZED --> LOCAL_ANSWERING: guard hit twice or unlocatable
+    EGRESS_CHECKED --> BLOCKED: input over cap (413)
+    EGRESS_CHECKED --> STREAMING: first token from Foundry
+    EGRESS_CHECKED --> LOCAL_ANSWERING: all routes failed before first token
+    STREAMING --> DONE: restored answer streamed
+    STREAMING --> FAILED: provider error after first token
+    LOCAL_ANSWERING --> LOCAL_DONE
+    LOCAL_ANSWERING --> BLOCKED: local model down (503)

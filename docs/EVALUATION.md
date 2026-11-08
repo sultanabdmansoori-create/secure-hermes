@@ -15,13 +15,15 @@ Environment (2026-11-08):
 
 | Suite | Command | What it covers | Result |
 |---|---|---|---|
-| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP) | **84 passed** (offline, about 2 s) |
+| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **93 passed** (offline, about 2 s) |
 | Integration | (same run) | Full HTTP turn in-process with scripted Core42/Foundry fakes: masking, restore, streaming, tools, history, sessions | (included above) |
 | Property | (same run) | Restore is identical for any chunking of any stream: 400 generated cases | (included above) |
 | Negative / failure | (same run) | Classifier down or invalid JSON, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leak, image input, tool limit, input cap, bad auth, bad session, malformed messages and tools, non-JSON | (included above) |
 | Live | `make test-live` | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local | **3 passed** (36 s) |
 | End-to-end, HTTP | `make smoke` (gateway running) | One English streamed and one Arabic non-streamed request through the HTTP server | **PASS / PASS** |
 | End-to-end, real Hermes | `make hermes-demo` | Hermes Agent v0.14 → gateway → GPT-6.1 Sol → restored answer in Hermes | **PASS** (see §4) |
+| End-to-end, browser | `make up`, then http://127.0.0.1:8080 | Browser → portal → Hermes API server → gateway → GPT-6.1 Sol; English and Arabic examples; privacy receipt | **PASS** (screenshots in `docs/images/`) |
+| Container | `docker compose build`; `docker run`, then `smoke.py --url :8788` | Image builds from the lock file; non-root, read-only root FS, healthy; EN and AR smoke tests | **PASS** (1.7 GiB RAM with GLiNER loaded) |
 
 ## 2. Quantitative evaluation on the EXP-1 set
 
@@ -78,6 +80,20 @@ Run 1 (`results/eval-2026-11-08-run1-before-fixes/`) leaked nothing (0/832). It 
 
 An earlier pilot (8 items) found a third defect. Blanking tokens before the guard's NER rescan made GLiNER label role titles ("Director of Procurement") as people, so every English turn went local. The calibration that set the rescan design is below.
 
+### Multi-turn masking consistency (found by the load-test pilot)
+
+A 30-second pilot of the load test (4 sessions, multi-turn) sent 17 of 33 turns to the local lane. The cause was the kill switch:
+- Twice, the guard's vault match found a person's name left unmasked in a turn and re-masked it.
+- Each catch counted as a severe hit, and two in an hour trip the switch.
+
+Root cause: GLiNER is context-dependent. It found the name in the memo but not in the model's restored answer resent as history. The value was in the vault, but the session-terms pass only knew values from *previous* turns.
+
+Fix: every value detected anywhere in a request (or already in the vault) is masked in every message of that request (regression test `test_value_found_in_one_message_is_masked_in_all`). A replay of the same pattern (8 sessions × 3 conversations × 4 turns = 96 turns, in-process, real models) then gave:
+- **96/96** turns on the cloud lane;
+- **0** severe guard hits;
+- 3 ordinary rescan re-masks;
+- kill switch not tripped.
+
 ### Guard rescan calibration (ADR-12)
 
 `results/guard-calibration/rescan_sensitivity.txt` (96 EXP-1 items):
@@ -89,6 +105,40 @@ An earlier pilot (8 items) found a third defect. Blanking tokens before the guar
 | **Tokens kept, 0.5 (chosen)** | **0 / 96** | **94 / 96** (EN 48/48, AR 46/48) |
 | Tokens kept, 0.6 | 0 / 96 | 94 / 96 |
 
+### Sustained load (NFR4)
+
+`make load` (`scripts/loadtest.py`): 20 concurrent sessions, each a Hermes-style conversation:
+- a memo, then up to three follow-ups that resend the growing history;
+- then a new conversation with a new session;
+- 1 request/s aggregate for 30 minutes, streamed over HTTP to the running gateway;
+- gateway CPU and memory sampled every 10 s.
+
+Output: `results/load-2026-11-08-nfr4/`.
+
+| Measure | Result | Target |
+|---|---|---|
+| Duration; sessions; target rate | 30.3 min; 20 sessions; 1.0 req/s | 30 min; 20; 1 req/s |
+| Requests sent; completed OK | 1818; **1818** | |
+| Completed requests per second | **1.00** in every full minute (60–60 per minute over 29 full minutes); 0.999 over the whole wall clock including the final partial minute | ≥ 1.0 |
+| Error rate | **0.00%** (none) | < 1% |
+| End-to-end p50 / p95 / p99 / max | **2.8 / 4.0 / 5.1 / 24.2 s** (1 request over 20 s) | p95 ≤ 20 s |
+| Time to first token p50 / p95 | 2.1 / 3.2 s | |
+| p95 by turn (history grows) | turn 1: 3.2 s, turn 2: 3.6 s, turn 3: 3.9 s, turn 4: 4.8 s | |
+| Lanes (completed) | 1816 cloud, 2 local | |
+| Levels | CONFIDENTIAL 778, SENSITIVE 1040 | |
+| Gateway memory (max RSS); mean CPU | 1919.2 MB; 52.3% of one core | |
+| Max schedule lag | 4.17 s | |
+
+**Result: NFR4 met** for this configuration.
+
+What happened under load, from the gateway's audit DB:
+- **Both local turns** were Core42 classification calls that failed (`classifier_unavailable`). The gateway failed closed and Core42 answered locally; the user saw an answer, not an error.
+- **Guard activity:** 71 ordinary rescan re-masks, all ORG/PERSON/LOC, all non-severe, all passed. 0 severe hits; the kill switch never tripped. This is the multi-turn fix holding at scale. In the pilot before the fix, 2 severe hits tripped it within 30 seconds.
+- **Latency grows with history:** p95 rose from 3.2 s on turn 1 to 4.8 s on turn 4.
+- **One request took 24 s,** the only one over 20 s. GPT-6.1 Sol sent no first token within the 20 s limit, so the gateway retried as designed (§K) and the second attempt answered. Gateway log, 14:59:03: "attempt 1 failed: no first token in 20s"; `egress_record.attempts = 2`.
+- **The next slowest (10 s)** was one slow first attempt. Local stages never exceeded 6.0 s; that was the Core42 classifier timeout on the two local turns.
+
+
 ## 3. Interpretation and limits of these numbers
 
 - **The templates are easy.** The 96 memos come from 8 templates. The held-out run uses new values but the **same templates**, so it shows no over-fitting to specific names or amounts, not robustness to new document types. The architecture's frozen set (1,000 requests, with two blind reviewers for NFR2) has not been built.
@@ -98,7 +148,9 @@ An earlier pilot (8 items) found a third defect. Blanking tokens before the guar
   - One observed fluency defect: in the Arabic smoke test the masked apposition "[PERSON_1]، مدير المشتريات" came back as "خالد الشامسي ومدير المشتريات" ("… *and* the procurement director"), which reads as two people.
   - The architecture's optional local rewrite pass for Arabic agreement around restored names (§D step 8) is not built.
 - **Latency is for a 2,000-character single turn** from a laptop to Core42 and Foundry over the internet. Multi-turn Hermes sessions with long histories will be slower, because detection runs on the whole history (cached per message).
-- **No sustained load test.** NFR4 (20 sessions, 1 req/s for 30 min) was not run. Concurrency 4 and 8 were measured for 96 requests each.
+- **The load test ran on one laptop.** The gateway, GLiNER (CPU) and the load generator shared one machine, and both model lanes were reached over the internet.
+  - The test's conversations reuse the 96 synthetic memos.
+  - Its numbers bound what one CPU process sustains. They are not the architecture's two-host pilot.
 - **Cost covers the cloud lane only.** Core42 calls are not priced (stand-in for owned hardware).
 - **Run-to-run variance:** run 1 and run 2 differ by less than 1 s in p95 latency. Classifier levels varied for a few items (Confidential vs Sensitive) at temperature 0, which is expected from a hosted model.
 

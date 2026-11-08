@@ -19,7 +19,9 @@ Production Architecture* (25 Oct 2026).
 |---|---|
 | [docs/DECISIONS.md](docs/DECISIONS.md) | **Implementation decisions** (Core42 as the local model, Azure Foundry as the cloud model, and every other change), plus the proposal-to-implementation traceability matrix |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Updated architecture diagram of what was actually built, state machine, sequence, code map |
-| [docs/EVALUATION.md](docs/EVALUATION.md) | Test results and measured privacy, utility, latency and cost |
+| [docs/EVALUATION.md](docs/EVALUATION.md) | Test results and measured privacy, utility, latency, load and cost |
+| [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | Implementation report (draft, 9 sections), also exported as `.docx` |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Shot list for the 5–10 minute demo video |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | AI-assisted development declaration |
 | [experiments/](experiments/README.md) | The §L validation experiments (EXP-1, EXP-2) and the synthetic dataset generator |
 
@@ -33,8 +35,9 @@ On 96 synthetic bilingual memos (840 sensitive spans), with real models end to e
 | Tokens restored exactly | **322 / 322** | 100% |
 | Answer accuracy vs. unmasked baseline | **100% vs 100%** (utility ratio 1.00) | ≥ 90% |
 | End-to-end latency p95 | **3.2 s** | ≤ 20 s |
+| Sustained load: 20 sessions for 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s, p95 ≤ 20 s |
 | Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | **84 offline + 3 live, all passing** | |
+| Automated tests | **93 offline + 3 live, all passing** | |
 
 ## Which models it uses (and why)
 
@@ -53,7 +56,7 @@ On 96 synthetic bilingual memos (840 sensitive spans), with real models end to e
 - About 2 GB of disk for the GLiNER model (`urchade/gliner_multi_pii-v1`, CPU is enough)
 - A Core42 API key with `gpt-4o` and `gpt-5.1` deployments
 - An Azure AI Foundry resource with `gpt-6.1-sol` and `gpt-5.6-sol` deployments
-- Optional: Hermes Agent (`hermes`) for the agent demo; Docker for the container
+- Hermes Agent (`hermes`, v0.14+) for `make up`, `make hermes-chat` and `make hermes-demo`; Docker (optional) for the container
 
 ## Install and configure
 
@@ -89,13 +92,56 @@ Behaviour that reviewers should be able to read lives in `config/` and is versio
 | `config/dictionaries/*.json` | Terms always masked (codenames) |
 | `config/allowlist.json` | Public names never masked by NER |
 
-## Run
+## Use it
+
+### In the browser (recommended)
+
+```bash
+make up
+```
+
+This starts three processes and prints when each is ready (about 30 s, mostly loading GLiNER):
+
+| Process | Port | Role |
+|---|---|---|
+| Gateway | :8787 | The privacy gateway |
+| Hermes Agent API server | :8642 | Isolated `HERMES_HOME` under `var/`; your `~/.hermes` is untouched |
+| Portal | :8080 | The chat page |
+
+Open **http://127.0.0.1:8080**:
+- Pick an example (English memo, Arabic memo, personal record, Secret label, public question), or type your own.
+- The answer streams on the left.
+- The **privacy receipt** on the right shows, for every model call Hermes made: the level, cloud or local, what was masked, the cost, and **exactly what the cloud model saw**.
+
+When you're done:
+
+```bash
+make down
+```
+
+![Portal: restored answer and what the cloud model saw](docs/images/portal-en.jpg)
+
+### In the terminal with Hermes
+
+Start the gateway on its own:
 
 ```bash
 make run
 ```
 
-This starts the gateway on http://127.0.0.1:8787 and waits for GLiNER to load. `GET /readyz` reports when it is ready.
+`GET /readyz` on http://127.0.0.1:8787 reports when it is ready.
+
+Then, in another terminal, chat with Hermes through the gateway:
+
+```bash
+make hermes-chat
+```
+
+Or ask Hermes one question and print what the gateway recorded:
+
+```bash
+make hermes-demo
+```
 
 Then, in another terminal, run one English (streamed) and one Arabic request end to end:
 
@@ -114,13 +160,6 @@ curl -s http://127.0.0.1:8787/v1/chat/completions \
 
 The response headers say which lane answered (`x-sh-lane: cloud|local`) and the level (`x-sh-level`).
 
-### With the real Hermes Agent
-
-```bash
-make hermes-demo
-```
-
-This runs Hermes v0.14 in an isolated `HERMES_HOME` (`var/hermes-home`; your `~/.hermes` is untouched). Its only model provider is the gateway (`deploy/hermes/config.yaml`). It asks one question and prints the content-free record the gateway kept for that session.
 
 ### Docker
 
@@ -156,6 +195,12 @@ make eval-quick
 
 The same evaluation on 16 items.
 
+```bash
+make load
+```
+
+The NFR4 load test: 20 sessions, 1 request/s, 30 minutes, against a running gateway.
+
 ## Troubleshooting
 
 | Symptom | Cause | Fix |
@@ -167,19 +212,21 @@ The same evaluation on 16 items.
 | `503 SH_LOCAL_ONLY_UNAVAILABLE` | The turn must stay local and Core42 is down | Retry when Core42 is back. Nothing was sent anywhere. |
 | `413 SH_INPUT_TOO_LARGE` | Payload over `max_input_tokens` (8,000) | Shorten the conversation or raise the cap in `policy.json` |
 | `400 SH_SESSION_REQUIRED` | No session id | Send `X-SH-Session`, or put `?sh_session=` on the base URL (Hermes) |
+| `make up`: "Hermes API server did not become ready" | Port 8642 in use, or Hermes not installed | `make down`, then check `var/hermes-api.log` |
+| Portal shows "Hermes" or "Gateway" in red | That process stopped | Check `var/hermes-api.log` / `var/gateway.log`, then `make down && make up` |
 | Hermes: "context window … below the minimum 64,000" | Hermes v0.14 minimum | `context_length: 64000` in `deploy/hermes/config.yaml` (already set) |
 
 ## Repository layout
 
 ```
-secure_hermes/        gateway package (see docs/ARCHITECTURE.md for the code map)
+secure_hermes/        gateway package and portal (see docs/ARCHITECTURE.md for the code map)
 config/               policy, model routes, dictionaries, allowlist (versioned behaviour)
 tests/                unit, integration, property, failure and live tests
-scripts/              evaluate.py, smoke.py, hermes_demo.sh
+scripts/              up/down, evaluate, loadtest, smoke, Hermes demo and chat
 deploy/hermes/        Hermes Agent configuration pinned to the gateway
 experiments/          §L experiments and the synthetic dataset generator
 results/              evaluation outputs referenced by docs/EVALUATION.md
-docs/                 decisions, architecture, evaluation, AI-usage declaration
+docs/                 decisions, architecture (+ rendered diagrams), evaluation, report, demo script
 ```
 
 All names, organisations, accounts and identifiers in the code, tests and data are fictitious.

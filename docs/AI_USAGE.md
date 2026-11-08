@@ -15,17 +15,20 @@
 
 | Tool | Used for | How the output was checked |
 |---|---|---|
-| Claude Code (Anthropic, model Claude Opus 5.5), desktop app | Reading the architecture document and the §L experiment code; probing the Core42 and Foundry APIs; writing the `secure_hermes` package, tests, evaluation script, Dockerfile and docs from the architecture and the team's decisions (Core42 as the local lane, Azure Foundry as the cloud lane) | See below |
+| Claude Code (Anthropic, model Claude Opus 5.5), desktop app | Reading the architecture document and the §L experiment code; probing the Core42 and Foundry APIs; writing the `secure_hermes` package and portal, tests, evaluation and load-test scripts, Dockerfile and docs from the architecture and the team's decisions (Core42 as the local lane, Azure Foundry as the cloud lane). The user delegated the portal decision; the agent chose not to reuse the AIN platform UI (ADR-16). | See below |
 
 How generated code was validated:
 
-- **Tests first-class.** 84 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
+- **Tests first-class.** 93 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
 - **Measured, not assumed.** Before writing code, the API behaviour was probed live. Probing showed that GPT-6.1 refuses tools on Chat Completions, which led to the Responses API decision (ADR-7). Core42's JSON-schema and log-prob support was also confirmed.
 - **Evaluation found real defects in generated code, which were fixed with regression tests:**
   1. Blanked tokens made the guard's NER rescan flag role titles on 96/96 items (ADR-12, calibration in `results/guard-calibration/`).
   2. The Arabic head-noun rule masked "which company" questions (Arabic comparison accuracy 5/12 → 12/12).
   3. The guard re-masked only one occurrence of a value.
   4. An amount regex captured a trailing comma.
+  5. NER found a name in one message but missed it in another, so the guard caught leftovers in multi-turn conversations and tripped the kill switch. Found by the load-test pilot; values are now masked across the whole request.
+  6. `sentencepiece`/`protobuf` were missing from the pinned dependencies, so the GLiNER tokenizer failed in a clean install. Found by the Docker build.
+  7. The configuration path resolved inside site-packages when installed as a package. Found by running the container.
 
   Each defect is described in `docs/EVALUATION.md`.
 - **Test-expectation errors were also found and fixed in the tests, not the code.** One example is a hand-written Emirates ID with a wrong Luhn digit.

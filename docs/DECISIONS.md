@@ -64,6 +64,7 @@ implementation (8 Nov 2026).
 | **ADR-13** Hermes pinning | Hermes **v0.14.0** is installed, not v0.22.5. It has no `session_affinity_header` and no managed config layer. The session id rides on `base_url` as `?sh_session=…`, which Hermes keeps on every call, auxiliary calls included. No-bypass relies on `fallback_providers: []` and on removing every other provider key from Hermes' environment. | Works with the Hermes actually installed, without patching it | Without the architecture's egress firewall, a Hermes misconfiguration could still reach another provider. Production needs the firewall (FR5). |
 | **ADR-14** Images | Any turn with an image goes to the **local-only** lane | Image redaction (§D step 4: OCR, EgoBlur, OWLv2) is not built, so pixels must not leave | Image turns get the local model's quality |
 | **ADR-15** Session level | A session's level only rises, and later turns are classified on their new content only | Each turn need not re-classify the whole history, and a Secret session cannot drift down | Once a session reaches Secret, the rest of it stays local |
+| **ADR-16** Portal | A minimal portal is built: a FastAPI backend-for-frontend plus one static page (`secure_hermes/portal/`). Browser → portal → **Hermes API server** (Hermes's own OpenAI-compatible server, :8642) → gateway, as in architecture §B (I1, I3). It shows a per-turn *privacy receipt*: level, lane, masked span counts and cost from the content-free audit, plus the masked text that left, which the gateway holds in memory with the vault and never on disk. **Not chosen: reusing the AIN Agentic Platform's Assistant UI.** That UI is a 16,000-line `researcher.js` coupled to the AIN backend (PostgreSQL, Langflow, MCP servers, many services). | The architecture's React SPA + Keycloak portal was out of scope. Reusing AIN would make the deliverable unreproducible for graders and would couple it to a production system. A 300-line page exercises the same path. Plugging the gateway into AIN as a model provider is a future step. | No login (bound to 127.0.0.1), no uploads, no draft review. One Hermes runtime per `make up` rather than one per user, so all portal chats share one gateway session (one vault). |
 
 ### Architecture service → implementation module
 
@@ -96,11 +97,11 @@ Evidence: test files are under `tests/`; measured numbers are in `docs/EVALUATIO
 | FR2 Mask text, PDF, DOCX, PPTX, XLSX and images | **Partial** | Text in every message, tool result and tool-call argument: **done**. Documents, OCR and image redaction: **not built**; images go local-only (ADR-14). |
 | FR3 Exact restore; unknown or foreign tokens withheld | **Done** | `test_restore.py`: exact and repaired tokens, `[withheld]`, cross-session, a streaming property test (400 random chunkings), `<calc:>`, JSON-safe tool arguments. Live: **322/322** tokens exact. |
 | FR4 Fail closed on low confidence, parser failure or outage | **Done** | `test_classifier_failure_fails_closed` (unavailable / invalid JSON), `test_ner_outage_fails_closed`, `test_local_model_down_blocks_with_explicit_error`, sanitize timeout → local. |
-| FR5 Every Hermes call passes the gateway | **Partial** | Real Hermes v0.14 pinned by config (ADR-13), demo in `scripts/hermes_demo.sh`. The egress firewall is not built. |
+| FR5 Every Hermes call passes the gateway | **Partial** | Real Hermes v0.14 (CLI and API server) pinned by config (ADR-13): `make hermes-demo`, `make hermes-chat`, `make up`. The egress firewall is not built. |
 | NFR1 Privacy: 0 high-severity disclosures | **Met on the synthetic set** | **0/840** and **0/829** (held-out) gold spans in the payload that left. The 1,000-request frozen set has not been built (EVALUATION.md §2–3). |
 | NFR2 Utility ≥ 90% of unmasked | **Met on the synthetic set** | Utility ratio **1.00** (100% vs 100%, strict comparison 24/24). Run 1 scored 0.958 before the Arabic head-noun fix. |
 | NFR3 Latency p95 ≤ 20 s | **Met (single-turn)** | End-to-end p95 **3.2 s**, local stages p95 **0.92 s**, cloud TTFT p95 **2.1 s**. |
-| NFR4 Capacity: 20 sessions, 1 req/s | **Partly measured** | **1.58 req/s** at concurrency 4, **2.93 req/s** at 8 (96 requests each). The 20-session, 30-minute test was not run. |
+| NFR4 Capacity: 20 sessions, 1 req/s | **Met** | 20 multi-turn sessions for 30 min: **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s (`results/load-2026-11-08-nfr4/`). |
 | NFR5 Availability ≥ 99% | **Not measured** | Pilot SLO; `/healthz` and `/readyz` exist. |
 | NFR6 Cost < US$0.08 per request | **Met (cloud lane)** | **US$0.0006** per request (Core42 not priced). |
 | NFR7 Retention: vault ≤ 24 h, audit 30 days | **Done** | `VaultStore` TTL purge, `AuditStore.purge`, purge loop every 10 min; `test_vault_store_ttl_purge`, `test_audit_rejects_unknown_fields_and_purges`. |
@@ -118,7 +119,9 @@ Evidence: test files are under `tests/`; measured numbers are in `docs/EVALUATIO
 | Kill switch (§J) | **Done** | `egress_enabled=false` in policy (hot reload); automatic trip in the gateway. `test_kill_switch_keeps_confidential_local`. |
 | Encoded secrets (§K) | **Done** | NFKC, Arabic-Indic digit folding, a base64 probe in detection and in the guard. `test_base64_smuggled_identifier_is_detected`. |
 | sh-docs, MinIO, ClamAV, OCR | **Not built** | Out of scope for this deliverable; impact: attachments cannot be used. |
-| sh-portal, Keycloak/OIDC | **Not built** | Hermes CLI is the user interface; gateway keys are bearer tokens. |
+| sh-portal | **Partial** | Chat + privacy receipt over the Hermes API server (ADR-16); `tests/test_portal.py`; screenshots in `docs/images/`. |
+| Keycloak/OIDC login | **Not built** | Portal bound to 127.0.0.1; gateway keys are bearer tokens. |
 | Observability stack (OTel, Prometheus, Grafana) | **Not built** | Content-free logs and the audit DB provide traces per request id. |
-| CI/CD, cosign, canary (§J) | **Not built** | Pinned `requirements.lock`, Dockerfile and Compose are provided. |
+| Container deployment (§I) | **Done (single service)** | `Dockerfile` (deps layer, GLiNER baked in, offline, non-root, read-only root fs) + `docker-compose.yml`; built and smoke-tested on 2026-11-08 (EVALUATION.md). |
+| CI/CD, cosign, canary (§J) | **Not built** | Pinned `requirements.lock`; tests run with `make test`. |
 | Admission control (§G) | **Not built** | No per-user rate limit or queue. |
