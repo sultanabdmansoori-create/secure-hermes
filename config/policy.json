@@ -1,0 +1,49 @@
+{
+  "_comment": "Deterministic policy (stand-in for the OPA bundle, ADR-9). Reloaded on change. Changing this file is a behaviour change: review it like code.",
+  "version": "2026.11.08-dev",
+  "egress_enabled": true,
+  "confidence_threshold": 0.8,
+  "default_level": "CONFIDENTIAL",
+  "profiles": {
+    "OPEN": "none",
+    "CONFIDENTIAL": "standard",
+    "SENSITIVE": "strict",
+    "SECRET": "strict"
+  },
+  "secret_approved_task_types": [],
+  "rule_floors": {
+    "ID": "SENSITIVE",
+    "ENCODED": "SENSITIVE",
+    "IBAN": "CONFIDENTIAL",
+    "TRN": "CONFIDENTIAL",
+    "CONTACT": "CONFIDENTIAL",
+    "CODENAME": "CONFIDENTIAL"
+  },
+  "label_markers": {
+    "CONFIDENTIAL": [
+      "CONFIDENTIAL",
+      "سري"
+    ],
+    "SENSITIVE": [
+      "SENSITIVE",
+      "حساس"
+    ],
+    "SECRET": [
+      "SECRET",
+      "TOP SECRET",
+      "سري للغاية"
+    ]
+  },
+  "tools_max_level": {
+    "read_file": "SECRET",
+    "session_search": "SECRET",
+    "memory": "SECRET",
+    "skill_view": "SECRET",
+    "skills_list": "SECRET",
+    "todo": "SECRET",
+    "clarify": "SECRET"
+  },
+  "max_tool_iterations": 8,
+  "max_input_tokens": 8000,
+  "max_output_tokens": 1024
+}

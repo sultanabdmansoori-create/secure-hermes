@@ -1,0 +1,126 @@
+"""Deterministic policy engine (stand-in for the OPA sidecar; see ADR-9).
+
+The policy sees metadata only (levels, span types, tool names, flags), never content. Models
+may *propose* a level or spans; only this module and the gateway's state machine decide what
+leaves the network.
+"""
+from __future__ import annotations
+
+import json
+import re
+import threading
+from dataclasses import dataclass
+from enum import Enum
+from pathlib import Path
+
+from .levels import Level
+
+
+class Decision(str, Enum):
+    """What the gateway does with a turn (the ``decision`` field of sh.sanitize/1)."""
+
+    GUARDED_EGRESS = "GUARDED_EGRESS"  # Open: no masking, egress guard still runs
+    MASKED_EGRESS = "MASKED_EGRESS"  # Confidential+: masked payload to the cloud model
+    LOCAL_ONLY = "LOCAL_ONLY"  # answered by the local model; nothing leaves
+    BLOCK = "BLOCK"
+
+
+@dataclass(frozen=True)
+class PolicyDoc:
+    version: str
+    egress_enabled: bool
+    confidence_threshold: float
+    default_level: Level
+    profiles: dict[Level, str]
+    secret_approved_task_types: frozenset[str]
+    rule_floors: dict[str, Level]
+    label_markers: dict[Level, tuple[str, ...]]
+    tools_max_level: dict[str, Level]
+    max_tool_iterations: int
+    max_input_tokens: int
+    max_output_tokens: int
+
+    @classmethod
+    def from_json(cls, data: dict) -> "PolicyDoc":
+        return cls(
+            version=str(data["version"]),
+            egress_enabled=bool(data["egress_enabled"]),
+            confidence_threshold=float(data["confidence_threshold"]),
+            default_level=Level.parse(data["default_level"]),
+            profiles={Level.parse(k): v for k, v in data["profiles"].items()},
+            secret_approved_task_types=frozenset(data.get("secret_approved_task_types", [])),
+            rule_floors={k: Level.parse(v) for k, v in data.get("rule_floors", {}).items()},
+            label_markers={Level.parse(k): tuple(v) for k, v in data.get("label_markers", {}).items()},
+            tools_max_level={k: Level.parse(v) for k, v in data.get("tools_max_level", {}).items()},
+            max_tool_iterations=int(data["max_tool_iterations"]),
+            max_input_tokens=int(data["max_input_tokens"]),
+            max_output_tokens=int(data["max_output_tokens"]),
+        )
+
+
+class Policy:
+    """Loads ``policy.json`` and reloads it when the file changes (kill switch within seconds)."""
+
+    def __init__(self, path: Path):
+        self._path = path
+        self._lock = threading.Lock()
+        self._mtime = -1.0
+        self._doc: PolicyDoc | None = None
+        self.current()  # fail fast on a broken policy at startup
+
+    def current(self) -> PolicyDoc:
+        mtime = self._path.stat().st_mtime
+        with self._lock:
+            if self._doc is None or mtime != self._mtime:
+                doc = PolicyDoc.from_json(json.loads(self._path.read_text(encoding="utf-8")))
+                self._doc, self._mtime = doc, mtime
+            return self._doc
+
+    # ----------------------------------------------------------------- decisions
+
+    def decide(self, level: Level, *, task_type: str | None = None, has_images: bool = False) -> Decision:
+        """Route a turn by its final level (ADR-5 graded profiles)."""
+        doc = self.current()
+        if has_images:
+            # Image redaction (architecture §D step 4) is not implemented yet, so pixels never
+            # leave: any turn with an image is answered locally.
+            return Decision.LOCAL_ONLY
+        if level == Level.OPEN:
+            return Decision.GUARDED_EGRESS if doc.egress_enabled else Decision.LOCAL_ONLY
+        if not doc.egress_enabled:
+            return Decision.LOCAL_ONLY  # kill switch: every Confidential+ turn stays local
+        if level == Level.SECRET and (task_type is None or task_type not in doc.secret_approved_task_types):
+            return Decision.LOCAL_ONLY
+        return Decision.MASKED_EGRESS
+
+    def profile(self, level: Level) -> str:
+        return self.current().profiles.get(level, "strict")
+
+    def floor_for_span_type(self, span_type: str) -> Level:
+        return self.current().rule_floors.get(span_type, Level.OPEN)
+
+    def allow_tool(self, tool_name: str, level: Level) -> bool:
+        """A cloud-proposed tool call runs only if policy allows that tool at this level."""
+        max_allowed = self.current().tools_max_level.get(tool_name)
+        return max_allowed is not None and level <= max_allowed
+
+    def label_level(self, text: str) -> Level | None:
+        """Deterministic label read from explicit markings in the text (ADR-3).
+
+        Recognised forms, on their own line: ``CONFIDENTIAL``, ``Classification: SENSITIVE``,
+        ``التصنيف: حساس`` and the document-service marker ``[[SH-LABEL:SECRET]]``. Prose that
+        merely contains the word "secret" does not count. Labels can only raise a level.
+        """
+        found: Level | None = None
+        doc = self.current()
+        for level, markers in doc.label_markers.items():
+            for marker in sorted(markers, key=len, reverse=True):
+                m = re.escape(marker)
+                pattern = (
+                    rf"(?m)^\s*(?:\[\[SH-LABEL:\s*{m}\s*\]\]|(?:Classification|التصنيف)\s*:\s*{m}|{m})\s*$"
+                    rf"|\[\[SH-LABEL:\s*{m}\s*\]\]"
+                )
+                if re.search(pattern, text):
+                    found = level if found is None else max(found, level)
+                    break
+        return found

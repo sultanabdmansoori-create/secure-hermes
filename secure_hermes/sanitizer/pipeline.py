@@ -1,0 +1,202 @@
+"""The sanitizer: classify the turn's level, detect spans, and mask (architecture §D steps 1-5).
+
+Contract (sh.sanitize/1): the result carries the masked messages, the level and where it came
+from, the decision, and span *counts*; it never returns original values to its caller's logs.
+Every failure path raises the level or forces the local-only lane, never pass-through.
+"""
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import logging
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field
+
+from ..levels import Level
+from ..local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
+from ..masking import TOKEN_RE, apply_rank_tags, compute_rank_tags, mask_text
+from ..policy import Decision, Policy
+from ..vault import SessionVault
+from .dictionary import Allowlist, Dictionary, find_terms
+from .ner import DetectorUnavailable
+from .rules import detect_arabic_org_heads, detect_rules
+from .segments import SegmentedMessages, new_content_start, segment_messages
+from .spans import Span, merge
+
+log = logging.getLogger(__name__)
+
+_CLASSIFY_CHAR_CAP = 12_000
+_STATISTICAL = {"ner", "llm"}
+
+
+@dataclass
+class SanitizeResult:
+    level: Level
+    level_source: str
+    confidence: float | None
+    profile: str
+    decision: Decision
+    reason: str
+    segmented: SegmentedMessages
+    spans: list[list[Span]]  # merged spans per segment (offsets into the original text)
+    span_stats: dict[tuple[str, str], list[float]] = field(default_factory=dict)  # (type, source) -> [count, score sum]
+    timings_ms: dict[str, float] = field(default_factory=dict)
+
+    def outbound_messages(self, vault: SessionVault) -> tuple[list[dict], dict[str, str]]:
+        """Messages as they will leave, with rank tags, plus the tags that were applied."""
+        texts = [s.masked for s in self.segmented.segments]
+        tokens = {m.group(0) for t in texts for m in TOKEN_RE.finditer(t)}
+        tags = compute_rank_tags(tokens, vault)
+        return self.segmented.rebuild([apply_rank_tags(t, tags) for t in texts]), tags
+
+
+class Sanitizer:
+    def __init__(self, policy: Policy, dictionary: Dictionary, allowlist: Allowlist, ner, local_model: LocalModel,
+                 cache_size: int = 4096):
+        self.policy = policy
+        self.dictionary = dictionary
+        self.allowlist = allowlist
+        self.ner = ner
+        self.local = local_model
+        self._cache: OrderedDict[str, list[Span]] = OrderedDict()
+        self._cache_size = cache_size
+
+    # ---------------------------------------------------------------- detection
+
+    def detect(self, text: str) -> list[Span]:
+        """Deterministic + encoder detectors on one text (cached: same text, same spans)."""
+        key = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
+        cached = self._cache.get(key)
+        if cached is not None:
+            self._cache.move_to_end(key)
+            return cached
+        spans = detect_rules(text) + detect_arabic_org_heads(text) + self.dictionary.detect(text)
+        spans += [s for s in self.ner(text) if not self.allowlist.allows(text[s.start:s.end])]
+        self._cache[key] = spans
+        if len(self._cache) > self._cache_size:
+            self._cache.popitem(last=False)
+        return spans
+
+    # ---------------------------------------------------------------- main entry
+
+    async def sanitize(self, messages: list[dict], vault: SessionVault, *, new_session: bool,
+                       task_type: str | None = None) -> SanitizeResult:
+        t_start = time.perf_counter()
+        segmented = segment_messages(messages)  # raises MessageFormatError on bad input
+        segs = segmented.segments
+        timings: dict[str, float] = {}
+        force_local: str | None = None
+
+        # Step 3 (deterministic + NER) runs first: its findings set rule floors and give the
+        # classifier the "already masked" list.
+        t0 = time.perf_counter()
+        try:
+            detected = await asyncio.to_thread(lambda: [self.detect(s.text) for s in segs])
+        except DetectorUnavailable as exc:
+            log.error("detector unavailable, failing closed: %s", exc)
+            detected = [detect_rules(s.text) + self.dictionary.detect(s.text) for s in segs]
+            force_local = "detector_unavailable"
+        timings["detect_ms"] = (time.perf_counter() - t0) * 1000
+
+        # Step 1: labels and rule floors (deterministic, can only raise).
+        level, source = vault.max_level, "session" if vault.max_level > Level.OPEN else "none"
+        label = self.policy.label_level("\n".join(s.text for s in segs))
+        if label is not None and label > level:
+            level, source = label, f"label:{label.name}"
+        for spans in detected:
+            for sp in spans:
+                if sp.source not in ("rule", "dict"):
+                    continue  # statistical detectors propose spans; they do not set floors
+                floor = self.policy.floor_for_span_type(sp.type)
+                if floor > level:
+                    level, source = floor, f"rule:{sp.type}"
+
+        # Step 2: the local classifier on this turn's new content (whole history on a new session).
+        first_new = 0 if new_session else new_content_start(messages)
+        new_segs = [i for i, s in enumerate(segs) if s.msg >= first_new and s.text.strip()]
+        confidence: float | None = None
+        llm_terms: list[tuple[str, str]] = []
+        if new_segs:
+            text = "\n\n".join(segs[i].text for i in new_segs)
+            truncated = len(text) > _CLASSIFY_CHAR_CAP
+            text = text[-_CLASSIFY_CHAR_CAP:]
+            already = [segs[i].text[s.start:s.end] for i in new_segs for s in detected[i]]
+            t0 = time.perf_counter()
+            try:
+                assessment = await self.local.assess(text, already)
+                confidence = assessment.confidence
+                llm_terms = [(t, ty) for t, ty in assessment.spans if not self.allowlist.allows(t)]
+                proposed = assessment.level
+                if confidence < self.policy.current().confidence_threshold:
+                    proposed = proposed.raised()  # low confidence: one level up (ADR-3)
+                if truncated:
+                    proposed = max(proposed, self.policy.current().default_level)
+                if proposed > level:
+                    level, source = proposed, "classifier"
+            except (LocalModelUnavailable, LocalModelInvalid) as exc:
+                log.warning("classifier failed, failing closed: %s", exc)
+                force_local = force_local or ("classifier_unavailable" if isinstance(exc, LocalModelUnavailable)
+                                              else "classifier_invalid")
+                level = max(level, self.policy.current().default_level)
+                source = source if source != "none" else "default"
+            timings["classify_ms"] = (time.perf_counter() - t0) * 1000
+        elif source == "none":
+            source = "session"
+        vault.raise_level(level)
+
+        # Decision (ADR-5), before masking: Open and local-only turns need no tokens.
+        decision = self.policy.decide(level, task_type=task_type, has_images=segmented.has_images)
+        reason = "policy"
+        if segmented.has_images:
+            reason = "images_not_redacted"
+        if force_local:
+            decision, reason = Decision.LOCAL_ONLY, force_local
+
+        # Steps 3b + 5: add residual (LLM) and session-consistency spans, merge, mask.
+        merged: list[list[Span]] = [[] for _ in segs]
+        stats: dict[tuple[str, str], list[float]] = {}
+        if decision == Decision.MASKED_EGRESS:
+            session_terms = {orig: ty for _, ty, orig in vault.items()}
+            llm_dict = {t: ty for t, ty in llm_terms}
+            for i, seg in enumerate(segs):
+                spans = list(detected[i])
+                spans += find_terms(seg.text, llm_dict, "llm", 0.9)
+                spans += find_terms(seg.text, session_terms, "session", 1.0)
+                merged[i] = merge(spans)
+                seg.masked = mask_text(seg.text, merged[i], vault)
+                for sp in merged[i]:
+                    entry = stats.setdefault((sp.type, sp.source), [0, 0.0])
+                    entry[0] += 1
+                    entry[1] += sp.score
+        timings["sanitize_ms"] = (time.perf_counter() - t_start) * 1000
+        return SanitizeResult(level=level, level_source=source, confidence=confidence,
+                              profile=self.policy.profile(level), decision=decision, reason=reason,
+                              segmented=segmented, spans=merged, span_stats=stats, timings_ms=timings)
+
+    def remask(self, result: SanitizeResult, extra: dict[int, list[Span]], vault: SessionVault) -> None:
+        """Mask what the egress guard found, everywhere it occurs.
+
+        ``extra`` holds guard spans with offsets into each segment's masked text. Each value is
+        then masked in *every* segment, not only where the guard saw it; otherwise the vault
+        match on the next pass flags the other occurrences as a leak (found in the 2026-11-08
+        evaluation, where it could have counted toward the kill switch).
+        """
+        segs = result.segmented.segments
+        values: dict[str, str] = {}
+        for i, spans in extra.items():
+            for s in spans:
+                values[segs[i].masked[s.start:s.end]] = s.type
+        for i, seg in enumerate(segs):
+            tokens = [(m.start(), m.end()) for m in TOKEN_RE.finditer(seg.masked)]
+            found = list(extra.get(i, [])) + find_terms(seg.masked, values, "guard", 1.0)
+            # A span that overlaps an existing token is dropped rather than nesting tokens; if its
+            # text really leaks, the next guard pass hits again and the turn goes local.
+            keep = [s for s in merge(found) if all(s.end <= a or s.start >= b for a, b in tokens)]
+            if not keep:
+                continue
+            seg.masked = mask_text(seg.masked, keep, vault)
+            for sp in keep:
+                entry = result.span_stats.setdefault((sp.type, "guard"), [0, 0.0])
+                entry[0] += 1
+                entry[1] += sp.score
