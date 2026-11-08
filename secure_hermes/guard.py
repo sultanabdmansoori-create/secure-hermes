@@ -1,0 +1,109 @@
+"""Egress guard (architecture §D step 6): the last check before anything leaves.
+
+Two independent stages, so one bug cannot silence both:
+
+1. **Vault match** (gateway side): every original value in the session vault is searched for
+   in the outbound text: exact (case/letter-variant folded), whitespace/diacritic-normalised,
+   digits-only for identifiers, and inside decodable base64 blobs.
+2. **Rescan** (egress side, *no vault access*): rules and dictionaries run again over the
+   payload with tokens blanked out; at Confidential and above GLiNER runs too.
+
+A hit with known offsets can be re-masked once; a hit that cannot be located (e.g. found only
+after normalisation) sends the turn to the local-only lane.
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+from .levels import Level
+from .masking import RANK_TAG_RE, TOKEN_RE
+from .policy import Policy
+from .sanitizer.dictionary import Allowlist, Dictionary
+from .sanitizer.rules import detect_rules
+from .sanitizer.spans import Span
+from .textnorm import digits_only, find_base64, fold_ci, norm
+from .vault import SessionVault
+
+_ID_TYPES = {"ID", "IBAN", "TRN", "CONTACT"}
+
+
+@dataclass(frozen=True)
+class GuardHit:
+    segment: int
+    span: Span | None  # None when the hit cannot be located (only seen after normalisation)
+    stage: str  # "vault" or "rescan"
+    span_type: str
+
+
+def _blank_tokens(text: str) -> str:
+    """Replace tokens and rank tags with spaces of equal length (offsets preserved)."""
+    text = TOKEN_RE.sub(lambda m: " " * len(m.group(0)), text)
+    return RANK_TAG_RE.sub(lambda m: " " * len(m.group(0)), text)
+
+
+def _bounded_find(haystack: str, needle: str) -> list[tuple[int, int]]:
+    if not needle:
+        return []
+    pattern = re.compile(rf"(?<!\w){re.escape(needle)}(?!\w)")
+    return [(m.start(), m.end()) for m in pattern.finditer(haystack)]
+
+
+class EgressGuard:
+    def __init__(self, policy: Policy, dictionary: Dictionary, allowlist: Allowlist, ner, ner_threshold: float = 0.5):
+        self.ner_threshold = ner_threshold
+        self.policy = policy
+        self.dictionary = dictionary
+        self.allowlist = allowlist
+        self.ner = ner
+
+    def scan(self, texts: list[str], vault: SessionVault, level: Level) -> list[GuardHit]:
+        hits = self.vault_match(texts, vault)
+        hits += self.rescan(texts, level)
+        return hits
+
+    # ---------------------------------------------------------------- stage 1
+
+    def vault_match(self, texts: list[str], vault: SessionVault) -> list[GuardHit]:
+        values = [(ty, orig) for _, ty, orig in vault.items() if len(norm(orig)) >= 3]
+        hits: list[GuardHit] = []
+        for i, text in enumerate(texts):
+            if not text:
+                continue
+            folded, normed, digits = fold_ci(text), norm(text), digits_only(text)
+            decoded = " ".join(norm(d) for _, _, d in find_base64(text))
+            for span_type, original in values:
+                located = _bounded_find(folded, fold_ci(original))
+                if located:
+                    hits += [GuardHit(i, Span(a, b, span_type, "guard"), "vault", span_type) for a, b in located]
+                    continue
+                n = norm(original)
+                d = digits_only(original)
+                if (_bounded_find(normed, n) or (decoded and n in decoded)
+                        or (span_type in _ID_TYPES and len(d) >= 7 and d in digits)):
+                    hits.append(GuardHit(i, None, "vault", span_type))
+        return hits
+
+    # ---------------------------------------------------------------- stage 2
+
+    def rescan(self, texts: list[str], level: Level) -> list[GuardHit]:
+        floored = {t for t, lv in self.policy.current().rule_floors.items() if lv > Level.OPEN}
+        hits: list[GuardHit] = []
+        for i, text in enumerate(texts):
+            if not text:
+                continue
+            blank = _blank_tokens(text)
+            spans = detect_rules(blank) + self.dictionary.detect(blank)
+            if level >= Level.CONFIDENTIAL:
+                # NER sees the tokens in place: blanking them made GLiNER label the surrounding
+                # words ("Director of Procurement") as entities on 96/96 EXP-1 items; with tokens
+                # kept and a 0.5 threshold it flagged 0/96 (docs/DECISIONS.md ADR-12).
+                tokens = [(m.start(), m.end()) for m in TOKEN_RE.finditer(text)]
+                spans += [s for s in self.ner(text, threshold=self.ner_threshold)
+                          if all(s.end <= a or s.start >= b for a, b in tokens)
+                          and not self.allowlist.allows(text[s.start:s.end])]
+            else:
+                # Open turns are not masked; only the types that would have raised the level count.
+                spans = [s for s in spans if s.type in floored]
+            hits += [GuardHit(i, Span(s.start, s.end, s.type, "guard", s.score), "rescan", s.type) for s in spans]
+        return hits

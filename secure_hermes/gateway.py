@@ -1,0 +1,355 @@
+"""The request state machine (architecture §F): the only code that can authorise egress.
+
+    RECEIVED -> SANITIZED -> EGRESS_CHECKED -> STREAMING -> DONE        (cloud lane)
+                        \\-> LOCAL_ANSWERING -> LOCAL_DONE              (local-only lane)
+    any state -> BLOCKED | FAILED
+
+Each transition is checkpointed (content-free) with its audit event. Models only *propose*
+levels, spans and tool calls; this module and the policy decide. Every error path ends local or
+blocked, never in pass-through.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import secrets
+import time
+from dataclasses import dataclass, field
+from typing import AsyncIterator
+
+from .audit import AuditStore
+from .config import Settings
+from .egress import CloudEgress, EgressFailed, Finished, ProviderError, RouteSelected, TextDelta, ToolCall
+from .guard import EgressGuard
+from .levels import Level
+from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
+from .policy import Decision, Policy
+from .restore import RestoreStats, StreamRestorer, restore_tool_arguments
+from .sanitizer.pipeline import SanitizeResult, Sanitizer
+from .sanitizer.segments import MessageFormatError
+from .textnorm import estimate_tokens
+from .vault import SessionVault, VaultError, VaultStore
+
+log = logging.getLogger(__name__)
+
+
+class GatewayError(Exception):
+    """An OpenAI-style error that Hermes shows to the user unchanged."""
+
+    def __init__(self, status: int, code: str, message: str, *, type_: str = "policy_block",
+                 retryable: bool = False, request_id: str | None = None):
+        super().__init__(message)
+        self.status, self.code, self.message = status, code, message
+        self.type, self.retryable, self.request_id = type_, retryable, request_id
+
+    def body(self) -> dict:
+        return {"error": {"type": self.type, "code": self.code, "retryable": self.retryable,
+                          "request_id": self.request_id, "message": self.message}}
+
+
+# ---------------------------------------------------------------- events the HTTP layer renders
+
+@dataclass
+class TextOut:
+    text: str
+
+
+@dataclass
+class ToolOut:
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass
+class Done:
+    finish_reason: str
+    model: str
+    lane: str
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclass
+class StreamFailed:
+    code: str
+    message: str
+
+
+@dataclass
+class PreparedTurn:
+    request_id: str
+    session_id: str
+    vault: SessionVault
+    level: Level
+    lane: str  # "cloud" or "local"
+    reason: str
+    original_messages: list[dict]
+    tools: list[dict] | None
+    max_tokens: int
+    outbound: list[dict] | None = None
+    stats: RestoreStats = field(default_factory=RestoreStats)
+    started: float = field(default_factory=time.perf_counter)
+
+
+def new_request_id() -> str:
+    """Time-ordered id: millisecond timestamp + random suffix (UUIDv7-like, sortable)."""
+    return f"{int(time.time() * 1000):012x}{secrets.token_hex(5)}"
+
+
+class Gateway:
+    def __init__(self, settings: Settings, policy: Policy, sanitizer: Sanitizer, guard: EgressGuard,
+                 egress: CloudEgress, local: LocalModel, vaults: VaultStore, audit: AuditStore):
+        self.settings = settings
+        self.policy = policy
+        self.sanitizer = sanitizer
+        self.guard = guard
+        self.egress = egress
+        self.local = local
+        self.vaults = vaults
+        self.audit = audit
+        self._severe_hits: list[float] = []  # timestamps of high-severity guard hits
+        self._kill_switch_tripped = False
+
+    # ---------------------------------------------------------------- phase 1: decide
+
+    async def prepare(self, body: dict, session_id: str, turn_id: str | None) -> PreparedTurn:
+        """Validate, sanitize and guard. Raises GatewayError; nothing has left the network yet."""
+        request_id = new_request_id()
+        doc = self.policy.current()
+        messages = body.get("messages")
+        tools = _validate_tools(body.get("tools"), request_id)
+        max_tokens = _max_tokens(body, doc.max_output_tokens)
+        self.audit.open_request(request_id, session_id, turn_id, self.settings.release_id, doc.version)
+        self.audit.checkpoint(request_id, "RECEIVED")
+
+        if _tool_iterations(messages or []) > doc.max_tool_iterations:
+            raise self._block(request_id, 422, "SH_TOOL_LIMIT",
+                              f"This turn reached the limit of {doc.max_tool_iterations} tool calls. Nothing was sent outside.")
+
+        vault, created = self.vaults.get_or_create(session_id)
+        t0 = time.perf_counter()
+        try:
+            result = await asyncio.wait_for(self.sanitizer.sanitize(messages, vault, new_session=created),
+                                            self.settings.sanitize_budget_s)
+        except MessageFormatError as exc:
+            raise self._block(request_id, 400, "SH_BAD_MESSAGES", str(exc), type_="invalid_request_error")
+        except (asyncio.TimeoutError, VaultError) as exc:
+            # Sanitizer too slow or vault write failed: we cannot vouch for a masked payload.
+            log.error("sanitize failed (%s): routing local-only", type(exc).__name__)
+            return self._local_turn(request_id, session_id, vault, Level.SECRET, messages, tools, max_tokens,
+                                    "sanitize_timeout" if isinstance(exc, asyncio.TimeoutError) else "vault_error")
+        if self._kill_switch_tripped and result.decision == Decision.MASKED_EGRESS:
+            result.decision, result.reason = Decision.LOCAL_ONLY, "kill_switch"
+
+        self.audit.checkpoint(request_id, "SANITIZED", (time.perf_counter() - t0) * 1000,
+                              level=result.level.name, level_source=result.level_source, profile=result.profile,
+                              decision=result.decision.value, reason=result.reason)
+        self.audit.span_stats(request_id, result.span_stats)
+
+        allowed_tools = self._allowed_tools(tools, result.level)
+        if result.decision == Decision.LOCAL_ONLY:
+            return self._local_turn(request_id, session_id, vault, result.level, messages, allowed_tools,
+                                    max_tokens, result.reason)
+        if result.decision == Decision.BLOCK:
+            raise self._block(request_id, 403, "SH_POLICY_BLOCK", "Policy blocks this request. Nothing was sent outside.")
+
+        outbound, reason = self._guarded_payload(request_id, result, vault)
+        if outbound is None:
+            return self._local_turn(request_id, session_id, vault, result.level, messages, allowed_tools,
+                                    max_tokens, reason)
+        size = estimate_tokens(json.dumps(outbound, ensure_ascii=False)) + estimate_tokens(json.dumps(allowed_tools or []))
+        if size > doc.max_input_tokens:
+            raise self._block(request_id, 413, "SH_INPUT_TOO_LARGE",
+                              f"The request is about {size} tokens; the limit per model call is {doc.max_input_tokens}. "
+                              "Nothing was sent outside.")
+        self.audit.checkpoint(request_id, "EGRESS_CHECKED")
+        return PreparedTurn(request_id, session_id, vault, result.level, "cloud", reason, messages, allowed_tools,
+                            max_tokens, outbound=outbound)
+
+    def _guarded_payload(self, request_id: str, result: SanitizeResult, vault: SessionVault) -> tuple[list[dict] | None, str]:
+        """Run the egress guard; re-mask once; return the final payload or (None, reason)."""
+        segs = result.segmented.segments
+        for attempt in (1, 2):
+            hits = self.guard.scan([s.masked for s in segs], vault, result.level)
+            if not hits:
+                break
+            severe = [h for h in hits if h.stage == "vault" or h.span_type in ("ID", "IBAN", "TRN", "ENCODED")]
+            self.audit.event("guard", "guard.hit", request_id,
+                             {"attempt": attempt, "count": len(hits), "severe": len(severe),
+                              "types": sorted({h.span_type for h in hits}), "stages": sorted({h.stage for h in hits})})
+            if severe:
+                self._record_severe_hit(request_id)
+            if attempt == 2 or any(h.span is None for h in hits):
+                return None, "guard_hit"
+            extra: dict[int, list] = {}
+            for h in hits:
+                extra.setdefault(h.segment, []).append(h.span)
+            self.sanitizer.remask(result, extra, vault)
+        outbound, _tags = result.outbound_messages(vault)
+        # Final assertion on the exact texts that will leave (rank tags included).
+        final_texts = [_text_of(m.get("content")) for m in outbound]
+        final_texts += [c["function"]["arguments"] for m in outbound for c in m.get("tool_calls") or []]
+        if self.guard.vault_match(final_texts, vault):
+            self._record_severe_hit(request_id)
+            return None, "guard_hit_final"
+        return outbound, "policy"
+
+    def _record_severe_hit(self, request_id: str) -> None:
+        now = time.time()
+        self._severe_hits = [t for t in self._severe_hits if now - t < 3600] + [now]
+        log.error("SECURITY: egress guard caught a high-severity value (request %s)", request_id)
+        if len(self._severe_hits) >= 2 and not self._kill_switch_tripped:
+            self._kill_switch_tripped = True
+            self.audit.event("guard", "kill_switch.tripped", request_id, {"hits_last_hour": len(self._severe_hits)})
+            log.critical("SECURITY: kill switch tripped: all Confidential+ turns are local-only until reset")
+
+    def reset_kill_switch(self) -> None:
+        self._kill_switch_tripped = False
+        self._severe_hits.clear()
+        self.audit.event("admin", "kill_switch.reset", None)
+
+    def _local_turn(self, request_id, session_id, vault, level, messages, tools, max_tokens, reason) -> PreparedTurn:
+        self.audit.checkpoint(request_id, "LOCAL_ANSWERING", error_code=None, decision=Decision.LOCAL_ONLY.value,
+                              reason=reason)
+        return PreparedTurn(request_id, session_id, vault, level, "local", reason, messages, tools, max_tokens)
+
+    def _allowed_tools(self, tools: list[dict] | None, level: Level) -> list[dict] | None:
+        if not tools:
+            return None
+        allowed = [t for t in tools if self.policy.allow_tool(t["function"]["name"], level)]
+        return allowed or None
+
+    def _block(self, request_id: str, status: int, code: str, message: str, *, type_: str = "policy_block") -> GatewayError:
+        self.audit.checkpoint(request_id, "BLOCKED", error_code=code)
+        return GatewayError(status, code, message, type_=type_, request_id=request_id)
+
+    # ---------------------------------------------------------------- phase 2: answer
+
+    async def execute(self, turn: PreparedTurn) -> AsyncIterator[TextOut | ToolOut | Done | StreamFailed]:
+        if turn.lane == "cloud":
+            try:
+                async for ev in self._cloud(turn):
+                    yield ev
+                return
+            except EgressFailed as exc:
+                # Every route failed before its first token: nothing was received, so the local
+                # model answers instead (§K "then local-only or an explicit error").
+                log.warning("egress failed before first token, answering locally: %s", exc)
+                self.audit.checkpoint(turn.request_id, "LOCAL_ANSWERING", error_code=exc.code or "egress_failed",
+                                      decision=Decision.LOCAL_ONLY.value, reason="provider_unavailable")
+                turn.lane, turn.reason = "local", "provider_unavailable"
+        async for ev in self._local(turn):
+            yield ev
+
+    async def _cloud(self, turn: PreparedTurn):
+        restorer = StreamRestorer(turn.vault)
+        model_name, attempts, started = "", 0, False
+        route = self.egress.models[0]
+        try:
+            async for ev in self.egress.stream(turn.outbound, turn.tools, turn.max_tokens):
+                if isinstance(ev, RouteSelected):
+                    model_name, attempts, started = ev.model.name, ev.attempts, True
+                    self.audit.checkpoint(turn.request_id, "STREAMING", model_id=ev.model.name)
+                    route = ev.model
+                elif isinstance(ev, TextDelta):
+                    out = restorer.feed(ev.text)
+                    if out:
+                        yield TextOut(out)
+                elif isinstance(ev, ToolCall):
+                    tail = restorer.flush()
+                    if tail:
+                        yield TextOut(tail)
+                    yield self._authorise_tool(turn, ev.id, ev.name, restore_tool_arguments(ev.arguments, turn.vault, restorer.stats))
+                elif isinstance(ev, Finished):
+                    tail = restorer.flush()
+                    if tail:
+                        yield TextOut(tail)
+                    self.audit.egress(turn.request_id, {"messages": turn.outbound, "tools": turn.tools},
+                                      provider="azure-foundry", model=model_name, input_tokens=ev.input_tokens,
+                                      output_tokens=ev.output_tokens,
+                                      cost_usd=route.cost_usd(ev.input_tokens, ev.output_tokens),
+                                      guard_result="pass", attempts=attempts)
+                    self.audit.checkpoint(turn.request_id, "DONE", (time.perf_counter() - turn.started) * 1000)
+                    self.audit.event("restore", "restore.stats", turn.request_id,
+                                     {"exact": restorer.stats.exact, "repaired": restorer.stats.repaired,
+                                      "withheld": restorer.stats.withheld, "calcs": restorer.stats.calcs})
+                    yield Done(ev.finish_reason, f"secure-hermes/cloud:{model_name}", "cloud",
+                               ev.input_tokens, ev.output_tokens)
+        except ProviderError as exc:
+            if not started:
+                raise EgressFailed(str(exc), code=exc.code) from exc
+            # After the first token nothing is retried (it could duplicate output).
+            self.audit.checkpoint(turn.request_id, "FAILED", error_code=exc.code or "provider_error")
+            yield StreamFailed(exc.code or "provider_error", "The cloud model stopped mid-answer. Please retry.")
+
+    def _authorise_tool(self, turn: PreparedTurn, call_id: str, name: str, arguments: str) -> ToolOut | TextOut:
+        if self.policy.allow_tool(name, turn.level):
+            return ToolOut(call_id, name, arguments)
+        self.audit.event("policy", "tool.denied", turn.request_id, {"tool": name, "level": turn.level.name})
+        return TextOut(f"\n[Secure Hermes: the tool '{name}' is not allowed at level {turn.level.name}.]\n")
+
+    async def _local(self, turn: PreparedTurn):
+        try:
+            res = await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
+        except (LocalModelUnavailable, LocalModelInvalid) as exc:
+            self.audit.checkpoint(turn.request_id, "BLOCKED", error_code="SH_LOCAL_ONLY_UNAVAILABLE")
+            raise GatewayError(503, "SH_LOCAL_ONLY_UNAVAILABLE",
+                               f"This request must be answered locally ({turn.reason}), but the local model is "
+                               "unavailable. Nothing was sent outside.", retryable=True,
+                               request_id=turn.request_id) from exc
+        msg = res["message"]
+        if msg.get("content"):
+            yield TextOut(msg["content"])
+        for call in msg.get("tool_calls") or []:
+            fn = call.get("function") or {}
+            yield self._authorise_tool(turn, call.get("id", ""), fn.get("name", ""), fn.get("arguments") or "{}")
+        usage = res.get("usage") or {}
+        self.audit.checkpoint(turn.request_id, "LOCAL_DONE", (time.perf_counter() - turn.started) * 1000,
+                              model_id=f"local:{res.get('model')}")
+        finish = "tool_calls" if msg.get("tool_calls") else res.get("finish_reason", "stop")
+        yield Done(finish, f"secure-hermes/local:{res.get('model')}", "local",
+                   int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)))
+
+
+# ---------------------------------------------------------------- helpers
+
+def _validate_tools(tools, request_id: str) -> list[dict] | None:
+    if tools is None:
+        return None
+    if not isinstance(tools, list) or not all(
+            isinstance(t, dict) and t.get("type", "function") == "function" and isinstance(t.get("function"), dict)
+            and t["function"].get("name") for t in tools):
+        raise GatewayError(400, "SH_BAD_TOOLS", "tools must be a list of function tools", type_="invalid_request_error",
+                           request_id=request_id)
+    return tools
+
+
+def _max_tokens(body: dict, cap: int) -> int:
+    requested = body.get("max_completion_tokens") or body.get("max_tokens") or cap
+    try:
+        return max(1, min(int(requested), cap))
+    except (TypeError, ValueError):
+        return cap
+
+
+def _tool_iterations(messages: list) -> int:
+    """Assistant tool-call rounds since the last user message."""
+    n = 0
+    for m in reversed(messages):
+        if not isinstance(m, dict):
+            continue
+        if m.get("role") == "user":
+            break
+        if m.get("role") == "assistant" and m.get("tool_calls"):
+            n += 1
+    return n
+
+
+def _text_of(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
+    return ""

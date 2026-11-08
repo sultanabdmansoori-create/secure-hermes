@@ -1,0 +1,274 @@
+"""Cloud egress (architecture §D step 7, interface I7).
+
+ADR-7: the cloud lane is Azure AI Foundry, standing in for the direct Anthropic/OpenAI APIs. The
+primary route is GPT-6.1 Sol over the Responses API (Foundry rejects function tools for GPT-6.x
+on Chat Completions); the secondary is GPT-5.6 Sol over Chat Completions. Both are normalised
+to the same small event stream, so the gateway does not care which one answered.
+
+Retry policy (§K): two retries with jittered backoff on 429/5xx/timeouts *before the first
+token*, then the next route. Nothing is retried after the first token.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import logging
+import random
+import time
+from dataclasses import dataclass
+from typing import AsyncIterator, Union
+
+import httpx
+
+from .config import AzureEndpoint, CloudModel
+
+log = logging.getLogger(__name__)
+
+# The 40-token surrogate contract (§C). Byte-stable so the provider's prompt cache can hit.
+SURROGATE_CONTRACT = (
+    "Values written as [TYPE_n] stand for real values withheld locally. Copy them exactly, never "
+    "invent new ones, and write calculations on them as <calc: [AMOUNT_1] * 0.1>."
+)
+
+
+@dataclass
+class TextDelta:
+    text: str
+
+
+@dataclass
+class ToolCall:
+    id: str
+    name: str
+    arguments: str
+
+
+@dataclass
+class Finished:
+    finish_reason: str
+    input_tokens: int
+    output_tokens: int
+
+
+@dataclass
+class RouteSelected:
+    model: CloudModel
+    attempts: int
+
+
+Event = Union[TextDelta, ToolCall, Finished, RouteSelected]
+
+
+class ProviderError(RuntimeError):
+    def __init__(self, message: str, *, status: int | None = None, retryable: bool = False, code: str | None = None):
+        super().__init__(message)
+        self.status, self.retryable, self.code = status, retryable, code
+
+
+class EgressFailed(RuntimeError):
+    """Every route failed before its first token."""
+
+    def __init__(self, message: str, *, code: str | None = None):
+        super().__init__(message)
+        self.code = code
+
+
+class CloudEgress:
+    def __init__(self, endpoint: AzureEndpoint, models: tuple[CloudModel, ...], *, connect_s: float = 5.0,
+                 first_token_s: float = 20.0, total_s: float = 45.0, client: httpx.AsyncClient | None = None,
+                 backoff_s: tuple[float, ...] = (0.5, 2.0)):
+        self._ep = endpoint
+        self.models = models
+        self._first_token_s = first_token_s
+        self._total_s = total_s
+        self._backoff = backoff_s
+        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(total_s, connect=connect_s))
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def stream(self, messages: list[dict], tools: list[dict] | None, max_tokens: int) -> AsyncIterator[Event]:
+        """Stream one completion, with retries and route fallback before the first token."""
+        messages = _with_contract(messages)
+        last: ProviderError | None = None
+        for model in self.models:
+            for attempt in range(len(self._backoff) + 1):
+                gen = self._stream_once(model, messages, tools, max_tokens)
+                deadline = time.monotonic() + self._total_s
+                try:
+                    first = await asyncio.wait_for(gen.__anext__(), self._first_token_s)
+                except (ProviderError, asyncio.TimeoutError, StopAsyncIteration) as exc:
+                    await gen.aclose()
+                    err = exc if isinstance(exc, ProviderError) else ProviderError(
+                        f"{model.name}: no first token in {self._first_token_s:.0f}s", retryable=True, code="timeout")
+                    last = err
+                    log.warning("egress %s attempt %d failed: %s", model.name, attempt + 1, err)
+                    if not err.retryable:
+                        break  # e.g. a 400: retrying the same route cannot help
+                    if attempt < len(self._backoff):
+                        await asyncio.sleep(self._backoff[attempt] * (0.5 + random.random()))
+                    continue
+                yield RouteSelected(model, attempt + 1)
+                yield first
+                try:
+                    while True:
+                        remaining = deadline - time.monotonic()
+                        if remaining <= 0:
+                            raise ProviderError("total egress budget exceeded", code="timeout")
+                        yield await asyncio.wait_for(gen.__anext__(), remaining)
+                except StopAsyncIteration:
+                    return
+                except asyncio.TimeoutError as exc:
+                    raise ProviderError("total egress budget exceeded", code="timeout") from exc
+                finally:
+                    await gen.aclose()
+        code = last.code if last else None
+        raise EgressFailed(f"all cloud routes failed: {last}", code=code)
+
+    # ---------------------------------------------------------------- transports
+
+    async def _stream_once(self, model: CloudModel, messages, tools, max_tokens) -> AsyncIterator[Event]:
+        if model.transport == "responses":
+            async for ev in self._responses(model, messages, tools, max_tokens):
+                yield ev
+        else:
+            async for ev in self._chat(model, messages, tools, max_tokens):
+                yield ev
+
+    async def _open(self, url: str, body: dict):
+        req = self._client.build_request("POST", url, json=body, headers={"api-key": self._ep.api_key})
+        try:
+            resp = await self._client.send(req, stream=True)
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"provider unreachable: {type(exc).__name__}", retryable=True, code="network") from exc
+        if resp.status_code >= 400:
+            text = (await resp.aread()).decode("utf-8", "replace")
+            await resp.aclose()
+            retryable = resp.status_code in (408, 429) or resp.status_code >= 500
+            code = "content_filter" if "content_filter" in text else f"http_{resp.status_code}"
+            raise ProviderError(f"provider HTTP {resp.status_code}", status=resp.status_code, retryable=retryable, code=code)
+        return resp
+
+    async def _responses(self, model: CloudModel, messages, tools, max_tokens) -> AsyncIterator[Event]:
+        instructions, items = to_responses_input(messages)
+        body: dict = {"model": model.deployment, "input": items, "max_output_tokens": max_tokens,
+                      "stream": True, "store": False}
+        if instructions:
+            body["instructions"] = instructions
+        if model.reasoning_effort:
+            body["reasoning"] = {"effort": model.reasoning_effort}
+        if tools:
+            body["tools"] = [_responses_tool(t) for t in tools]
+        resp = await self._open(f"{self._ep.base_url}/openai/v1/responses", body)
+        saw_tool = False
+        try:
+            async for data in _sse_data(resp):
+                kind = data.get("type", "")
+                if kind in ("response.output_text.delta", "response.refusal.delta"):
+                    if data.get("delta"):
+                        yield TextDelta(data["delta"])
+                elif kind == "response.output_item.done" and data.get("item", {}).get("type") == "function_call":
+                    item = data["item"]
+                    saw_tool = True
+                    yield ToolCall(item.get("call_id") or item.get("id", ""), item["name"], item.get("arguments") or "{}")
+                elif kind in ("response.completed", "response.incomplete"):
+                    usage = data.get("response", {}).get("usage") or {}
+                    reason = "length" if kind == "response.incomplete" else ("tool_calls" if saw_tool else "stop")
+                    yield Finished(reason, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)))
+                    return
+                elif kind in ("response.failed", "error"):
+                    err = data.get("response", {}).get("error") or data.get("error") or data
+                    raise ProviderError(f"provider stream error: {str(err)[:200]}", retryable=True, code="stream_error")
+        finally:
+            await resp.aclose()
+
+    async def _chat(self, model: CloudModel, messages, tools, max_tokens) -> AsyncIterator[Event]:
+        body: dict = {"messages": messages, "max_completion_tokens": max_tokens, "stream": True,
+                      "stream_options": {"include_usage": True}}
+        if model.reasoning_effort:
+            body["reasoning_effort"] = model.reasoning_effort
+        if tools:
+            body["tools"] = tools
+        url = (f"{self._ep.base_url}/openai/deployments/{model.deployment}/chat/completions"
+               f"?api-version={self._ep.api_version}")
+        resp = await self._open(url, body)
+        calls: dict[int, dict] = {}
+        finish = "stop"
+        usage: dict = {}
+        try:
+            async for data in _sse_data(resp):
+                if data.get("usage"):
+                    usage = data["usage"]
+                for choice in data.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    if delta.get("content"):
+                        yield TextDelta(delta["content"])
+                    for tc in delta.get("tool_calls") or []:
+                        slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
+                        slot["id"] = tc.get("id") or slot["id"]
+                        fn = tc.get("function") or {}
+                        slot["name"] += fn.get("name") or ""
+                        slot["arguments"] += fn.get("arguments") or ""
+                    if choice.get("finish_reason"):
+                        finish = choice["finish_reason"]
+        finally:
+            await resp.aclose()
+        for _, c in sorted(calls.items()):
+            yield ToolCall(c["id"], c["name"], c["arguments"] or "{}")
+        yield Finished(finish, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)))
+
+
+# ---------------------------------------------------------------- format conversion
+
+def _with_contract(messages: list[dict]) -> list[dict]:
+    """Prepend the surrogate contract as the first system message (byte-stable prefix)."""
+    return [{"role": "system", "content": SURROGATE_CONTRACT}, *messages]
+
+
+def _text_of(content) -> str:
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        return "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
+    return ""
+
+
+def to_responses_input(messages: list[dict]) -> tuple[str, list[dict]]:
+    """Chat Completions messages -> (instructions, Responses input items)."""
+    instructions: list[str] = []
+    items: list[dict] = []
+    for m in messages:
+        role = m["role"]
+        if role == "system":
+            instructions.append(_text_of(m.get("content")))
+        elif role == "user":
+            items.append({"role": "user", "content": _text_of(m.get("content"))})
+        elif role == "assistant":
+            text = _text_of(m.get("content"))
+            if text:
+                items.append({"role": "assistant", "content": text})
+            for call in m.get("tool_calls") or []:
+                items.append({"type": "function_call", "call_id": call["id"], "name": call["function"]["name"],
+                              "arguments": call["function"]["arguments"]})
+        elif role == "tool":
+            items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": _text_of(m.get("content"))})
+    return "\n\n".join(i for i in instructions if i), items
+
+
+def _responses_tool(tool: dict) -> dict:
+    fn = tool.get("function", tool)
+    return {"type": "function", "name": fn["name"], "description": fn.get("description", ""),
+            "parameters": fn.get("parameters") or {"type": "object", "properties": {}}, "strict": False}
+
+
+async def _sse_data(resp: httpx.Response) -> AsyncIterator[dict]:
+    async for line in resp.aiter_lines():
+        if not line.startswith("data:"):
+            continue
+        payload = line[5:].strip()
+        if not payload or payload == "[DONE]":
+            continue
+        try:
+            yield json.loads(payload)
+        except json.JSONDecodeError:
+            log.warning("skipping malformed SSE line from provider")
