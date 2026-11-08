@@ -157,12 +157,17 @@ class Sanitizer:
         merged: list[list[Span]] = [[] for _ in segs]
         stats: dict[tuple[str, str], list[float]] = {}
         if decision == Decision.MASKED_EGRESS:
-            session_terms = {orig: ty for _, ty, orig in vault.items()}
             llm_dict = {t: ty for t, ty in llm_terms}
+            per_segment = [list(detected[i]) + find_terms(seg.text, llm_dict, "llm", 0.9) for i, seg in enumerate(segs)]
+            # Every value found anywhere in this request, or already in the session vault, is
+            # masked in every segment. NER is context-dependent: in the 2026-11-08 load test a name
+            # it found in one message was missed in another, and the guard caught it.
+            terms = {orig: ty for _, ty, orig in vault.items()}
             for i, seg in enumerate(segs):
-                spans = list(detected[i])
-                spans += find_terms(seg.text, llm_dict, "llm", 0.9)
-                spans += find_terms(seg.text, session_terms, "session", 1.0)
+                for sp in merge(per_segment[i]):
+                    terms.setdefault(seg.text[sp.start:sp.end], sp.type)
+            for i, seg in enumerate(segs):
+                spans = per_segment[i] + find_terms(seg.text, terms, "session", 1.0)
                 merged[i] = merge(spans)
                 seg.masked = mask_text(seg.text, merged[i], vault)
                 for sp in merged[i]:

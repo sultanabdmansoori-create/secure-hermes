@@ -282,6 +282,25 @@ async def test_guard_remask_covers_every_occurrence(gateway, fakes):
     assert gateway._severe_hits == []
 
 
+async def test_value_found_in_one_message_is_masked_in_all(gateway):
+    """Regression (load test 2026-11-08): NER is context-dependent. It found a name in one message
+    and missed it in another; the guard caught the leftover and counted it as a severe leak."""
+    from secure_hermes.sanitizer.spans import Span
+
+    def context_ner(text, threshold=None):  # like GLiNER: sees the name only next to her title
+        i = text.find("Mariam Al Hammadi, Director")
+        return [Span(i, i + len("Mariam Al Hammadi"), "PERSON", "ner", 0.9)] if i >= 0 else []
+
+    gateway.sanitizer.ner = context_ner
+    vault, _ = gateway.vaults.get_or_create("g4")
+    msgs = [{"role": "user", "content": "Mariam Al Hammadi, Director of Operations, approved it."},
+            {"role": "assistant", "content": "Noted."},
+            {"role": "user", "content": "Did Mariam Al Hammadi sign the annex too?"}]
+    result = await gateway.sanitizer.sanitize(msgs, vault, new_session=True)
+    assert all("Mariam" not in s.masked for s in result.segmented.segments)
+    assert gateway.guard.vault_match([s.masked for s in result.segmented.segments], vault) == []
+
+
 async def test_readyz_and_models(client):
     assert (await client.get("/readyz")).json()["ready"] is True
     r = await client.get("/v1/models", headers=headers())
