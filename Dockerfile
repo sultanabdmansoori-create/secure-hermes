@@ -5,13 +5,20 @@ FROM python:3.12-slim AS base
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     HF_HOME=/opt/hf SH_HOST=0.0.0.0 SH_PORT=8787 SH_DB_PATH=/data/secure_hermes.db
 
+# OCR fallback (English + Arabic) and media decoding for attachments. LibreOffice (legacy .doc/.xls/
+# .ppt, OpenDocument, RTF) is ~600 MB and left out: those files get a clear "not supported here"
+# message in the container; install libreoffice-core to enable them.
+RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-ara ffmpeg \
+ && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /app
 # Dependencies first, so a code change does not reinstall PyTorch.
 COPY requirements.lock ./
 RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
 
 # Pre-fetch the NER model into the image, then forbid network model loads at runtime.
-RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1')"
+RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1')" \
+ && python -c "from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 ENV HF_HUB_OFFLINE=1 SH_CONFIG_DIR=/app/config
 
 COPY pyproject.toml README.md ./

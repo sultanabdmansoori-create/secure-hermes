@@ -15,11 +15,11 @@
 
 | Tool | Used for | How the output was checked |
 |---|---|---|
-| Claude Code (Anthropic, model Claude Opus 5.5), desktop app | Reading the architecture document and the §L experiment code; probing the Core42 and Foundry APIs; writing the `secure_hermes` package and portal, tests, evaluation and load-test scripts, Dockerfile and docs from the architecture and the team's decisions (Core42 as the local lane, Azure Foundry as the cloud lane). The user delegated the portal decision; the agent chose not to reuse the AIN platform UI (ADR-16). | See below |
+| Claude Code (Anthropic, model Claude Opus 5.5), desktop app | Reading the architecture document and the §L experiment code; probing the Core42 and Foundry APIs; writing the `secure_hermes` package and portal, tests, evaluation and load-test scripts, Dockerfile and docs from the architecture and the team's decisions (Core42 as the local lane, Azure Foundry as the cloud lane). At the user's direction the portal follows the AIN Agentic Platform's Assistant UI/UX (new code, AIN design tokens), Hermes produces output files itself, and the document service covers every attachment type (ADR-16, ADR-17, ADR-20). | See below |
 
 How generated code was validated:
 
-- **Tests first-class.** 94 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
+- **Tests first-class.** 157 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
 - **Measured, not assumed.** Before writing code, the API behaviour was probed live. Probing showed that GPT-6.1 refuses tools on Chat Completions, which led to the Responses API decision (ADR-7). Core42's JSON-schema and log-prob support was also confirmed.
 - **Evaluation found real defects in generated code, which were fixed with regression tests:**
   1. Blanked tokens made the guard's NER rescan flag role titles on 96/96 items (ADR-12, calibration in `results/guard-calibration/`).
@@ -30,6 +30,10 @@ How generated code was validated:
   6. `sentencepiece`/`protobuf` were missing from the pinned dependencies, so the GLiNER tokenizer failed in a clean install. Found by the Docker build.
   7. The configuration path resolved inside site-packages when installed as a package. Found by running the container.
   8. All conversations of one Hermes runtime shared one gateway session, so after a Secret chat every new chat stayed local. Found by using the portal; sessions are now split per conversation (ADR-13).
+  9. The classifier saw Hermes's own system prompt and rated a public question Secret (ADR-18).
+  10. Model-proposed spans included ordinary words ("approved"), which garbled a request; spans are now checked for plausibility.
+  11. Arabic PDFs with a visual-order text layer extracted reversed; such pages are now read by the vision model.
+  12. LibreOffice failed on paths with spaces (profile URI not percent-encoded); Hermes's `-t` flag silently dropped MCP tools.
 
   Each defect is described in `docs/EVALUATION.md`.
 - **Test-expectation errors were also found and fixed in the tests, not the code.** One example is a hand-written Emirates ID with a wrong Luhn digit.

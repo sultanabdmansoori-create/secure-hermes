@@ -15,7 +15,7 @@ Environment (2026-11-08):
 
 | Suite | Command | What it covers | Result |
 |---|---|---|---|
-| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **94 passed** (offline, about 2 s) |
+| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **157 passed** (offline, about 40 s incl. LibreOffice and Whisper tests) |
 | Integration | (same run) | Full HTTP turn in-process with scripted Core42/Foundry fakes: masking, restore, streaming, tools, history, sessions | (included above) |
 | Property | (same run) | Restore is identical for any chunking of any stream: 400 generated cases | (included above) |
 | Negative / failure | (same run) | Classifier down or invalid JSON, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leak, image input, tool limit, input cap, bad auth, bad session, malformed messages and tools, non-JSON | (included above) |
@@ -23,6 +23,7 @@ Environment (2026-11-08):
 | End-to-end, HTTP | `make smoke` (gateway running) | One English streamed and one Arabic non-streamed request through the HTTP server | **PASS / PASS** |
 | End-to-end, real Hermes | `make hermes-demo` | Hermes Agent v0.14 → gateway → GPT-6.1 Sol → restored answer in Hermes | **PASS** (see §4) |
 | End-to-end, browser | `make up`, then http://127.0.0.1:8080 | Browser → portal → Hermes API server → gateway → GPT-6.1 Sol; English and Arabic examples; privacy receipt | **PASS** (screenshots in `docs/images/`) |
+| Attachments | `make test` (`tests/test_attachments.py`) | Every file type, labels, limits, refused types, zip bombs, entity expansion, EXIF stripping, MCP path confinement, LibreOffice and Whisper | **54 of the 157** |
 | Container | `docker compose build`; `docker run`, then `smoke.py --url :8788` | Image builds from the lock file; non-root, read-only root FS, healthy; EN and AR smoke tests | **PASS** (1.7 GiB RAM with GLiNER loaded) |
 
 ## 2. Quantitative evaluation on the EXP-1 set
@@ -138,6 +139,42 @@ What happened under load, from the gateway's audit DB:
 - **One request took 24 s,** the only one over 20 s. GPT-6.1 Sol sent no first token within the 20 s limit, so the gateway retried as designed (§K) and the second attempt answered. Gateway log, 14:59:03: "attempt 1 failed: no first token in 20s"; `egress_record.attempts = 2`.
 - **The next slowest (10 s)** was one slow first attempt. Local stages never exceeded 6.0 s; that was the Core42 classifier timeout on the two local turns.
 
+
+## 2b. Attachments (FR2)
+
+`make eval-attachments` (`scripts/evaluate_attachments.py`):
+- **Data:** 48 EXP-1 memos (24 EN, 24 AR), each rendered into six formats, 288 files in all.
+- **Pipeline:** each file is read by the document service (real parsers; real Core42 vision for images and scans), its text plus the question goes through the real gateway, and the payload that left is checked.
+- **Output:** `results/attachments-2026-11-08/`.
+
+| Format | Extraction recall EN / AR | Gold values in cloud payloads | Leaked | Answers correct | Read time p50 |
+|---|---|---|---|---|---|
+| Word (.docx) | 100% / 100% | 445 | **0** | 100% | 8 ms |
+| PowerPoint (.pptx) | 100% / 100% | 412 | **0** | 100% | 4 ms |
+| Excel (.xlsx) | 100% / 100% | 412 | **0** | 100% | 3 ms |
+| PDF, text layer | 100% / 72% | 379 | **0** | 100% | 3 ms EN, 2.8 s AR |
+| PDF, scanned | 99.6% / 75% | 412 | **0** | 100% | 2.8 s |
+| Image (PNG) | 100% / 86% | 404 | **0** | 100% | 2.5 s |
+| **All** | | **2,464** | **0** | | |
+
+Reading the numbers:
+- **Accuracy is counted only over values the extraction recovered.** A value the reader missed was never in the text, so it could neither leak nor be answered.
+- **Arabic losses come from the local vision model misreading small rendered Arabic text.** For example, "هند المهيري" was read as "هذا المعهد". The test renders an 11-point font at about 216 dpi.
+- **Arabic text-layer PDFs are read with vision too.** Their text layers here are in visual order, so they would extract reversed (see below).
+- **This costs answer quality, never privacy:** the original value never appears in the payload.
+- **Files read by vision get the most conservative classification.** Some went to the local lane: the classifier often rates a memo with an Emirates ID and IBAN as Secret.
+
+Found while building attachments and the portal, each fixed with a regression test:
+
+| Found by | Defect | Fix |
+|---|---|---|
+| Portal: a public question was answered locally | The classifier saw Hermes's system prompt (host name, home path with the user's name): Sensitive at 0.6 → raised to Secret | The classifier sees only the conversation; the system prompt is still masked, on Open turns too (ADR-18) |
+| Portal: a file request returned nonsense | The local model proposed "approved" and "contract" as names; masked across the turn, the cloud model treated them as parties | Plausibility filter on model-proposed spans |
+| Portal: after one Secret chat, every chat stayed local | One Hermes runtime used one gateway session | Per-conversation sessions (ADR-13) |
+| Attachment pilot: Arabic PDF recall 77% | Visual-order text layer (presentation forms) extracts reversed | Such pages are read by the vision model |
+| Tests: LibreOffice crash | Profile URI not percent-encoded (spaces in the macOS user name) | `Path.as_uri()` |
+| Hermes demo: "no document tool" | `-t todo` restricted Hermes to one toolset and dropped MCP tools | Toolsets set in config only |
+| Portal: unlabelled CSV shown as "Open" | The empty visual floor was reported as a level | Unlabelled files show no level; the gateway classifies |
 
 ## 3. Interpretation and limits of these numbers
 

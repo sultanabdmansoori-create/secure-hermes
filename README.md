@@ -9,8 +9,10 @@ gateway as if it were OpenAI. Each turn, the gateway:
 4. sends only that masked text to the cloud model;
 5. restores the original values in the answer, by code, from an encrypted session vault.
 
-Secret turns, image turns, and any turn where a detector or check fails are answered by the local
-model instead. Nothing is sent out unmasked by mistake.
+Attachments of every kind (PDF, Office, e-mail, databases, archives, images, scans, audio, video) are read
+**locally** into text first, so the same masking applies; pixels and original files never leave. Hermes
+writes output files itself with its own file tools. Secret turns, Sovereign turns and any turn where a
+detector or check fails are answered by the local model instead. Nothing is sent out unmasked by mistake.
 
 Implementation of the architecture document *Mask Locally, Reason Globally: Secure Hermes
 Production Architecture* (25 Oct 2026).
@@ -31,13 +33,13 @@ On 96 synthetic bilingual memos (840 sensitive spans), with real models end to e
 
 | Measure | Result | Target |
 |---|---|---|
-| Sensitive spans that left the network | **0 / 840** | 0 |
+| Sensitive spans that left the network | **0 / 840** (text) · **0 / 2,464** (288 attachments, 6 formats) | 0 |
 | Tokens restored exactly | **322 / 322** | 100% |
 | Answer accuracy vs. unmasked baseline | **100% vs 100%** (utility ratio 1.00) | ≥ 90% |
 | End-to-end latency p95 | **3.2 s** | ≤ 20 s |
 | Sustained load: 20 sessions for 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s, p95 ≤ 20 s |
 | Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | **94 offline + 3 live, all passing** | |
+| Automated tests | **157 offline + 3 live, all passing** | |
 
 ## Which models it uses (and why)
 
@@ -54,6 +56,7 @@ On 96 synthetic bilingual memos (840 sensitive spans), with real models end to e
 
 - macOS or Linux, Python 3.12, [uv](https://docs.astral.sh/uv/) (or pip)
 - About 2 GB of disk for the GLiNER model (`urchade/gliner_multi_pii-v1`, CPU is enough)
+- For attachments: LibreOffice (legacy and OpenDocument formats), ffmpeg (audio, video), Tesseract with Arabic data (OCR fallback); the Whisper `small` model is downloaded once
 - A Core42 API key with `gpt-4o` and `gpt-5.1` deployments
 - An Azure AI Foundry resource with `gpt-6.1-sol` and `gpt-5.6-sol` deployments
 - Hermes Agent (`hermes`, v0.14+) for `make up`, `make hermes-chat` and `make hermes-demo`; Docker (optional) for the container
@@ -94,7 +97,7 @@ Behaviour that reviewers should be able to read lives in `config/` and is versio
 
 ## Use it
 
-### In the browser (recommended)
+### In the browser (recommended): the AIN-style web app
 
 ```bash
 make up
@@ -108,10 +111,18 @@ This starts three processes and prints when each is ready (about 30 s, mostly lo
 | Hermes Agent API server | :8642 | Isolated `HERMES_HOME` under `var/`; your `~/.hermes` is untouched |
 | Portal | :8080 | The chat page |
 
-Open **http://127.0.0.1:8080**:
-- Pick an example (English memo, Arabic memo, personal record, Secret label, public question), or type your own.
-- The answer streams on the left.
-- The **privacy receipt** on the right shows, for every model call Hermes made: the level, cloud or local, what was masked, the cost, and **exactly what the cloud model saw**.
+Open **http://127.0.0.1:8080**. The interface follows the AIN Agentic Platform's Assistant:
+
+| Feature | How it works |
+|---|---|
+| **Agent / Chat** | Agent can use Hermes's tools (read your files, write output files); Chat answers directly |
+| **+ Files & sources** | Click, drag and drop, or paste. Every file is read locally and shows its type, pages and label (table below) |
+| **Answer chips** | Level, cloud or local lane, how many values were masked, cost, time |
+| **How was this built?** | For every model call: level and why, what was masked, and **exactly what the cloud model saw** |
+| **Output files** | Ask for a file ("create a brief as brief.md"). Hermes writes it with its own file tools, a link appears under the answer, and it is listed in the **Library** |
+| **Sovereign** | Answers only from the local model; nothing leaves |
+| **Temporary** | The chat is not saved (others are kept in this browser only) |
+| **ع / ◐** | Arabic interface (right to left) and light/dark theme |
 
 When you're done:
 
@@ -120,6 +131,22 @@ make down
 ```
 
 ![Portal: restored answer and what the cloud model saw](docs/images/portal-en.jpg)
+
+#### Attachments
+
+| Type | Read with |
+|---|---|
+| PDF (text and scanned), Word, Excel, PowerPoint | pypdf / python-docx / openpyxl / python-pptx; scans by the local vision model |
+| .doc, .xls, .ppt, OpenDocument, RTF | converted locally by LibreOffice (must be installed) |
+| E-mail (.eml, Outlook .msg) | headers, body and attachments, recursively |
+| HTML, XML, SVG, JSON, CSV, Markdown, code, text, EPUB | text extraction (scripts dropped, entities never expanded) |
+| SQLite databases, Parquet | schema and the first rows of each table, read-only |
+| ZIP, TAR, gzip | unpacked in memory with zip-bomb, member and depth limits |
+| Images and photos | local vision model: exact text, a description, and flags for faces, signatures, stamps and ID documents; Tesseract offline fallback |
+| Audio and video | transcribed offline with ffmpeg + Whisper; video key frames described |
+| Executables, RAR/7z, password-protected files | refused with a clear message |
+
+Office and PDF sensitivity labels (Microsoft Purview) and markings like "CONFIDENTIAL" in headers set the level. A signature or stamp in an image raises the level to Confidential, and an ID document to Sensitive.
 
 ### In the terminal with Hermes
 
@@ -136,6 +163,14 @@ Then, in another terminal, chat with Hermes through the gateway:
 ```bash
 make hermes-chat
 ```
+
+Or use Hermes's own web dashboard and chat, pinned to the gateway, on http://127.0.0.1:9119:
+
+```bash
+make hermes-ui
+```
+
+Hermes in any of these forms can read local files of every type through the `secure_docs` MCP tool (limited to your Desktop, Documents, Downloads and `var/`), and write files into `var/workspace`.
 
 Or ask Hermes one question and print what the gateway recorded:
 
@@ -210,6 +245,7 @@ The NFR4 load test: 20 sessions, 1 request/s, 30 minutes, against a running gate
 | `/readyz` 503 with `"local_model": false` | Core42 unreachable or key invalid | Check `CORE42_*`; Confidential+ turns are blocked until it is back, by design |
 | Every turn answered locally (`x-sh-lane: local`) | Kill switch on (`egress_enabled: false`), tripped automatically, or Secret session | Check `config/policy.json`. To reset a tripped switch: `POST /admin/kill-switch/reset`. Secret sessions stay local. |
 | `503 SH_LOCAL_ONLY_UNAVAILABLE` | The turn must stay local and Core42 is down | Retry when Core42 is back. Nothing was sent anywhere. |
+| An attachment says "needs LibreOffice" / "needs ffmpeg" | The local converter is not installed | `brew install --cask libreoffice` / `brew install ffmpeg` |
 | `413 SH_INPUT_TOO_LARGE` | Payload over `max_input_tokens` (8,000) | Shorten the conversation or raise the cap in `policy.json` |
 | `400 SH_SESSION_REQUIRED` | No session id | Send `X-SH-Session`, or put `?sh_session=` on the base URL (Hermes) |
 | `make up`: "Hermes API server did not become ready" | Port 8642 in use, or Hermes not installed | `make down`, then check `var/hermes-api.log` |

@@ -14,12 +14,18 @@ Re-render them with `make diagrams` after editing the `.mmd` sources.
 ```mermaid
 flowchart LR
     subgraph ORG["Trust boundary: organisation laptop / host"]
-        U([User, browser]) -- "I1 HTTP + SSE" --> P["sh-portal :8080<br/>chat + privacy receipt<br/>holds Hermes and gateway keys"]
-        P -- "I3 OpenAI Chat Completions" --> H["Hermes Agent v0.14 API server :8642<br/>(or Hermes CLI)<br/>isolated HERMES_HOME<br/>only provider = gateway"]
+        U([User, browser]) -- "I1 HTTP + SSE" --> P["sh-portal :8080<br/>AIN Assistant UI/UX<br/>chat · files · trace · Library<br/>holds Hermes and gateway keys"]
+        P -- "I3 OpenAI Chat Completions" --> H["Hermes Agent v0.14 API server :8642<br/>(or Hermes CLI / web UI)<br/>isolated HERMES_HOME<br/>only provider = gateway"]
+        P -- "I2 upload: POST /v1/documents" --> DOCS
         P -. "receipts: content-free records<br/>+ masked text that left" .-> GW
         H -- "I4 OpenAI Chat Completions + SSE<br/>Bearer key, ?sh_session=" --> GW
+        H -- "MCP stdio: read_document" --> MCP["MCP secure_docs<br/>local file reader<br/>allowed folders only"]
+        MCP --> DOCS
+        LIB[("var/library<br/>Word · PDF · Excel · CSV<br/>generated locally")]
+        P --> LIB
         subgraph GW["Secure Hermes gateway: one FastAPI process (ADR-8)"]
-            SM["gateway.py<br/>request state machine"]
+            SM["gateway.py<br/>request state machine<br/>image/file parts → text"]
+            DOCS["attachments/ (sh-docs)<br/>PDF · Office · e-mail · DB · archives<br/>labels · LibreOffice · Whisper (local)"]
             SAN["sanitizer/<br/>rules · dictionaries · Arabic head nouns<br/>GLiNER (CPU) · label read"]
             POL["policy.py<br/>config/policy.json (hot reload)"]
             V[("vault.py<br/>per-session AES-256-GCM<br/>in memory, 24 h TTL")]
@@ -27,6 +33,7 @@ flowchart LR
             EG["egress.py<br/>retries · route fallback"]
             R["restore.py<br/>tokens · calc · streaming"]
             A[("audit.py: SQLite<br/>content-free, hash chain")]
+            SM --> DOCS
             SM --> SAN --> POL
             SAN <--> V
             SM --> G --> EG
@@ -36,14 +43,15 @@ flowchart LR
         end
     end
     subgraph C42["Core42, UAE (ADR-6: local-lane stand-in)<br/>receives plaintext"]
-        L1["gpt-4o<br/>level + residual spans<br/>json_schema, logprobs"]
-        L2["gpt-5.1<br/>local-only answers"]
+        L1["gpt-4o<br/>level + residual spans<br/>image transcription (vision)"]
+        L2["gpt-5.1<br/>local-only / sovereign answers"]
     end
     subgraph AZ["Azure AI Foundry (ADR-7: cloud lane)<br/>receives masked text only"]
         P1["gpt-6.1-sol<br/>Responses API"]
         P2["gpt-5.6-sol<br/>Chat Completions"]
     end
     SAN -- "I6 HTTPS api-key" --> L1
+    DOCS -- "images, scans, frames" --> L1
     SM -- "local-only lane" --> L2
     EG -- "I7 HTTPS api-key<br/>masked payload + contract" --> P1
     EG -. "fallback" .-> P2
@@ -65,9 +73,11 @@ What crosses each boundary:
 ```mermaid
 stateDiagram-v2
     [*] --> RECEIVED: auth, session, schema checks
+    RECEIVED --> ATTACHMENTS_READ: image/file parts read locally into text
+    ATTACHMENTS_READ --> SANITIZED
     RECEIVED --> BLOCKED: tool limit, bad input
     RECEIVED --> SANITIZED: detect → label/rule floors → classify (Core42) → decide
-    SANITIZED --> LOCAL_ANSWERING: Secret · images · classifier/NER down · kill switch
+    SANITIZED --> LOCAL_ANSWERING: Secret · Sovereign · classifier/NER down · kill switch
     SANITIZED --> EGRESS_CHECKED: guard clean (or re-masked once)
     SANITIZED --> LOCAL_ANSWERING: guard hit twice or unlocatable
     EGRESS_CHECKED --> BLOCKED: input over cap (413)
@@ -107,7 +117,8 @@ sequenceDiagram
 
 | Path | Responsibility | Lines |
 |---|---|---|
-| `secure_hermes/portal/` | Chat page + privacy receipt; backend-for-frontend to the Hermes API server (ADR-16) | 404 |
+| `secure_hermes/portal/` | AIN-style web app (chat, attachments, trace, Library) + backend-for-frontend + file export (ADR-16) | 1,000 |
+| `secure_hermes/attachments/` | Document service: type detection, extractors, labels, local vision, LibreOffice/ffmpeg/Whisper, MCP server (ADR-17) | 1,500 |
 | `secure_hermes/app.py` | HTTP endpoints, SSE rendering, composition root, retention loop | 240 |
 | `secure_hermes/gateway.py` | State machine, guard loop, kill switch, tool authorisation, lanes | 355 |
 | `secure_hermes/sanitizer/` | Segmentation, rules, dictionaries, NER, pipeline | 700 |
