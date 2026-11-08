@@ -6,14 +6,17 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     HF_HOME=/opt/hf SH_HOST=0.0.0.0 SH_PORT=8787 SH_DB_PATH=/data/secure_hermes.db
 
 WORKDIR /app
-COPY requirements.lock pyproject.toml README.md ./
-COPY secure_hermes ./secure_hermes
-RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock \
- && pip install --no-deps .
+# Dependencies first, so a code change does not reinstall PyTorch.
+COPY requirements.lock ./
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
 
 # Pre-fetch the NER model into the image, then forbid network model loads at runtime.
 RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1')"
-ENV HF_HUB_OFFLINE=1
+ENV HF_HUB_OFFLINE=1 SH_CONFIG_DIR=/app/config
+
+COPY pyproject.toml README.md ./
+COPY secure_hermes ./secure_hermes
+RUN pip install --no-deps .
 
 COPY config ./config
 RUN useradd --system --uid 10001 sh && mkdir -p /data && chown sh /data

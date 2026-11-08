@@ -102,7 +102,9 @@ def _load_cloud_models(path: Path) -> tuple[CloudModel, ...]:
 def load_settings(env_file: Path | None = None) -> Settings:
     """Load settings from the environment (and ``.env`` if present). Fails fast on gaps."""
     load_dotenv(env_file or REPO_ROOT / ".env", override=False)
-    config_dir = Path(os.environ.get("SH_CONFIG_DIR", REPO_ROOT / "config"))
+    # Source checkout: <repo>/config. Installed package (e.g. Docker): SH_CONFIG_DIR or ./config.
+    default_dir = REPO_ROOT / "config" if (REPO_ROOT / "config").is_dir() else Path.cwd() / "config"
+    config_dir = Path(os.environ.get("SH_CONFIG_DIR") or default_dir)
     models_file = config_dir / "models.json"
     models_doc = json.loads(models_file.read_text(encoding="utf-8"))
 

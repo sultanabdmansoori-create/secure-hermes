@@ -86,6 +86,8 @@ packaging==26.3
     #   transformers
 pluggy==1.7.0
     # via pytest
+protobuf==7.36.2
+    # via secure-hermes (pyproject.toml)
 pycparser==3.12
     # via cffi
 pydantic==2.14.1
@@ -120,8 +122,10 @@ safetensors==0.8.0
     # via
     #   gliner
     #   transformers
-sentencepiece==0.2.3
-    # via gliner
+sentencepiece==0.2.2
+    # via
+    #   secure-hermes (pyproject.toml)
+    #   gliner
 setuptools==84.2.1
     # via torch
 shellingham==1.5.4

@@ -20,6 +20,10 @@ ner = [
     "gliner==0.2.29",
     "torch==2.14.1",
     "transformers==5.16.1",
+    # The mdeberta tokenizer behind gliner_multi_pii-v1 needs these to load (found by the Docker
+    # build: without them transformers falls back to tiktoken and fails).
+    "sentencepiece==0.2.2",
+    "protobuf==7.36.2",
 ]
 dev = [
     "pytest==9.2.0",
@@ -30,6 +34,7 @@ dev = [
 
 [project.scripts]
 secure-hermes = "secure_hermes.app:main"
+secure-hermes-portal = "secure_hermes.portal.app:main"
 
 [build-system]
 requires = ["setuptools>=75"]
@@ -37,6 +42,9 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["secure_hermes*"]
+
+[tool.setuptools.package-data]
+"secure_hermes.portal" = ["static/*.html"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
