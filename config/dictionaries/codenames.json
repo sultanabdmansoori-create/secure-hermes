@@ -1,0 +1,13 @@
+{
+ "_comment": "Organisation codename dictionary (synthetic, from experiments/make_dataset.py). Every term here is always masked.",
+ "CODENAME": [
+  "Project Sandstorm",
+  "Operation Blue Falcon",
+  "Project Mirage",
+  "Initiative Oasis-7",
+  "مشروع العاصفة الرملية",
+  "عملية الصقر الأزرق",
+  "مشروع السراب",
+  "مبادرة الواحة ٧"
+ ]
+}

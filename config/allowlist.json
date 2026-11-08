@@ -1,0 +1,18 @@
+{
+ "_comment": "Public names never masked by NER (rules still apply). Keep short; every entry is a reviewed exception.",
+ "terms": [
+  "Hermes",
+  "Hermes Agent",
+  "Nous Research",
+  "Secure Hermes",
+  "OpenAI",
+  "Anthropic",
+  "Claude",
+  "Microsoft",
+  "Azure",
+  "GitHub",
+  "Python",
+  "Markdown",
+  "JSON"
+ ]
+}
