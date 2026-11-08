@@ -16,15 +16,15 @@ curl -sf http://127.0.0.1:8787/healthz >/dev/null || { echo "gateway is not runn
 
 HOME_DIR="$PWD/var/hermes-home"
 SESSION="hermes-demo-$(date +%s)"
-mkdir -p "$HOME_DIR"
-sed "s/\${SH_SESSION}/$SESSION/" deploy/hermes/config.yaml > "$HOME_DIR/config.yaml"
+mkdir -p "$HOME_DIR" var/workspace
+sed -e "s/\${SH_SESSION}/$SESSION/" -e "s|\${SH_PYTHON}|$PWD/.venv/bin/python|" deploy/hermes/config.yaml > "$HOME_DIR/config.yaml"
 GATEWAY_KEY=$(grep -E '^SH_GATEWAY_KEYS=' .env | cut -d= -f2 | cut -d, -f1)
 
 echo "== Hermes session $SESSION -> gateway http://127.0.0.1:8787 =="
 env -u OPENROUTER_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u NOUS_API_KEY -u GEMINI_API_KEY \
     -u AZURE_OPENAI_API_KEY -u XAI_API_KEY -u DEEPSEEK_API_KEY \
-    HERMES_HOME="$HOME_DIR" SH_GATEWAY_KEY="$GATEWAY_KEY" \
-    hermes -z "$PROMPT" -t todo
+    HERMES_HOME="$HOME_DIR" TERMINAL_CWD="$PWD/var/workspace" SH_GATEWAY_KEY="$GATEWAY_KEY" \
+    hermes -z "$PROMPT"
 
 echo
 echo "== What the gateway recorded for this session (no content is stored) =="
@@ -32,4 +32,4 @@ sqlite3 -header -column var/dev.db \
   "SELECT r.request_id, r.level, r.level_source, r.decision, r.reason, r.model_id,
           e.input_tokens AS tok_in, e.output_tokens AS tok_out, printf('%.5f', e.cost_usd) AS usd
      FROM request r LEFT JOIN egress_record e USING (request_id)
-    WHERE r.session_id = '$SESSION' ORDER BY r.created_at;"
+    WHERE r.session_id LIKE '$SESSION%' ORDER BY r.created_at;"

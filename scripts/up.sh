@@ -34,15 +34,15 @@ wait_for http://127.0.0.1:8787/readyz gateway 90
 # 2. Hermes API server, pinned to the gateway
 SESSION="portal-$(date +%Y%m%d-%H%M%S)"
 HOME_DIR="$PWD/var/hermes-api-home"
-mkdir -p "$HOME_DIR"
-sed "s/\${SH_SESSION}/$SESSION/" deploy/hermes/config.yaml > "$HOME_DIR/config.yaml"
+mkdir -p "$HOME_DIR" var/workspace
+sed -e "s/\${SH_SESSION}/$SESSION/" -e "s|\${SH_PYTHON}|$PWD/.venv/bin/python|" deploy/hermes/config.yaml > "$HOME_DIR/config.yaml"
 if curl -sf http://127.0.0.1:8642/health >/dev/null 2>&1; then
   echo "something already listens on :8642; stop it first (scripts/down.sh)"; exit 1
 fi
 echo "starting Hermes API server on :8642 (session $SESSION)"
 env -u OPENROUTER_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u NOUS_API_KEY -u GEMINI_API_KEY \
     -u AZURE_OPENAI_API_KEY -u XAI_API_KEY -u DEEPSEEK_API_KEY \
-    HERMES_HOME="$HOME_DIR" SH_GATEWAY_KEY="$GATEWAY_KEY" \
+    HERMES_HOME="$HOME_DIR" TERMINAL_CWD="$PWD/var/workspace" SH_GATEWAY_KEY="$GATEWAY_KEY" \
     API_SERVER_ENABLED=true API_SERVER_KEY="$HERMES_KEY" API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 \
     nohup hermes gateway run > var/hermes-api.log 2>&1 &
 echo $! > var/run/hermes.pid

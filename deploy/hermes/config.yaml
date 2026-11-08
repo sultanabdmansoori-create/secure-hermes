@@ -19,8 +19,16 @@ providers:
     api_mode: chat_completions
 fallback_providers: []             # no second route around the gateway
 platform_toolsets:
-  cli: [todo]                      # read-only, side-effect-free; terminal/browser/web stay off
-  api_server: [todo]               # same restriction for the API server the portal talks to
+  cli: [todo, file]                # files: read/write/patch/search in the workspace; no network
+  api_server: [todo, file]         # terminal, browser, web, code execution stay off (§K exfiltration)
 memory:
   memory_enabled: false
   user_profile_enabled: false
+agent:
+  image_input_mode: native         # images go to the gateway, which reads them locally (pixels never leave)
+# Local reader for every file type (PDF, Office, e-mail, databases, archives, images, audio, video).
+# Runs on this machine; its output reaches the cloud model only through the gateway's masking.
+mcp_servers:
+  secure_docs:
+    command: ${SH_PYTHON}
+    args: ["-m", "secure_hermes.attachments.mcp_server"]
