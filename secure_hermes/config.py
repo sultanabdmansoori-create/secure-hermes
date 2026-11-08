@@ -1,0 +1,138 @@
+"""Runtime configuration.
+
+Secrets and endpoints come from environment variables (a local ``.env`` in development, never
+committed). Behaviour that a reviewer should be able to read and diff (policy, model routes,
+dictionaries) lives in versioned JSON files under ``config/``.
+"""
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parent.parent
+
+
+class ConfigError(RuntimeError):
+    """Raised at startup when required configuration is missing or invalid."""
+
+
+@dataclass(frozen=True)
+class CloudModel:
+    """One cloud reasoning route (stand-in for the direct provider APIs, see ADR-7)."""
+
+    name: str
+    deployment: str
+    transport: str  # "responses" or "chat"
+    reasoning_effort: str | None
+    price_in_per_m: float
+    price_out_per_m: float
+
+    def cost_usd(self, input_tokens: int, output_tokens: int) -> float:
+        return (input_tokens * self.price_in_per_m + output_tokens * self.price_out_per_m) / 1e6
+
+
+@dataclass(frozen=True)
+class AzureEndpoint:
+    """An Azure-style endpoint: deployments path plus ``api-key`` header."""
+
+    base_url: str
+    api_key: str = field(repr=False)
+    api_version: str
+
+
+@dataclass(frozen=True)
+class Settings:
+    local: AzureEndpoint
+    local_detect_deployment: str
+    local_answer_deployment: str
+    cloud: AzureEndpoint
+    cloud_models: tuple[CloudModel, ...]
+    gateway_keys: frozenset[str] = field(repr=False)
+    ner_enabled: bool
+    ner_model: str
+    ner_threshold: float
+    guard_ner_threshold: float
+    policy_path: Path
+    dictionary_dir: Path
+    allowlist_path: Path
+    db_path: Path
+    release_id: str
+    # Timeouts in seconds (architecture §F "Execution control").
+    local_timeout_s: float = 6.0
+    sanitize_budget_s: float = 8.0
+    egress_connect_s: float = 5.0
+    egress_first_token_s: float = 20.0
+    egress_total_s: float = 45.0
+    turn_budget_s: float = 60.0
+    vault_ttl_s: int = 86_400
+
+
+def _require(name: str) -> str:
+    value = os.environ.get(name, "").strip()
+    if not value:
+        raise ConfigError(f"missing required environment variable {name}")
+    return value
+
+
+def _load_cloud_models(path: Path) -> tuple[CloudModel, ...]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    models = tuple(
+        CloudModel(
+            name=m["name"],
+            deployment=m["deployment"],
+            transport=m["transport"],
+            reasoning_effort=m.get("reasoning_effort"),
+            price_in_per_m=float(m["price_in_per_m"]),
+            price_out_per_m=float(m["price_out_per_m"]),
+        )
+        for m in data["cloud"]
+    )
+    for m in models:
+        if m.transport not in {"responses", "chat"}:
+            raise ConfigError(f"model {m.name}: transport must be 'responses' or 'chat'")
+    if not models:
+        raise ConfigError("config/models.json lists no cloud models")
+    return models
+
+
+def load_settings(env_file: Path | None = None) -> Settings:
+    """Load settings from the environment (and ``.env`` if present). Fails fast on gaps."""
+    load_dotenv(env_file or REPO_ROOT / ".env", override=False)
+    config_dir = Path(os.environ.get("SH_CONFIG_DIR", REPO_ROOT / "config"))
+    models_file = config_dir / "models.json"
+    models_doc = json.loads(models_file.read_text(encoding="utf-8"))
+
+    keys = frozenset(k.strip() for k in os.environ.get("SH_GATEWAY_KEYS", "").split(",") if k.strip())
+    if not keys:
+        raise ConfigError("SH_GATEWAY_KEYS is empty: the gateway refuses to start without client keys")
+
+    return Settings(
+        local=AzureEndpoint(
+            base_url=_require("CORE42_ENDPOINT").rstrip("/"),
+            api_key=_require("CORE42_API_KEY"),
+            api_version=os.environ.get("CORE42_API_VERSION", "2024-10-21"),
+        ),
+        local_detect_deployment=models_doc["local"]["detect"],
+        local_answer_deployment=models_doc["local"]["answer"],
+        cloud=AzureEndpoint(
+            base_url=_require("AZURE_FOUNDRY_ENDPOINT").rstrip("/"),
+            api_key=_require("AZURE_FOUNDRY_API_KEY"),
+            api_version=os.environ.get("AZURE_FOUNDRY_API_VERSION", "2024-10-21"),
+        ),
+        cloud_models=_load_cloud_models(models_file),
+        gateway_keys=keys,
+        ner_enabled=os.environ.get("SH_NER", "gliner").lower() != "off",
+        ner_model=os.environ.get("SH_NER_MODEL", "urchade/gliner_multi_pii-v1"),
+        ner_threshold=float(os.environ.get("SH_NER_THRESHOLD", "0.4")),
+        guard_ner_threshold=float(os.environ.get("SH_GUARD_NER_THRESHOLD", "0.5")),
+        policy_path=config_dir / "policy.json",
+        dictionary_dir=config_dir / "dictionaries",
+        allowlist_path=config_dir / "allowlist.json",
+        db_path=Path(os.environ.get("SH_DB_PATH", REPO_ROOT / "var" / "secure_hermes.db")),
+        release_id=os.environ.get("SH_RELEASE_ID", "dev"),
+        egress_first_token_s=float(os.environ.get("SH_EGRESS_FIRST_TOKEN_S", "20")),
+    )

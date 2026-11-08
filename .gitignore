@@ -1,0 +1,11 @@
+.venv/
+models/
+__pycache__/
+.env
+*.db
+.pytest_cache/
+var/
+*.db-wal
+*.db-shm
+*.egg-info/
+.hypothesis/
