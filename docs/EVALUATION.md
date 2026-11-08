@@ -15,7 +15,7 @@ Environment (2026-11-08):
 
 | Suite | Command | What it covers | Result |
 |---|---|---|---|
-| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **93 passed** (offline, about 2 s) |
+| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **94 passed** (offline, about 2 s) |
 | Integration | (same run) | Full HTTP turn in-process with scripted Core42/Foundry fakes: masking, restore, streaming, tools, history, sessions | (included above) |
 | Property | (same run) | Restore is identical for any chunking of any stream: 400 generated cases | (included above) |
 | Negative / failure | (same run) | Classifier down or invalid JSON, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leak, image input, tool limit, input cap, bad auth, bad session, malformed messages and tools, non-JSON | (included above) |

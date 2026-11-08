@@ -35,7 +35,7 @@ Every failure fails closed: the turn is answered by the local model or blocked, 
 | End-to-end latency p95 | **3.2 s** (single turn) | ≤ 20 s |
 | Sustained load: 20 sessions, 1 req/s, 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s |
 | Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | 93 offline + 3 live, all passing | |
+| Automated tests | 94 offline + 3 live, all passing | |
 
 **The two main deviations,** both decided by the team for this deliverable:
 - **Local lane:** Core42 (UAE sovereign cloud) stands in for the on-prem GPU model.
@@ -165,10 +165,10 @@ A hit with known offsets is re-masked everywhere once. A hit that can't be locat
 
 | Category | What | Count / result |
 |---|---|---|
-| Unit | Rules, checksums, folding, vault crypto/TTL, rank tags, parsers, policy, labels, segmentation, audit chain, egress transports (mocked HTTP) | part of 93 offline |
-| Integration | Full HTTP turn in-process, with scripted fakes for Core42/Foundry so every branch is deterministic | part of 93 |
+| Unit | Rules, checksums, folding, vault crypto/TTL, rank tags, parsers, policy, labels, segmentation, audit chain, egress transports (mocked HTTP) | part of 94 offline |
+| Integration | Full HTTP turn in-process, with scripted fakes for Core42/Foundry so every branch is deterministic | part of 94 |
 | Property | Streaming restore equals whole-text restore for 400 random chunkings | passes |
-| Negative / failure | Classifier down or invalid, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leaks, images, tool limit, input cap, bad auth/session/messages/tools | part of 93 |
+| Negative / failure | Classifier down or invalid, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leaks, images, tool limit, input cap, bad auth/session/messages/tools | part of 94 |
 | Live | Real GLiNER + Core42 + Foundry | 3 / 3 |
 | End to end | HTTP smoke (EN streamed, AR); real Hermes CLI; portal in a browser | pass |
 | Quantitative | 96-item set, held-out seed, concurrency 8, sustained load | below |

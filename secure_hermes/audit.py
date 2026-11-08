@@ -134,13 +134,14 @@ class AuditStore:
         return dict(zip([c[0] for c in cur.description], row)) if row else None
 
     def session_requests(self, session_id: str, since: float = 0.0) -> list[dict]:
-        """Content-free view of a session's requests (for the portal's privacy receipt)."""
+        """Content-free view of a session's requests, including its per-conversation sub-sessions."""
         out = []
         rows = self._db.execute(
             "SELECT r.request_id, r.created_at, r.level, r.level_source, r.decision, r.reason, r.model_id,"
             " e.input_tokens, e.output_tokens, e.cost_usd, e.attempts FROM request r"
-            " LEFT JOIN egress_record e USING (request_id) WHERE r.session_id = ? AND r.created_at >= ?"
-            " ORDER BY r.created_at", (session_id, since)).fetchall()
+            " LEFT JOIN egress_record e USING (request_id)"
+            " WHERE (r.session_id = ? OR substr(r.session_id, 1, ?) = ?) AND r.created_at >= ?"
+            " ORDER BY r.created_at", (session_id, len(session_id) + 1, session_id + ".", since)).fetchall()
         for (rid, created, level, source, decision, reason, model, tin, tout, cost, attempts) in rows:
             spans = {t: int(c) for t, c in self._db.execute(
                 "SELECT type, SUM(count) FROM span_stat WHERE request_id = ? GROUP BY type", (rid,))}

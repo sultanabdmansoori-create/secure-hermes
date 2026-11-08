@@ -19,7 +19,7 @@
 
 How generated code was validated:
 
-- **Tests first-class.** 93 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
+- **Tests first-class.** 94 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
 - **Measured, not assumed.** Before writing code, the API behaviour was probed live. Probing showed that GPT-6.1 refuses tools on Chat Completions, which led to the Responses API decision (ADR-7). Core42's JSON-schema and log-prob support was also confirmed.
 - **Evaluation found real defects in generated code, which were fixed with regression tests:**
   1. Blanked tokens made the guard's NER rescan flag role titles on 96/96 items (ADR-12, calibration in `results/guard-calibration/`).
@@ -29,6 +29,7 @@ How generated code was validated:
   5. NER found a name in one message but missed it in another, so the guard caught leftovers in multi-turn conversations and tripped the kill switch. Found by the load-test pilot; values are now masked across the whole request.
   6. `sentencepiece`/`protobuf` were missing from the pinned dependencies, so the GLiNER tokenizer failed in a clean install. Found by the Docker build.
   7. The configuration path resolved inside site-packages when installed as a package. Found by running the container.
+  8. All conversations of one Hermes runtime shared one gateway session, so after a Secret chat every new chat stayed local. Found by using the portal; sessions are now split per conversation (ADR-13).
 
   Each defect is described in `docs/EVALUATION.md`.
 - **Test-expectation errors were also found and fixed in the tests, not the code.** One example is a hand-written Emirates ID with a wrong Luhn digit.

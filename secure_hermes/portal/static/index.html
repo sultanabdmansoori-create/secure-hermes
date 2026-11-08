@@ -215,11 +215,17 @@ async function send(text) {
 
 $("form").addEventListener("submit", e => { e.preventDefault(); const t = $("input").value; $("input").value = ""; send(t); });
 $("input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
-$("new").addEventListener("click", () => { history = []; $("log").innerHTML = ""; $("receipts").innerHTML = ""; });
-for (const [label, text] of EXAMPLES) {
-  const b = document.createElement("button"); b.type = "button"; b.textContent = label;
-  b.onclick = () => { $("input").value = text; $("input").focus(); }; $("examples").appendChild(b);
+const EMPTY_HTML = $("log").innerHTML;
+function renderEmpty() {
+  $("log").innerHTML = EMPTY_HTML;
+  for (const [label, text] of EXAMPLES) {
+    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
+    b.onclick = () => { $("input").value = text; $("input").focus(); }; $("examples").appendChild(b);
+  }
 }
+// A new conversation starts a new gateway session (its level starts afresh): see ADR-13.
+$("new").addEventListener("click", () => { history = []; $("receipts").innerHTML = ""; renderEmpty(); $("input").focus(); });
+renderEmpty();
 health(); setInterval(health, 30000);
 </script>
 </body>

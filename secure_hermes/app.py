@@ -8,6 +8,7 @@ POST /admin/kill-switch/reset   re-enable egress after a tripped kill switch
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -129,8 +130,9 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         # The architecture pins the session with Hermes' session_affinity_header (v0.22.5). The
         # installed Hermes v0.14 has no such option but keeps a query string on base_url for every
         # call, auxiliary ones included, so ?sh_session=<id> is accepted as well (ADR-13).
-        session_id = request.headers.get("x-sh-session") or request.query_params.get("sh_session", "")
-        if not _SESSION_RE.match(session_id):
+        header_session = request.headers.get("x-sh-session")
+        session_id = header_session or request.query_params.get("sh_session", "")
+        if not _SESSION_RE.match(session_id) or len(session_id) > 100:
             raise GatewayError(400, "SH_SESSION_REQUIRED", "a session id is required: X-SH-Session header "
                                "or ?sh_session= on the base URL", type_="invalid_request_error")
         try:
@@ -139,6 +141,8 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error")
         if not isinstance(body, dict):
             raise GatewayError(400, "SH_BAD_JSON", "request body must be a JSON object", type_="invalid_request_error")
+        if not header_session:
+            session_id = conversation_session(session_id, body.get("messages"))
 
         turn = await gw().prepare(body, session_id, request.headers.get("x-sh-turn"))
         events = gw().execute(turn)
@@ -151,6 +155,23 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         return JSONResponse(await _collect(turn, first, events), headers=headers)
 
     return app
+
+
+def conversation_session(runtime_session: str, messages) -> str:
+    """Per-conversation session id under a runtime-level id (``?sh_session=`` on Hermes's base URL).
+
+    Hermes v0.14 cannot send a per-conversation header, so one runtime would otherwise share one
+    session, and one vault and one level, across all its conversations: after a Secret turn,
+    every later conversation would stay local. Hermes resends each conversation from its first
+    user message, so a hash of that message identifies the conversation. Calls without it, such
+    as some auxiliary calls, get their own session; a new session is always classified on its
+    full content, so this never lowers protection (ADR-13).
+    """
+    first = next((m.get("content") for m in messages or [] if isinstance(m, dict) and m.get("role") == "user"), None)
+    if isinstance(first, list):
+        first = "\n".join(p.get("text", "") for p in first if isinstance(p, dict))
+    digest = hashlib.sha256(str(first or "").encode("utf-8")).hexdigest()[:12]
+    return f"{runtime_session}.{digest}"
 
 
 # ---------------------------------------------------------------- response rendering

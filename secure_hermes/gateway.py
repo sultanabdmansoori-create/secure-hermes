@@ -219,7 +219,8 @@ class Gateway:
 
     def session_receipts(self, session_id: str, since: float = 0.0) -> list[dict]:
         """Content-free records for a session's requests, plus the masked text that left."""
-        sent = dict(self._sent.get(session_id, ()))
+        sent = {rid: shown for sid, items in self._sent.items()
+                if sid == session_id or sid.startswith(session_id + ".") for rid, shown in items}
         records = self.audit.session_requests(session_id, since)
         for r in records:
             r["sent_to_cloud"] = sent.get(r["request_id"])

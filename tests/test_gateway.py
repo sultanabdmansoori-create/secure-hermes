@@ -240,6 +240,23 @@ async def test_session_from_query_string(client, fakes):
     assert r.status_code == 200 and r.headers["x-sh-lane"] == "cloud"
 
 
+async def test_runtime_session_is_split_per_conversation(client, fakes, gateway):
+    """A Secret conversation must not force later, unrelated conversations of the same Hermes
+    runtime to stay local; each conversation gets its own session under the runtime id."""
+    _, local, egress = fakes
+    hdrs = {"Authorization": headers()["Authorization"]}
+    secret = await client.post("/v1/chat/completions?sh_session=rt1", json=chat("SECRET\nDrill plan."), headers=hdrs)
+    assert secret.headers["x-sh-lane"] == "local"
+    other = await client.post("/v1/chat/completions?sh_session=rt1", json=chat(MEMO), headers=hdrs)
+    assert other.headers["x-sh-lane"] == "cloud" and len(egress.calls) == 1
+    follow_up = {"messages": [{"role": "user", "content": "SECRET\nDrill plan."},
+                              {"role": "assistant", "content": "Noted."}, {"role": "user", "content": "And now?"}]}
+    again = await client.post("/v1/chat/completions?sh_session=rt1", json=follow_up, headers=hdrs)
+    assert again.headers["x-sh-lane"] == "local"  # same conversation keeps its Secret level
+    receipts = (await client.get("/admin/sessions/rt1/requests", headers=headers())).json()["requests"]
+    assert len(receipts) == 3  # the runtime id shows all its conversations
+
+
 async def test_non_json_body(client):
     r = await client.post("/v1/chat/completions", content=b"not json", headers=headers())
     assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_JSON"
