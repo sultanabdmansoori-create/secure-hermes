@@ -44,6 +44,32 @@
     "clarify": "SECRET"
   },
   "max_tool_iterations": 8,
-  "max_input_tokens": 8000,
-  "max_output_tokens": 1024
+  "max_input_tokens": 24000,
+  "max_output_tokens": 1024,
+  "visual_floors": {
+    "faces": "CONFIDENTIAL",
+    "signatures": "CONFIDENTIAL",
+    "stamps_or_seals": "CONFIDENTIAL",
+    "logos_or_emblems": "OPEN",
+    "identity_documents": "SENSITIVE",
+    "licence_plates": "CONFIDENTIAL",
+    "handwriting": "CONFIDENTIAL"
+  },
+  "msip_labels": {
+    "_comment": "Purview/MSIP label GUID -> level. Unlisted labels are mapped by name; unknown ones are CONFIDENTIAL."
+  },
+  "attachments": {
+    "max_bytes": 52428800,
+    "max_pages": 200,
+    "max_ocr_pages": 30,
+    "max_images": 20,
+    "max_rows_per_table": 500,
+    "max_cells": 50000,
+    "max_db_rows_per_table": 50,
+    "max_members": 50,
+    "max_unpacked_bytes": 209715200,
+    "max_media_seconds": 900,
+    "max_text_chars": 120000,
+    "min_image_side": 64
+  }
 }

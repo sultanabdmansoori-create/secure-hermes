@@ -39,6 +39,9 @@ class PolicyDoc:
     max_tool_iterations: int
     max_input_tokens: int
     max_output_tokens: int
+    visual_floors: dict[str, Level]
+    msip_labels: dict[str, Level]
+    attachments: dict
 
     @classmethod
     def from_json(cls, data: dict) -> "PolicyDoc":
@@ -55,6 +58,10 @@ class PolicyDoc:
             max_tool_iterations=int(data["max_tool_iterations"]),
             max_input_tokens=int(data["max_input_tokens"]),
             max_output_tokens=int(data["max_output_tokens"]),
+            visual_floors={k: Level.parse(v) for k, v in data.get("visual_floors", {}).items()},
+            msip_labels={k.lower(): Level.parse(v) for k, v in data.get("msip_labels", {}).items()
+                         if not k.startswith("_")},
+            attachments=dict(data.get("attachments", {})),
         )
 
 

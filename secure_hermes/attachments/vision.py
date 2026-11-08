@@ -1,0 +1,146 @@
+"""Local image reading (architecture §D step 4): transcription, description and visual elements.
+
+The architecture runs PaddleOCR, EgoBlur, OWLv2 and a Qwen3.5-9B caption pass on the GPU host.
+Here the local vision model is Core42 ``gpt-4o`` (ADR-6, ADR-17). It returns, in one
+schema-checked call, the exact text in the image, a description that does not identify anyone,
+and flags for faces, signatures, stamps, logos, identity documents, licence plates and
+handwriting. Tesseract 5 (English + Arabic) is the offline fallback when the vision model is
+unavailable. The image itself never leaves the trust boundary: only this text does, after
+masking.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import hashlib
+import io
+import json
+import logging
+import time
+from collections import OrderedDict
+from dataclasses import dataclass, field
+
+import httpx
+from PIL import Image, ImageOps, UnidentifiedImageError
+
+from ..config import AzureEndpoint
+
+log = logging.getLogger(__name__)
+
+ELEMENTS = ("faces", "signatures", "stamps_or_seals", "logos_or_emblems", "identity_documents",
+            "licence_plates", "handwriting")
+Image.MAX_IMAGE_PIXELS = 60_000_000  # decompression-bomb guard (about 7,700 × 7,700)
+
+_SYSTEM = (
+    "You convert images to text for a redaction system inside a government entity. "
+    "1) Transcribe ALL visible text exactly, in reading order, in its original language and script, keeping digits, "
+    "names, numbers and punctuation as written. Do not translate or summarise. "
+    "2) Describe what the image shows (document type, layout, tables, charts, objects, people's roles or actions) in "
+    "2-4 sentences, without identifying any real person by name, face or appearance. "
+    "3) Set each element flag to true only if it is visible. Reply with JSON only."
+)
+_SCHEMA = {
+    "type": "object", "additionalProperties": False, "required": ["text_in_image", "description", "elements"],
+    "properties": {
+        "text_in_image": {"type": "string"},
+        "description": {"type": "string"},
+        "elements": {"type": "object", "additionalProperties": False, "required": list(ELEMENTS),
+                     "properties": {e: {"type": "boolean"} for e in ELEMENTS}},
+    },
+}
+
+
+class ImageUnreadable(RuntimeError):
+    """Neither the vision model nor OCR could read the image."""
+
+
+@dataclass
+class ImageText:
+    text: str
+    description: str
+    elements: dict[str, bool] = field(default_factory=dict)
+    source: str = "vlm"  # "vlm" or "ocr"
+    verified: bool = True  # False when only OCR ran, so visual elements are unknown
+    latency_ms: float = 0.0
+
+
+def normalise_image(data: bytes, max_side: int = 2000) -> bytes:
+    """Decode, apply EXIF orientation, drop all metadata (EXIF can hold GPS), downscale, re-encode as PNG."""
+    try:
+        with Image.open(io.BytesIO(data)) as im:
+            im.seek(0)  # first frame of GIF/TIFF
+            im = ImageOps.exif_transpose(im).convert("RGB")
+            im.thumbnail((max_side, max_side))
+            out = io.BytesIO()
+            im.save(out, "PNG")
+            return out.getvalue()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
+        raise ImageUnreadable(f"not a readable image ({type(exc).__name__})") from exc
+
+
+class ImageReader:
+    def __init__(self, endpoint: AzureEndpoint, deployment: str, *, timeout_s: float = 45.0,
+                 client: httpx.AsyncClient | None = None, ocr_langs: str = "eng+ara", cache_size: int = 512,
+                 max_parallel: int = 4):
+        self._ep = endpoint
+        self.deployment = deployment
+        self._timeout = timeout_s
+        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=5.0))
+        self._ocr_langs = ocr_langs
+        self._cache: OrderedDict[str, ImageText] = OrderedDict()
+        self._cache_size = cache_size
+        self._sem = asyncio.Semaphore(max_parallel)
+
+    async def aclose(self) -> None:
+        await self._client.aclose()
+
+    async def read(self, data: bytes) -> ImageText:
+        """Read one image. Cached by content hash, so history resent each turn is read once."""
+        key = hashlib.sha256(data).hexdigest()
+        if key in self._cache:
+            self._cache.move_to_end(key)
+            return self._cache[key]
+        png = normalise_image(data)
+        async with self._sem:
+            t0 = time.perf_counter()
+            try:
+                result = await self._vlm(png)
+            except Exception as exc:  # noqa: BLE001 - any VLM failure falls back to offline OCR
+                log.warning("vision model unavailable (%s); falling back to OCR", type(exc).__name__)
+                text = await asyncio.to_thread(self._ocr, png)
+                if not text.strip():
+                    raise ImageUnreadable("the vision model is unavailable and OCR found no text") from exc
+                result = ImageText(text=text, description="", source="ocr", verified=False)
+            result.latency_ms = (time.perf_counter() - t0) * 1000
+        self._cache[key] = result
+        if len(self._cache) > self._cache_size:
+            self._cache.popitem(last=False)
+        return result
+
+    async def _vlm(self, png: bytes) -> ImageText:
+        url = f"{self._ep.base_url}/openai/deployments/{self.deployment}/chat/completions?api-version={self._ep.api_version}"
+        body = {"messages": [{"role": "system", "content": _SYSTEM},
+                             {"role": "user", "content": [
+                                 {"type": "text", "text": "Convert this image."},
+                                 {"type": "image_url", "image_url": {
+                                     "url": "data:image/png;base64," + base64.b64encode(png).decode(), "detail": "high"}}]}],
+                "temperature": 0, "max_tokens": 2000,
+                "response_format": {"type": "json_schema", "json_schema": {"name": "image", "strict": True, "schema": _SCHEMA}}}
+        r = await self._client.post(url, json=body, headers={"api-key": self._ep.api_key}, timeout=self._timeout)
+        r.raise_for_status()
+        choice = r.json()["choices"][0]
+        if choice.get("finish_reason") != "stop":
+            raise ValueError(f"vision output truncated ({choice.get('finish_reason')})")
+        parsed = json.loads(choice["message"]["content"])
+        return ImageText(text=parsed["text_in_image"], description=parsed["description"],
+                         elements={e: bool(parsed["elements"].get(e)) for e in ELEMENTS})
+
+    def _ocr(self, png: bytes) -> str:
+        try:
+            import pytesseract
+
+            with Image.open(io.BytesIO(png)) as im:
+                return pytesseract.image_to_string(im, lang=self._ocr_langs)
+        except Exception as exc:  # noqa: BLE001 - missing binary or language data
+            log.warning("OCR unavailable: %s", exc)
+            return ""

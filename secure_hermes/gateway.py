@@ -11,6 +11,8 @@ blocked, never in pass-through.
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import logging
 import secrets
@@ -19,6 +21,8 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import AsyncIterator
 
+from .attachments.service import DocumentService, render
+from .attachments.types import AttachmentError
 from .audit import AuditStore
 from .config import Settings
 from .egress import CloudEgress, EgressFailed, Finished, ProviderError, RouteSelected, TextDelta, ToolCall
@@ -101,8 +105,10 @@ def new_request_id() -> str:
 
 class Gateway:
     def __init__(self, settings: Settings, policy: Policy, sanitizer: Sanitizer, guard: EgressGuard,
-                 egress: CloudEgress, local: LocalModel, vaults: VaultStore, audit: AuditStore):
+                 egress: CloudEgress, local: LocalModel, vaults: VaultStore, audit: AuditStore,
+                 documents: DocumentService | None = None):
         self.settings = settings
+        self.documents = documents
         self.policy = policy
         self.sanitizer = sanitizer
         self.guard = guard
@@ -131,6 +137,16 @@ class Gateway:
         if _tool_iterations(messages or []) > doc.max_tool_iterations:
             raise self._block(request_id, 422, "SH_TOOL_LIMIT",
                               f"This turn reached the limit of {doc.max_tool_iterations} tool calls. Nothing was sent outside.")
+
+        if self.documents is not None and _has_attachments(messages):
+            # Images and files sent inside the messages become text here, before anything else.
+            t_att = time.perf_counter()
+            try:
+                messages = await self._attachments_to_text(messages)
+            except AttachmentError as exc:
+                raise self._block(request_id, exc.status, exc.code, f"{exc.message} Nothing was sent outside.",
+                                  type_="invalid_request_error")
+            self.audit.checkpoint(request_id, "ATTACHMENTS_READ", (time.perf_counter() - t_att) * 1000)
 
         vault, created = self.vaults.get_or_create(session_id)
         t0 = time.perf_counter()
@@ -200,6 +216,25 @@ class Gateway:
             self._record_severe_hit(request_id)
             return None, "guard_hit_final"
         return outbound, "policy"
+
+    async def _attachments_to_text(self, messages: list) -> list:
+        """Replace image and file parts with the text the document service extracts (ADR-17)."""
+        out = []
+        for m in messages:
+            content = m.get("content") if isinstance(m, dict) else None
+            if not isinstance(content, list):
+                out.append(m)
+                continue
+            parts = []
+            for part in content:
+                if isinstance(part, dict) and part.get("type") in _ATTACHMENT_PARTS:
+                    name, data = _decode_attachment(part, len(parts) + 1)
+                    att = await self.documents.ingest_cached(name, data)
+                    parts.append({"type": "text", "text": render(att)})
+                else:
+                    parts.append(part)
+            out.append({**m, "content": parts})
+        return out
 
     def _record_severe_hit(self, request_id: str) -> None:
         now = time.time()
@@ -378,3 +413,43 @@ def _text_of(content) -> str:
     if isinstance(content, list):
         return "\n".join(p.get("text", "") for p in content if isinstance(p, dict))
     return ""
+
+
+_ATTACHMENT_PARTS = {"image_url", "input_image", "image", "file", "input_file"}
+
+
+def _has_attachments(messages) -> bool:
+    return any(isinstance(m, dict) and isinstance(m.get("content"), list)
+               and any(isinstance(p, dict) and p.get("type") in _ATTACHMENT_PARTS for p in m["content"])
+               for m in messages or [])
+
+
+def _decode_attachment(part: dict, index: int) -> tuple[str, bytes]:
+    """(file name, bytes) from an OpenAI-style image or file part. Remote URLs are never fetched."""
+    ptype = part["type"]
+    if ptype in ("file", "input_file"):
+        spec = part.get("file", part) if ptype == "file" else part
+        url = spec.get("file_data") or ""
+        name = spec.get("filename") or f"attachment-{index}"
+        if not url and spec.get("file_id"):
+            raise AttachmentError(422, "SH_REMOTE_ATTACHMENT", f"{name}: uploaded-file ids are not supported; send the "
+                                  "file content itself.")
+    else:
+        ref = part.get("image_url", part.get("image"))
+        url = ref.get("url", "") if isinstance(ref, dict) else (ref or "")
+        name = f"image-{index}"
+    if not url.startswith("data:"):
+        if url.startswith(("http://", "https://")):
+            raise AttachmentError(422, "SH_REMOTE_ATTACHMENT", "links to remote images or files are not fetched; "
+                                  "attach the file itself.")
+        try:
+            return name, base64.b64decode(url, validate=True)  # bare base64 (Responses API style)
+        except (binascii.Error, ValueError) as exc:
+            raise AttachmentError(400, "SH_BAD_ATTACHMENT", f"{name}: the attachment is not valid base64") from exc
+    header, _, payload = url.partition(",")
+    if ";base64" not in header:
+        raise AttachmentError(400, "SH_BAD_ATTACHMENT", f"{name}: only base64 data URLs are supported")
+    try:
+        return name, base64.b64decode(payload, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise AttachmentError(400, "SH_BAD_ATTACHMENT", f"{name}: the attachment is not valid base64") from exc

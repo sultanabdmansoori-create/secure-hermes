@@ -1,8 +1,10 @@
 {
-  "_comment": "Model routes. See docs/DECISIONS.md ADR-6 (local lane = Core42) and ADR-7 (cloud lane = Azure AI Foundry). Prices are US$ per million tokens; gpt-6.1-sol is the vendor list price, gpt-5.6-sol is ASSUMED equal pending the Foundry price sheet.",
+  "_comment": "Model routes. See docs/DECISIONS.md ADR-6 (local lane = Core42) and ADR-7 (cloud lane = Azure AI Foundry). Prices are US$ per million tokens; gpt-6.1-sol is the vendor list price, gpt-5.6-sol is ASSUMED equal pending the Foundry price sheet. Local vision (images, scans, video frames) is Core42 gpt-4o; transcription is faster-whisper running on this machine.",
   "local": {
     "detect": "gpt-4o",
-    "answer": "gpt-5.1"
+    "answer": "gpt-5.1",
+    "vision": "gpt-4o",
+    "transcription": "small"
   },
   "cloud": [
     {

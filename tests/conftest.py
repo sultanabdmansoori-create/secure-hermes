@@ -143,7 +143,8 @@ def set_policy(config_dir: Path, **changes) -> None:
 @pytest.fixture
 def settings(tmp_path: Path, config_dir: Path) -> Settings:
     ep = AzureEndpoint("https://example.invalid", "x", "2024-10-21")
-    return Settings(local=ep, local_detect_deployment="d", local_answer_deployment="a", cloud=ep,
+    return Settings(local=ep, local_detect_deployment="d", local_answer_deployment="a",
+                    local_vision_deployment="v", transcription_model="small", cloud=ep,
                     cloud_models=CLOUD_MODELS, gateway_keys=frozenset({GATEWAY_KEY}), ner_enabled=False,
                     ner_model="none", ner_threshold=0.4, guard_ner_threshold=0.5, policy_path=config_dir / "policy.json",
                     dictionary_dir=config_dir / "dictionaries", allowlist_path=config_dir / "allowlist.json",

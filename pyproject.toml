@@ -11,9 +11,28 @@ dependencies = [
     "pydantic==2.14.1",
     "cryptography==48.0.1",
     "python-dotenv==1.2.4",
+    # sh-docs: attachments of every type (ADR-17)
+    "pillow==13.0.0",
+    "pypdf==7.0.0",
+    "pypdfium2==5.15.1",
+    "python-docx==1.2.0",
+    "python-pptx==1.0.2",
+    "openpyxl==3.1.5",
+    "defusedxml==0.7.1",
+    "python-multipart==0.0.33",
+    "olefile==0.47",
+    "pyarrow==26.0.1",
+    "numpy==2.4.6",
+    "mcp==2.3.0",
 ]
 
 [project.optional-dependencies]
+# Offline speech-to-text for audio and video attachments (also needs ffmpeg on PATH), and the
+# Tesseract OCR fallback for images (needs the tesseract binary with eng+ara data).
+media = [
+    "faster-whisper==1.2.1",
+    "pytesseract==0.3.13",
+]
 # GLiNER on CPU. Required in every real deployment: without it the gateway runs rules and
 # dictionaries only (SH_NER=off), which EXP-1 measured at 37-49% span recall.
 ner = [
@@ -30,11 +49,15 @@ dev = [
     "pytest-asyncio==1.4.1.post1",
     "hypothesis==6.170.15",
     "respx==0.23.1",
+    "reportlab==5.1.0",
+    "arabic-reshaper==3.1.0",
+    "python-bidi==0.6.12",
 ]
 
 [project.scripts]
 secure-hermes = "secure_hermes.app:main"
 secure-hermes-portal = "secure_hermes.portal.app:main"
+secure-hermes-docs-mcp = "secure_hermes.attachments.mcp_server:main"
 
 [build-system]
 requires = ["setuptools>=75"]

@@ -49,6 +49,8 @@ class Settings:
     local: AzureEndpoint
     local_detect_deployment: str
     local_answer_deployment: str
+    local_vision_deployment: str
+    transcription_model: str
     cloud: AzureEndpoint
     cloud_models: tuple[CloudModel, ...]
     gateway_keys: frozenset[str] = field(repr=False)
@@ -120,6 +122,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         ),
         local_detect_deployment=models_doc["local"]["detect"],
         local_answer_deployment=models_doc["local"]["answer"],
+        local_vision_deployment=models_doc["local"].get("vision", models_doc["local"]["detect"]),
+        transcription_model=models_doc["local"].get("transcription", "small"),
         cloud=AzureEndpoint(
             base_url=_require("AZURE_FOUNDRY_ENDPOINT").rstrip("/"),
             api_key=_require("AZURE_FOUNDRY_API_KEY"),

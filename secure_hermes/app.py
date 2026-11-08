@@ -18,7 +18,12 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
+from starlette.datastructures import UploadFile
 
+from .attachments.convert import Transcriber
+from .attachments.service import DocumentService, render
+from .attachments.types import AttachmentError
+from .attachments.vision import ImageReader
 from .audit import AuditStore
 from .config import Settings, load_settings
 from .egress import CloudEgress
@@ -46,9 +51,11 @@ def build_gateway(settings: Settings) -> Gateway:
                        settings.local_timeout_s)
     egress = CloudEgress(settings.cloud, settings.cloud_models, connect_s=settings.egress_connect_s,
                          first_token_s=settings.egress_first_token_s, total_s=settings.egress_total_s)
+    documents = DocumentService(policy, ImageReader(settings.local, settings.local_vision_deployment),
+                                Transcriber(settings.transcription_model))
     return Gateway(settings, policy, Sanitizer(policy, dictionary, allowlist, ner, local),
                    EgressGuard(policy, dictionary, allowlist, ner, settings.guard_ner_threshold), egress, local,
-                   VaultStore(settings.vault_ttl_s), AuditStore(settings.db_path))
+                   VaultStore(settings.vault_ttl_s), AuditStore(settings.db_path), documents)
 
 
 def create_app(gateway: Gateway | None = None, settings: Settings | None = None) -> FastAPI:
@@ -68,6 +75,8 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             purge.cancel()
             await gw.egress.aclose()
             await gw.local.aclose()
+            if gw.documents is not None:
+                await gw.documents.reader.aclose()
             gw.audit.close()
 
     app = FastAPI(title="Secure Hermes gateway", version="0.1.0", lifespan=lifespan)
@@ -115,6 +124,33 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         if not _SESSION_RE.match(session_id):
             raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
         return {"session_id": session_id, "requests": gw().session_receipts(session_id, since)}
+
+    @app.post("/v1/documents")
+    async def documents(request: Request):
+        """sh-docs (interface I2): read uploaded files into labelled text, locally. Nothing is stored
+        and nothing leaves; the caller puts the returned text into the conversation, where it is
+        masked like any other text."""
+        if not authorised(request):
+            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+        if gw().documents is None:
+            raise GatewayError(503, "SH_DOCS_DISABLED", "the document service is not configured")
+        form = await request.form()
+        files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
+        if not files:
+            raise GatewayError(400, "SH_NO_FILES", "send one or more files in the 'files' field",
+                               type_="invalid_request_error")
+        limit = gw().documents.limits().max_bytes
+        results = []
+        for f in files[:10]:
+            data = await f.read(limit + 1)
+            try:
+                if len(data) > limit:
+                    raise AttachmentError(413, "SH_DOC_TOO_LARGE", f"{f.filename}: over the {limit // 1_000_000} MB limit")
+                att = await gw().documents.ingest_cached(f.filename or "upload", data)
+                results.append({**att.summary(), "text": render(att)})
+            except AttachmentError as exc:
+                results.append({"name": f.filename, "error": {"code": exc.code, "message": exc.message}})
+        return {"documents": results}
 
     @app.post("/admin/kill-switch/reset")
     async def reset_kill_switch(request: Request):
