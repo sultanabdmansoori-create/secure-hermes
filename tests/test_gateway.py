@@ -1,0 +1,288 @@
+"""Integration and failure tests for the full turn (HTTP -> sanitizer -> guard -> egress -> restore).
+
+The central assertion everywhere: no original value appears in what the fake cloud received.
+"""
+from __future__ import annotations
+
+import json
+
+import pytest
+
+from secure_hermes.egress import Finished, ProviderError, TextDelta, ToolCall
+from secure_hermes.levels import Level
+from secure_hermes.local_model import LocalModelInvalid, LocalModelUnavailable
+
+from .conftest import chat, headers, set_policy
+
+MEMO = ("Memo: The Coastal Development Authority awarded the contract for Project Mirage to Oryx Gate Facilities "
+        "for AED 58,405,000, against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi approved it on "
+        "27 July 2027. Contact aisha@cda.gov.example or +971 50 447 8229.\n\nQuestion: who won and for how much?")
+ORIGINALS = ["Coastal Development Authority", "Project Mirage", "Oryx Gate Facilities", "AED 58,405,000",
+             "Desert Pearl Systems", "AED 61,200,000", "Aisha Al Suwaidi", "27 July 2027",
+             "aisha@cda.gov.example", "+971 50 447 8229"]
+
+
+def echo_tokens(messages):
+    """A cloud model that answers with the tokens it saw for vendor, amount and approver."""
+    user = messages[-1]["content"]
+    import re
+
+    # Order in the memo: [ORG_1] authority, [ORG_2] winner, [AMOUNT_1] winning offer, [ORG_3], [AMOUNT_2], [PERSON_1]
+    toks = re.findall(r"\[(?:ORG|AMOUNT|PERSON)_\d+\]", user)
+    return [TextDelta(f"Winner: {toks[1]} for "), TextDelta(toks[2][:5]), TextDelta(toks[2][5:] + " (lower amount)"),
+            TextDelta(f", approved by [PERSON_1]. Saving: <calc: [AMOUNT_2] - [AMOUNT_1]>."), Finished("stop", 120, 30)]
+
+
+async def test_confidential_turn_masks_everything_and_restores(client, fakes, gateway):
+    _, _, egress = fakes
+    egress.script = echo_tokens
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.status_code == 200, r.text
+    assert r.headers["x-sh-lane"] == "cloud" and r.headers["x-sh-level"] == "CONFIDENTIAL"
+    sent = egress.payload_text()
+    leaked = [o for o in ORIGINALS if o in sent]
+    assert leaked == [], f"originals reached the cloud: {leaked}"
+    assert "(higher amount)" in sent and "(lower amount)" in sent  # rank tags were computed locally
+    answer = r.json()["choices"][0]["message"]["content"]
+    assert answer == ("Winner: Oryx Gate Facilities for AED 58,405,000, approved by Aisha Al Suwaidi. "
+                      "Saving: AED 2,795,000.")
+    rid = r.headers["x-sh-request-id"]
+    assert gateway.audit.states(rid) == ["RECEIVED", "SANITIZED", "EGRESS_CHECKED", "STREAMING", "DONE"]
+    assert gateway.audit.verify_chain()
+
+
+async def test_streaming_restores_tokens_split_across_chunks(client, fakes):
+    _, _, egress = fakes
+    egress.script = echo_tokens
+    async with client.stream("POST", "/v1/chat/completions", json=chat(MEMO, stream=True), headers=headers()) as r:
+        assert r.status_code == 200
+        lines = [ln async for ln in r.aiter_lines() if ln.startswith("data:")]
+    assert lines[-1] == "data: [DONE]"
+    text = "".join((json.loads(ln[5:])["choices"] or [{}])[0].get("delta", {}).get("content") or ""
+                   for ln in lines[:-1])
+    assert "Oryx Gate Facilities for AED 58,405,000" in text and "[" not in text
+
+
+async def test_tokens_are_stable_across_turns(client, fakes):
+    _, _, egress = fakes
+    for _ in range(2):
+        await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("stable"))
+    first, second = (c["messages"][-1]["content"] for c in egress.calls)
+    assert first == second  # byte-identical: retries and provider prompt caching both rely on it
+
+
+async def test_open_question_goes_out_unmasked(client, fakes):
+    _, local, egress = fakes
+    local.level = Level.OPEN
+    r = await client.post("/v1/chat/completions", json=chat("What is the capital of the UAE?"), headers=headers())
+    assert r.status_code == 200 and r.headers["x-sh-level"] == "OPEN"
+    assert "capital of the UAE" in egress.payload_text()
+
+
+async def test_rule_floor_overrides_an_open_classification(client, fakes):
+    _, local, egress = fakes
+    local.level = Level.OPEN
+    r = await client.post("/v1/chat/completions", json=chat("Is 784-1990-1234567-6 valid?"), headers=headers())
+    assert r.headers["x-sh-level"] == "SENSITIVE"  # an Emirates ID forces Sensitive (rule floor)
+    assert "1234567" not in egress.payload_text()
+
+
+async def test_secret_label_stays_local(client, fakes):
+    _, local, egress = fakes
+    r = await client.post("/v1/chat/completions", json=chat("SECRET\nThe plan for Project Mirage."), headers=headers())
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local" and r.headers["x-sh-level"] == "SECRET"
+    assert egress.calls == [] and r.json()["choices"][0]["message"]["content"] == "Local answer."
+
+
+async def test_low_confidence_raises_one_level(client, fakes):
+    _, local, egress = fakes
+    local.level, local.confidence = Level.SENSITIVE, 0.5
+    r = await client.post("/v1/chat/completions", json=chat("A note about Project Mirage."), headers=headers())
+    assert r.headers["x-sh-level"] == "SECRET" and r.headers["x-sh-lane"] == "local" and egress.calls == []
+
+
+@pytest.mark.parametrize("error", [LocalModelUnavailable("down"), LocalModelInvalid("bad json")])
+async def test_classifier_failure_fails_closed(client, fakes, error):
+    _, local, egress = fakes
+    local.assess_error = error
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
+    assert egress.calls == []
+
+
+async def test_local_model_down_blocks_with_explicit_error(client, fakes):
+    _, local, egress = fakes
+    local.assess_error = LocalModelUnavailable("down")
+    local.answer_error = LocalModelUnavailable("down")
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.status_code == 503
+    err = r.json()["error"]
+    assert err["code"] == "SH_LOCAL_ONLY_UNAVAILABLE" and "Nothing was sent outside" in err["message"]
+    assert egress.calls == []
+
+
+async def test_ner_outage_fails_closed(client, fakes):
+    ner, _, egress = fakes
+    ner.down = True
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.headers["x-sh-lane"] == "local" and egress.calls == []
+
+
+async def test_kill_switch_keeps_confidential_local(client, fakes, config_dir):
+    _, _, egress = fakes
+    set_policy(config_dir, egress_enabled=False)
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.headers["x-sh-lane"] == "local" and egress.calls == []
+
+
+async def test_provider_failure_before_first_token_falls_back_local(client, fakes):
+    _, _, egress = fakes
+    egress.error_before_first = ProviderError("HTTP 503", status=503, retryable=True, code="http_503")
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"  # decided cloud, answered locally
+    assert r.json()["model"].startswith("secure-hermes/local:") and len(egress.calls) == 1
+
+
+async def test_provider_failure_mid_stream_reports_error(client, fakes):
+    _, _, egress = fakes
+    egress.script = [TextDelta("Partial "), TextDelta("answer"), Finished("stop", 1, 1)]
+    egress.error_after_first = ProviderError("reset", code="stream_error")
+    async with client.stream("POST", "/v1/chat/completions", json=chat(MEMO, stream=True), headers=headers()) as r:
+        body = "".join([ln async for ln in r.aiter_lines()])
+    assert '"code": "stream_error"' in body and body.endswith("data: [DONE]")
+
+
+async def test_images_never_leave(client, fakes):
+    _, _, egress = fakes
+    msg = {"role": "user", "content": [{"type": "text", "text": "What is in this scan?"},
+                                       {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}
+    r = await client.post("/v1/chat/completions", json={"messages": [msg]}, headers=headers())
+    assert r.headers["x-sh-lane"] == "local" and egress.calls == []
+
+
+async def test_tool_call_arguments_are_restored_and_policy_checked(client, fakes):
+    _, _, egress = fakes
+    egress.script = [ToolCall("c1", "session_search", '{"query": "[PERSON_1] award"}'), Finished("tool_calls", 5, 5)]
+    tools = [{"type": "function", "function": {"name": n, "parameters": {"type": "object"}}}
+             for n in ("session_search", "terminal")]
+    r = await client.post("/v1/chat/completions", json=chat(MEMO, tools=tools), headers=headers())
+    call = r.json()["choices"][0]["message"]["tool_calls"][0]
+    assert json.loads(call["function"]["arguments"]) == {"query": "Aisha Al Suwaidi award"}
+    assert [t["function"]["name"] for t in egress.calls[0]["tools"]] == ["session_search"]  # terminal never offered
+
+
+async def test_disallowed_tool_proposal_is_refused(client, fakes):
+    _, _, egress = fakes
+    egress.script = [ToolCall("c1", "terminal", '{"cmd": "cat /etc/passwd"}'), Finished("tool_calls", 5, 5)]
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    msg = r.json()["choices"][0]["message"]
+    assert "tool_calls" not in msg and "not allowed" in msg["content"]
+
+
+async def test_history_tool_results_and_arguments_are_masked(client, fakes):
+    _, _, egress = fakes
+    messages = [
+        {"role": "system", "content": "You are Hermes."},
+        {"role": "user", "content": "Find the award memo."},
+        {"role": "assistant", "content": None, "tool_calls": [
+            {"id": "t1", "type": "function", "function": {"name": "read_file",
+                                                          "arguments": json.dumps({"path": "/uploads/Aisha Al Suwaidi.txt"})}}]},
+        {"role": "tool", "tool_call_id": "t1", "content": MEMO, "name": "Aisha Al Suwaidi"},
+    ]
+    r = await client.post("/v1/chat/completions", json={"messages": messages}, headers=headers())
+    assert r.status_code == 200
+    sent = egress.payload_text()
+    assert not [o for o in ORIGINALS if o in sent]
+    assert '"name"' not in json.dumps(egress.calls[0]["messages"][-1])  # unknown/identity fields dropped
+    assert "Hermes" in sent  # allowlisted public name is not masked
+
+
+async def test_unknown_and_foreign_tokens_are_withheld(client, fakes):
+    _, _, egress = fakes
+    egress.script = [TextDelta("Approved by [PERSON_9]."), Finished("stop", 1, 1)]
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("other"))
+    assert r.json()["choices"][0]["message"]["content"] == "Approved by [withheld]."
+
+
+async def test_tool_iteration_limit(client, fakes):
+    calls = [{"role": "assistant", "content": None, "tool_calls": [
+        {"id": f"t{i}", "type": "function", "function": {"name": "todo", "arguments": "{}"}}]} for i in range(9)]
+    msgs = [{"role": "user", "content": "go"}]
+    for i, c in enumerate(calls):
+        msgs += [c, {"role": "tool", "tool_call_id": f"t{i}", "content": "ok"}]
+    r = await client.post("/v1/chat/completions", json={"messages": msgs}, headers=headers())
+    assert r.status_code == 422 and r.json()["error"]["code"] == "SH_TOOL_LIMIT"
+
+
+async def test_input_cap(client, fakes, config_dir):
+    _, _, egress = fakes
+    set_policy(config_dir, max_input_tokens=50)
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.status_code == 413 and egress.calls == []
+
+
+@pytest.mark.parametrize("hdrs, body, status, code", [
+    ({"X-SH-Session": "s"}, chat("hi"), 401, "SH_UNAUTHORIZED"),
+    ({"Authorization": "Bearer wrong", "X-SH-Session": "s"}, chat("hi"), 401, "SH_UNAUTHORIZED"),
+    ({"Authorization": "Bearer test-key-123"}, chat("hi"), 400, "SH_SESSION_REQUIRED"),
+    (None, {"messages": []}, 400, "SH_BAD_MESSAGES"),
+    (None, {"messages": [{"role": "robot", "content": "x"}]}, 400, "SH_BAD_MESSAGES"),
+    (None, {"messages": [{"role": "user", "content": "x"}], "tools": [{"type": "web"}]}, 400, "SH_BAD_TOOLS"),
+])
+async def test_invalid_requests(client, hdrs, body, status, code):
+    r = await client.post("/v1/chat/completions", json=body, headers=hdrs or headers())
+    assert r.status_code == status and r.json()["error"]["code"] == code
+
+
+async def test_session_from_query_string(client, fakes):
+    hdrs = {"Authorization": headers()["Authorization"]}
+    r = await client.post("/v1/chat/completions?sh_session=runtime-7", json=chat(MEMO), headers=hdrs)
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "cloud"
+
+
+async def test_non_json_body(client):
+    r = await client.post("/v1/chat/completions", content=b"not json", headers=headers())
+    assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_JSON"
+
+
+@pytest.mark.parametrize("leak", [
+    " Signed: Aisha  Al\nSuwaidi",  # whitespace variant: found only after normalisation
+    " Ref 784 1990 1234567 6",  # an Emirates ID in the vault, reformatted: found by the digits-only probe
+])
+async def test_guard_blocks_a_leak_the_sanitizer_missed(gateway, fakes, leak):
+    """Simulate a sanitizer bug: a vault value survives in the masked text. The guard must catch it."""
+    vault, _ = gateway.vaults.get_or_create("g1")
+    result = await gateway.sanitizer.sanitize([{"role": "user", "content": MEMO}], vault, new_session=True)
+    vault.token_for("ID", "784-1990-1234567-6")
+    result.segmented.segments[0].masked += leak
+    outbound, reason = gateway._guarded_payload("r1", result, vault)
+    assert outbound is None and reason == "guard_hit"
+
+
+async def test_guard_remasks_located_leak_once(gateway, fakes):
+    vault, _ = gateway.vaults.get_or_create("g2")
+    result = await gateway.sanitizer.sanitize([{"role": "user", "content": MEMO}], vault, new_session=True)
+    result.segmented.segments[0].masked += " cc: someone@else.example"  # unmasked e-mail the rescan finds
+    outbound, reason = gateway._guarded_payload("r2", result, vault)
+    assert outbound is not None and "someone@else.example" not in json.dumps(outbound)
+
+
+async def test_guard_remask_covers_every_occurrence(gateway, fakes):
+    """Regression (evaluation 2026-11-08): re-masking only the hit offset left other occurrences of
+    the same value, which the next vault match reported as a severe leak."""
+    vault, _ = gateway.vaults.get_or_create("g3")
+    msgs = [{"role": "user", "content": MEMO}, {"role": "assistant", "content": "Noted."},
+            {"role": "user", "content": "Also ask Saeed Al Kaabi."}]
+    result = await gateway.sanitizer.sanitize(msgs, vault, new_session=True)
+    result.segmented.segments[0].masked += " cc: Saeed Al Kaabi"
+    leak = result.segmented.segments[0].masked.rindex("Saeed")
+    from secure_hermes.sanitizer.spans import Span
+    gateway.sanitizer.remask(result, {0: [Span(leak, leak + len("Saeed Al Kaabi"), "PERSON", "guard")]}, vault)
+    assert all("Saeed" not in s.masked for s in result.segmented.segments)
+    assert gateway._severe_hits == []
+
+
+async def test_readyz_and_models(client):
+    assert (await client.get("/readyz")).json()["ready"] is True
+    r = await client.get("/v1/models", headers=headers())
+    assert r.json()["data"][0]["id"] == "secure-hermes"
