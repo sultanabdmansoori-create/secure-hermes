@@ -1,16 +1,22 @@
-"""sh-portal: a minimal chat portal over the Hermes API server (architecture §B, interfaces I1/I3).
+"""sh-portal: the Secure Hermes web app, on the AIN Agentic Platform's Assistant UI/UX (ADR-16).
 
     browser ──I1──> portal (this app) ──I3──> Hermes API server :8642 ──I4──> gateway :8787 ──> cloud
+                         └──I2──> gateway /v1/documents (attachments, read locally)
 
-The portal is a thin backend-for-frontend:
+A thin backend-for-frontend; the browser never sees a key:
 
-* ``POST /api/chat`` relays a conversation to Hermes and streams the answer back as SSE.
-* ``GET /api/receipts`` shows the gateway's content-free record for this session (level, lane,
-  masked span counts, cost) and the masked text that left, never originals.
-* It holds the Hermes and gateway keys; the browser never sees them.
+* ``POST /api/chat``      relays a conversation to Hermes and streams the answer (SSE). ``mode``
+                          picks Agent (tools, deliverables) or Chat (direct answers); ``sovereign``
+                          keeps the turn on the local lane (``[[SH-LOCAL-ONLY]]``).
+* ``POST /api/upload``    reads attachments of any type through the gateway's document service.
+* ``GET  /api/receipts``  the gateway's content-free record of each model call, plus the masked
+                          text that left: the "How was this built?" panel.
+* ``GET  /api/library``   lists the files Hermes wrote with its own file tools in its workspace
+                          (``var/workspace``), for download: the Library. Hermes produces the outputs;
+                          the portal only shows them.
 
-Not built (ADR-16): OIDC login through Keycloak, uploads and review, a per-user Hermes runtime.
-Bind it to 127.0.0.1 only.
+Not built: OIDC login (bound to 127.0.0.1), per-user Hermes runtimes, server-side chat history
+(chats live in the browser's local storage on this machine; "Temporary" chats are not kept).
 """
 from __future__ import annotations
 
@@ -19,6 +25,7 @@ import logging
 import os
 import time
 from contextlib import asynccontextmanager
+import mimetypes
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -32,7 +39,17 @@ from ..config import REPO_ROOT
 log = logging.getLogger("secure_hermes.portal")
 STATIC = Path(__file__).parent / "static"
 MAX_MESSAGES = 60
-MAX_CHARS = 20_000
+MAX_CHARS = 150_000
+MAX_UPLOAD = 50 * 1024 * 1024
+
+AGENT_PROMPT = ("You are working inside Secure Hermes for a government entity. Values written as [TYPE_n] are "
+                "withheld locally and restored for the user; keep them exactly as written. Use your tools when the "
+                "user refers to local files. When the user asks for a file (memo, brief, table, report), save it with "
+                "write_file using just a file name such as award-brief.md (no folders), then say its name. Answer in "
+                "the user's language.")
+CHAT_PROMPT = ("You are working inside Secure Hermes. Answer directly and concisely in the user's language, without "
+               "using tools. Values written as [TYPE_n] are withheld locally; keep them exactly as written.")
+LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
 
 
 @dataclass(frozen=True)
@@ -41,7 +58,8 @@ class PortalSettings:
     hermes_key: str = field(repr=False)
     gateway_url: str
     gateway_key: str = field(repr=False)
-    session: str  # the gateway session id this portal's Hermes runtime uses (?sh_session=)
+    session: str  # the runtime-level gateway session id Hermes uses (?sh_session=)
+    workspace: Path = REPO_ROOT / "var" / "workspace"  # Hermes TERMINAL_CWD: where its file tools write
 
     @classmethod
     def from_env(cls) -> "PortalSettings":
@@ -57,7 +75,7 @@ class PortalSettings:
 
 
 def _validate(body) -> list[dict]:
-    """Only user/assistant text turns from the browser; Hermes owns system prompts and tools."""
+    """Only user/assistant text turns from the browser; the portal owns the system prompt."""
     messages = body.get("messages") if isinstance(body, dict) else None
     if not isinstance(messages, list) or not messages or len(messages) > MAX_MESSAGES:
         raise HTTPException(422, f"messages must be a list of 1-{MAX_MESSAGES} turns")
@@ -66,7 +84,7 @@ def _validate(body) -> list[dict]:
         if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
             raise HTTPException(422, "each message needs role user|assistant and string content")
         if len(m["content"]) > MAX_CHARS:
-            raise HTTPException(413, f"a message is longer than {MAX_CHARS} characters")
+            raise HTTPException(413, f"a message is longer than {MAX_CHARS:,} characters")
         clean.append({"role": m["role"], "content": m["content"]})
     if clean[-1]["role"] != "user":
         raise HTTPException(422, "the last message must be from the user")
@@ -75,7 +93,8 @@ def _validate(body) -> list[dict]:
 
 def create_portal_app(settings: PortalSettings | None = None, client: httpx.AsyncClient | None = None) -> FastAPI:
     cfg = settings or PortalSettings.from_env()
-    http = client or httpx.AsyncClient(timeout=httpx.Timeout(120.0, connect=5.0))
+    http = client or httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0))
+    cfg.workspace.mkdir(parents=True, exist_ok=True)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
@@ -83,7 +102,8 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
         if client is None:
             await http.aclose()
 
-    app = FastAPI(title="Secure Hermes portal", version="0.1.0", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(title="Secure Hermes portal", version="0.2.0", docs_url=None, redoc_url=None, lifespan=lifespan)
+    gw_auth = {"Authorization": f"Bearer {cfg.gateway_key}"}
 
     @app.get("/")
     async def index():
@@ -93,26 +113,55 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
     async def health():
         out = {"session": cfg.session, "gateway": None, "hermes": False}
         try:
-            r = await http.get(f"{cfg.gateway_url}/readyz", timeout=10)
-            out["gateway"] = r.json()
+            out["gateway"] = (await http.get(f"{cfg.gateway_url}/readyz", timeout=10)).json()
         except (httpx.HTTPError, ValueError):
             out["gateway"] = {"ready": False}
         try:
-            r = await http.get(f"{cfg.hermes_url}/health", timeout=5)
-            out["hermes"] = r.status_code == 200
+            out["hermes"] = (await http.get(f"{cfg.hermes_url}/health", timeout=5)).status_code == 200
         except httpx.HTTPError:
             pass
         return out
+
+    @app.get("/api/models")
+    async def models():
+        """What answers: the cloud route (masked text only) and the local lane (sovereign)."""
+        try:
+            cfg_models = json.loads((REPO_ROOT / "config" / "models.json").read_text())
+        except (OSError, ValueError):
+            cfg_models = {"cloud": [], "local": {}}
+        return {"cloud": [m["name"] for m in cfg_models.get("cloud", [])],
+                "local": cfg_models.get("local", {}).get("answer"), "local_provider": "Core42 (UAE)",
+                "cloud_provider": "Azure AI Foundry"}
 
     @app.get("/api/receipts")
     async def receipts(since: float = 0.0):
         try:
             r = await http.get(f"{cfg.gateway_url}/admin/sessions/{cfg.session}/requests", params={"since": since},
-                               headers={"Authorization": f"Bearer {cfg.gateway_key}"}, timeout=10)
+                               headers=gw_auth, timeout=10)
         except httpx.HTTPError as exc:
             raise HTTPException(502, f"gateway unreachable: {type(exc).__name__}") from exc
         if r.status_code != 200:
             raise HTTPException(502, f"gateway returned HTTP {r.status_code}")
+        return JSONResponse(r.json())
+
+    @app.post("/api/upload")
+    async def upload(request: Request):
+        form = await request.form()
+        files = []
+        for f in form.getlist("files")[:10]:
+            if hasattr(f, "read"):
+                data = await f.read(MAX_UPLOAD + 1)
+                if len(data) > MAX_UPLOAD:
+                    raise HTTPException(413, f"{f.filename}: over the {MAX_UPLOAD // 1_000_000} MB limit")
+                files.append(("files", (f.filename or "upload", data, "application/octet-stream")))
+        if not files:
+            raise HTTPException(400, "no files")
+        try:
+            r = await http.post(f"{cfg.gateway_url}/v1/documents", files=files, headers=gw_auth, timeout=600)
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"document service unreachable: {type(exc).__name__}") from exc
+        if r.status_code != 200:
+            raise HTTPException(502, f"document service returned HTTP {r.status_code}")
         return JSONResponse(r.json())
 
     @app.post("/api/chat")
@@ -122,8 +171,34 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
         except json.JSONDecodeError as exc:
             raise HTTPException(400, "body is not JSON") from exc
         messages = _validate(body)
-        return StreamingResponse(_relay(http, cfg, messages), media_type="text/event-stream",
-                                 headers={"Cache-Control": "no-store"})
+        system = CHAT_PROMPT if body.get("mode") == "chat" else AGENT_PROMPT
+        if body.get("sovereign"):
+            system = f"{LOCAL_ONLY_MARKER}\n{system}"
+        return StreamingResponse(_relay(http, cfg, [{"role": "system", "content": system}, *messages]),
+                                 media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+
+    @app.get("/api/library")
+    async def library_list():
+        """Files Hermes created in its workspace, newest first (hidden files are never listed)."""
+        root = cfg.workspace.resolve()
+        items = []
+        for path in root.rglob("*"):
+            rel = path.relative_to(root)
+            if path.is_file() and not any(part.startswith(".") for part in rel.parts):
+                st = path.stat()
+                items.append({"name": path.name, "path": str(rel), "format": path.suffix.lstrip(".").lower() or "file",
+                              "size": st.st_size, "created_at": st.st_mtime, "url": f"/api/library/file?path={rel}"})
+        items.sort(key=lambda i: i["created_at"], reverse=True)
+        return {"items": items[:500]}
+
+    @app.get("/api/library/file")
+    async def library_file(path: str):
+        root = cfg.workspace.resolve()
+        target = (root / path).resolve()
+        if root not in target.parents or not target.is_file() or any(p.startswith(".") for p in target.relative_to(root).parts):
+            raise HTTPException(404, "not found")
+        return FileResponse(target, media_type=mimetypes.guess_type(target.name)[0] or "application/octet-stream",
+                            filename=target.name)
 
     return app
 

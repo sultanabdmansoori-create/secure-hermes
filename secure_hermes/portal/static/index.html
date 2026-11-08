@@ -1,232 +1,538 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" dir="ltr">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Secure Hermes</title>
 <style>
-  :root {
-    --bg: #f6f7f9; --panel: #ffffff; --ink: #16202b; --muted: #5d6b7a; --line: #e2e6eb;
-    --accent: #0f5f8c; --accent-ink: #ffffff; --user: #e8f1f7; --token-bg: #fff3d6; --token-ink: #7a4b00;
-    --open: #1f7a4d; --conf: #9a6700; --sens: #b4531f; --secret: #b42318; --cloud: #0f5f8c; --local: #5b3fa0;
-    --radius: 10px; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme="light"]) {
-      --bg: #0f141a; --panel: #161d25; --ink: #e6edf3; --muted: #93a1b0; --line: #26313d;
-      --accent: #4fa3d1; --accent-ink: #0b1218; --user: #1b2a37; --token-bg: #3a2f14; --token-ink: #f5d48a;
-      --open: #4cc38a; --conf: #e3b341; --sens: #f0883e; --secret: #ff7b72; --cloud: #4fa3d1; --local: #b39ddb;
-    }
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink);
-         font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans Arabic", Roboto, sans-serif; }
-  header { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--panel);
-           border-bottom: 1px solid var(--line); flex-wrap: wrap; }
-  header h1 { font-size: 17px; margin: 0; letter-spacing: .2px; }
-  header .tag { color: var(--muted); font-size: 13px; }
-  .pills { margin-left: auto; display: flex; gap: 6px; flex-wrap: wrap; }
-  .pill { font-size: 12px; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
-  .pill.ok::before { content: "●"; color: var(--open); margin-right: 5px; }
-  .pill.bad::before { content: "●"; color: var(--secret); margin-right: 5px; }
-  main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; padding: 16px 20px;
-         height: calc(100vh - 58px); }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
-            display: flex; flex-direction: column; min-height: 0; }
-  .head { padding: 12px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; gap: 8px; }
-  .head h2 { font-size: 14px; margin: 0; }
-  .head .sub { color: var(--muted); font-size: 12px; }
-  .head button { margin-left: auto; }
-  #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-  .msg { max-width: 86%; padding: 10px 14px; border-radius: var(--radius); white-space: normal; overflow-wrap: anywhere; }
-  .msg.user { align-self: flex-end; background: var(--user); }
-  .msg.assistant { align-self: flex-start; border: 1px solid var(--line); }
-  .msg.error { align-self: stretch; border: 1px solid var(--secret); color: var(--secret); }
-  .msg .meta { font-size: 12px; color: var(--muted); margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
-  .msg ul { margin: 4px 0; padding-inline-start: 20px; }
-  .msg code { font-family: var(--mono); font-size: 13px; }
-  .empty { margin: auto; text-align: center; color: var(--muted); max-width: 520px; }
-  .examples { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 12px; }
-  .examples button { font-size: 13px; }
-  form { border-top: 1px solid var(--line); padding: 12px; display: flex; gap: 8px; }
-  textarea { flex: 1; resize: none; min-height: 48px; max-height: 180px; padding: 10px 12px; border-radius: 8px;
-             border: 1px solid var(--line); background: var(--bg); color: var(--ink); font: inherit; }
-  button { font: inherit; border-radius: 8px; border: 1px solid var(--line); background: var(--panel);
-           color: var(--ink); padding: 7px 12px; cursor: pointer; }
-  button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); padding: 0 18px; }
-  button:disabled { opacity: .5; cursor: default; }
-  #receipts { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 10px; }
-  .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font-size: 13px; }
-  .row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-  .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; color: #fff; letter-spacing: .3px; }
-  .lv-OPEN { background: var(--open); } .lv-CONFIDENTIAL { background: var(--conf); }
-  .lv-SENSITIVE { background: var(--sens); } .lv-SECRET { background: var(--secret); }
-  .lane-cloud { background: var(--cloud); } .lane-local { background: var(--local); }
-  .chip { font-size: 12px; padding: 1px 7px; border-radius: 6px; background: var(--bg); border: 1px solid var(--line); }
-  .kv { color: var(--muted); margin-top: 6px; }
-  details { margin-top: 8px; }
-  summary { cursor: pointer; color: var(--accent); }
-  .masked { font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere;
-            background: var(--bg); border-radius: 6px; padding: 8px; margin-top: 6px; max-height: 260px; overflow-y: auto; }
-  .tok { background: var(--token-bg); color: var(--token-ink); border-radius: 4px; padding: 0 2px;
-         font-family: var(--mono); font-size: 12px; unicode-bidi: isolate; }
-  .note { color: var(--muted); font-size: 12px; padding: 0 16px 12px; }
-  @media (max-width: 900px) { main { grid-template-columns: 1fr; height: auto; } #log { min-height: 50vh; } }
+/* Design tokens follow the AIN Agentic Platform (tokens.css / theme-dark.css). System fonts only:
+   a privacy tool makes no third-party font requests. */
+:root {
+  --teal: #0d9488; --teal-dark: #0f766e; --teal-light: #5eead4; --teal-wash: rgba(13,148,136,.06);
+  --teal-ring: rgba(13,148,136,.28); --bg: #f8fafc; --surface: #ffffff; --surface-alt: #f3f4f6;
+  --hover: #f9fafb; --text: #111827; --text-2: #4b5563; --muted: #6b7280; --border: #e5e7eb; --border-2: #d1d5db;
+  --open: #059669; --conf: #b45309; --sens: #c2410c; --secret: #b91c1c; --local: #6d28d9;
+  --shadow: 0 1px 2px rgba(16,24,40,.04), 0 4px 16px rgba(16,24,40,.06);
+  --sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", "IBM Plex Sans Arabic", "Geeza Pro", sans-serif;
+  --serif: Newsreader, "Source Serif 4", "New York", Georgia, ui-serif, serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace; --r: 12px;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #161d27; --surface: #121821; --surface-alt: #1b2430; --hover: #1b2430; --text: #e9edf2; --text-2: #b6c0cd;
+  --muted: #8d99a8; --border: #2a3542; --border-2: #3a4756; --teal: #2dd4bf; --teal-dark: #5eead4;
+  --teal-wash: rgba(45,212,191,.07); --teal-ring: rgba(45,212,191,.3); --shadow: none; } }
+:root[data-theme="dark"] {
+  --bg: #161d27; --surface: #121821; --surface-alt: #1b2430; --hover: #1b2430; --text: #e9edf2; --text-2: #b6c0cd;
+  --muted: #8d99a8; --border: #2a3542; --border-2: #3a4756; --teal: #2dd4bf; --teal-dark: #5eead4;
+  --teal-wash: rgba(45,212,191,.07); --teal-ring: rgba(45,212,191,.3); --shadow: none; }
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.55 var(--sans); }
+button { font: inherit; color: inherit; cursor: pointer; }
+svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.app { display: grid; grid-template-columns: 248px minmax(0, 1fr); height: 100vh; }
+aside { background: var(--surface); border-inline-end: 1px solid var(--border); display: flex; flex-direction: column; min-height: 0; }
+.brand { display: flex; align-items: center; gap: 10px; padding: 16px 16px 12px; }
+.brand .mark { width: 30px; height: 30px; border-radius: 8px; display: grid; place-items: center; background: var(--teal); color: #fff; }
+.brand .mark svg { width: 18px; height: 18px; }
+.brand b { font-size: 15px; letter-spacing: .2px; display: block; }
+.brand small { display: block; font-size: 9.5px; letter-spacing: 1.6px; color: var(--muted); text-transform: uppercase; }
+.side-actions { padding: 4px 10px; display: grid; gap: 2px; }
+.navbtn { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; background: none; padding: 7px 10px; border-radius: 8px; text-align: start; color: var(--text); }
+.navbtn:hover { background: var(--hover); }
+.navbtn.active { background: var(--teal-wash); color: var(--teal-dark); }
+.navbtn .count { margin-inline-start: auto; color: var(--muted); font-size: 12px; }
+.navbtn.strong { font-weight: 600; }
+.search { margin: 2px 10px 6px; display: flex; align-items: center; gap: 8px; padding: 6px 10px; border-radius: 8px; color: var(--muted); }
+.search input { border: 0; outline: 0; background: none; color: var(--text); font: inherit; width: 100%; }
+.divider { height: 1px; background: var(--border); margin: 8px 14px; }
+.section-label { font-size: 10.5px; letter-spacing: 1.4px; color: var(--muted); text-transform: uppercase; padding: 6px 20px; }
+.chatlist { flex: 1; overflow-y: auto; padding: 0 10px 10px; }
+.chatitem { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; cursor: pointer; color: var(--text-2); }
+.chatitem span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.chatitem:hover { background: var(--hover); color: var(--text); }
+.chatitem.active { background: var(--surface-alt); color: var(--text); }
+.chatitem .del { visibility: hidden; border: 0; background: none; color: var(--muted); padding: 2px; }
+.chatitem:hover .del { visibility: visible; }
+.side-foot { border-top: 1px solid var(--border); padding: 10px 14px; display: flex; align-items: center; gap: 8px; }
+.iconbtn { width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); display: grid; place-items: center; color: var(--text-2); }
+.iconbtn:hover { border-color: var(--border-2); color: var(--text); }
+.status { margin-inline-start: auto; display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); cursor: default; position: relative; }
+.dot { width: 8px; height: 8px; border-radius: 99px; background: var(--muted); }
+.dot.ok { background: var(--open); } .dot.bad { background: var(--secret); }
+.status .tip { display: none; position: absolute; bottom: 28px; inset-inline-end: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; box-shadow: var(--shadow); width: 230px; z-index: 5; }
+.status:hover .tip { display: block; }
+.tip div { display: flex; justify-content: space-between; gap: 8px; padding: 2px 0; color: var(--text-2); }
+main { display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative; }
+.topbar { display: flex; align-items: center; gap: 8px; padding: 12px 20px; }
+.pillbtn { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 5px 10px; font-size: 12.5px; color: var(--text-2); }
+.pillbtn:hover { border-color: var(--border-2); color: var(--text); }
+.pillbtn.on { background: var(--teal-wash); color: var(--teal-dark); border-color: var(--teal-ring); }
+.topbar .right { margin-inline-start: auto; display: flex; gap: 8px; }
+.switch { width: 26px; height: 15px; border-radius: 99px; background: var(--border-2); position: relative; transition: .15s; }
+.switch::after { content: ""; position: absolute; top: 2px; inset-inline-start: 2px; width: 11px; height: 11px; border-radius: 99px; background: #fff; transition: .15s; }
+.on .switch { background: var(--teal); } .on .switch::after { inset-inline-start: 13px; }
+.scroll { flex: 1; overflow-y: auto; }
+.wrap { max-width: 860px; margin: 0 auto; padding: 0 24px; }
+.home { padding-top: 7vh; }
+.dateline { font-size: 11px; letter-spacing: 1.8px; color: var(--muted); text-transform: uppercase; display: flex; align-items: center; gap: 8px; }
+.dateline::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--teal); }
+h1.greet { font-family: var(--serif); font-weight: 500; font-size: 44px; letter-spacing: -.5px; margin: 10px 0 2px; }
+.sub { color: var(--text-2); margin: 0 0 22px; font-size: 15px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 10px; margin: 18px 0 40px; }
+.card { border: 1px solid var(--border); background: var(--surface); border-radius: var(--r); padding: 12px 14px; text-align: start; }
+.card:hover { border-color: var(--teal-ring); box-shadow: var(--shadow); }
+.card b { display: block; font-size: 13px; margin-bottom: 3px; }
+.card span { color: var(--muted); font-size: 12px; }
+.note { color: var(--muted); font-size: 12px; margin: 6px 0 0; }
+.composer { border: 1.5px solid var(--teal-ring); background: var(--surface); border-radius: 14px; padding: 12px; box-shadow: 0 0 0 4px var(--teal-wash); }
+.composer .row1 { display: flex; gap: 8px; align-items: flex-end; }
+.composer textarea { flex: 1; border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; min-height: 44px; max-height: 220px; resize: none; background: var(--surface); color: var(--text); font: inherit; outline: none; }
+.composer textarea:focus { border-color: var(--teal); }
+.send { width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--border); background: var(--surface-alt); display: grid; place-items: center; color: var(--text-2); }
+.send.ready { background: var(--teal); border-color: var(--teal); color: #fff; }
+.hint { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 12px; margin: 8px 2px 10px; }
+.hint::before { content: ""; width: 6px; height: 6px; border-radius: 99px; background: var(--teal); flex: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.chip { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 5px 11px; font-size: 12.5px; color: var(--text-2); }
+.chip:hover { border-color: var(--border-2); color: var(--text); }
+.chip.static { cursor: default; } .chip.static:hover { border-color: var(--border); color: var(--text-2); }
+.chip.teal { color: var(--teal-dark); border-color: var(--teal-ring); background: var(--teal-wash); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 999px; padding: 2px; background: var(--surface-alt); }
+.seg button { border: 0; background: none; border-radius: 999px; padding: 4px 12px; text-align: start; line-height: 1.2; color: var(--muted); }
+.seg button b { display: block; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+.seg button small { font-size: 10.5px; }
+.seg button.on { background: var(--surface); box-shadow: var(--shadow); }
+.seg button.on b { color: var(--teal-dark); }
+.sep { width: 1px; height: 22px; background: var(--border); }
+.kbd { margin-inline-start: auto; color: var(--muted); font-size: 12px; }
+.files { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 10px; }
+.files:empty { display: none; }
+.file { display: flex; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 10px; padding: 6px 8px 6px 10px; background: var(--surface-alt); max-width: 320px; }
+.file .meta { min-width: 0; }
+.file .meta b { display: block; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file .meta span { font-size: 11px; color: var(--muted); }
+.file.err { border-color: var(--secret); } .file.err span { color: var(--secret); }
+.file .x { border: 0; background: none; color: var(--muted); padding: 2px; }
+.spin { width: 14px; height: 14px; border: 2px solid var(--border-2); border-top-color: var(--teal); border-radius: 99px; animation: s 1s linear infinite; }
+@keyframes s { to { transform: rotate(360deg); } }
+.dock { padding: 10px 0 18px; background: linear-gradient(to bottom, transparent, var(--bg) 30%); }
+.thread { padding: 8px 0 24px; display: flex; flex-direction: column; gap: 22px; }
+.u { align-self: flex-end; max-width: 78%; background: var(--surface-alt); border: 1px solid var(--border); border-radius: 14px; padding: 10px 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.u .files { margin: 0 0 6px; }
+.a { max-width: 100%; }
+.a .chips { margin-bottom: 8px; }
+.tag { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; padding: 2px 9px; border-radius: 6px; border: 1px solid var(--border); color: var(--text-2); background: var(--surface); }
+.tag.lv { color: #fff; border: 0; font-weight: 600; letter-spacing: .3px; }
+.lv-OPEN { background: var(--open); } .lv-CONFIDENTIAL { background: var(--conf); } .lv-SENSITIVE { background: var(--sens); } .lv-SECRET { background: var(--secret); }
+.tag.cloud { color: var(--teal-dark); border-color: var(--teal-ring); background: var(--teal-wash); }
+.tag.local { color: var(--local); border-color: rgba(109,40,217,.3); background: rgba(109,40,217,.06); }
+.body { overflow-wrap: anywhere; }
+.body h1, .body h2, .body h3 { font-family: var(--serif); font-weight: 600; margin: 14px 0 6px; }
+.body h1 { font-size: 22px; } .body h2 { font-size: 19px; } .body h3 { font-size: 16px; }
+.body p { margin: 6px 0; } .body ul, .body ol { margin: 6px 0; padding-inline-start: 22px; }
+.body code { font-family: var(--mono); font-size: 12.5px; background: var(--surface-alt); padding: 1px 5px; border-radius: 5px; }
+.body pre { background: var(--surface-alt); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; overflow-x: auto; }
+.body pre code { background: none; padding: 0; }
+.body table { border-collapse: collapse; margin: 8px 0; font-size: 13px; display: block; overflow-x: auto; }
+.body th, .body td { border: 1px solid var(--border); padding: 6px 10px; text-align: start; }
+.body th { background: var(--teal-wash); }
+.body a { color: var(--teal-dark); }
+.err { color: var(--secret); }
+.actions { display: flex; gap: 6px; margin-top: 10px; position: relative; flex-wrap: wrap; }
+.menu { position: absolute; top: 34px; inset-inline-start: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 10px; box-shadow: var(--shadow); padding: 6px; z-index: 6; min-width: 190px; }
+.menu button { display: flex; width: 100%; gap: 8px; align-items: center; border: 0; background: none; border-radius: 6px; padding: 6px 8px; text-align: start; }
+.menu button:hover { background: var(--hover); }
+.menu small { color: var(--muted); margin-inline-start: auto; }
+details.trace { margin-top: 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+details.trace > summary { cursor: pointer; list-style: none; padding: 9px 12px; color: var(--text-2); font-size: 12.5px; display: flex; align-items: center; gap: 8px; }
+details.trace > summary::-webkit-details-marker { display: none; }
+details.trace[open] > summary { border-bottom: 1px solid var(--border); }
+.steps { padding: 10px 14px 12px; display: grid; gap: 10px; }
+.step { display: grid; grid-template-columns: 14px 1fr; gap: 10px; }
+.step .b { width: 8px; height: 8px; border-radius: 99px; background: var(--teal); margin-top: 6px; }
+.step .b.local { background: var(--local); }
+.step .t { font-weight: 600; font-size: 13px; }
+.step .d { color: var(--muted); font-size: 12px; }
+.masked { margin-top: 6px; background: var(--surface-alt); border-radius: 8px; padding: 8px 10px; font-size: 12.5px; white-space: pre-wrap; max-height: 260px; overflow-y: auto; color: var(--text-2); }
+.tok { background: rgba(180,83,9,.14); color: var(--conf); border-radius: 4px; padding: 0 3px; font-family: var(--mono); font-size: 11.5px; unicode-bidi: isolate; }
+details.inner > summary { cursor: pointer; color: var(--teal-dark); font-size: 12px; margin-top: 4px; }
+.typing { display: inline-flex; gap: 4px; padding: 6px 0; } .typing i { width: 6px; height: 6px; border-radius: 99px; background: var(--muted); animation: b 1.2s infinite; }
+.typing i:nth-child(2) { animation-delay: .2s; } .typing i:nth-child(3) { animation-delay: .4s; }
+@keyframes b { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+.lib { padding-top: 32px; }
+.lib h1 { font-family: var(--serif); font-weight: 500; font-size: 32px; margin: 0; }
+.lib .bar { display: flex; align-items: center; gap: 10px; margin: 6px 0 16px; flex-wrap: wrap; }
+.tabs { display: flex; gap: 16px; border-bottom: 1px solid var(--border); margin-bottom: 16px; }
+.tabs button { border: 0; background: none; padding: 8px 0; color: var(--muted); border-bottom: 2px solid transparent; }
+.tabs button.on { color: var(--teal-dark); border-color: var(--teal); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.tile { border: 1px solid var(--border); border-radius: var(--r); background: var(--surface); overflow: hidden; position: relative; }
+.tile .thumb { height: 86px; display: grid; place-items: center; background: #fdf4ec; color: #c2410c; }
+.tile .thumb.docx { background: #eef4ff; color: #2563eb; } .tile .thumb.xlsx, .tile .thumb.csv { background: #ecfdf3; color: #059669; }
+.tile .thumb.pdf { background: #fef2f2; color: #dc2626; }
+:root[data-theme="dark"] .tile .thumb { background: var(--surface-alt); }
+.tile .thumb svg { width: 26px; height: 26px; }
+.tile .info { padding: 10px 12px; }
+.tile .info b { display: block; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tile .info span { font-size: 11px; color: var(--muted); letter-spacing: .4px; text-transform: uppercase; }
+.tile .del { position: absolute; top: 6px; inset-inline-end: 6px; }
+.empty { color: var(--muted); padding: 40px 0; text-align: center; }
+.drop { position: absolute; inset: 0; background: rgba(13,148,136,.08); border: 2px dashed var(--teal); display: none; place-items: center; z-index: 20; font-weight: 600; color: var(--teal-dark); }
+.drop.show { display: grid; }
+[dir="rtl"] .send svg { transform: scaleX(-1); }
+[dir="rtl"] body { font-family: "IBM Plex Sans Arabic", "Geeza Pro", var(--sans); }
+.menu-btn { display: none !important; }
+@media (max-width: 860px) { .app { grid-template-columns: 1fr; } aside { display: none; } aside.show { display: flex; position: fixed; inset: 0 30% 0 0; z-index: 30; } h1.greet { font-size: 34px; } .menu-btn { display: grid !important; } .wrap { padding: 0 16px; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Secure Hermes</h1>
-  <span class="tag">Mask locally, reason globally</span>
-  <div class="pills" id="pills"><span class="pill">checking…</span></div>
-</header>
-<main>
-  <section aria-label="Conversation">
-    <div class="head"><h2>Conversation</h2><span class="sub">Hermes Agent → Secure Hermes gateway → cloud model</span>
-      <button id="new" type="button">New conversation</button></div>
-    <div id="log">
-      <div class="empty" id="empty">
-        <p>Ask anything. Names, organisations, IDs, accounts, amounts and dates are replaced with tokens before the
-          cloud model sees your text, and restored in the answer. Secret content never leaves.</p>
-        <div class="examples" id="examples"></div>
+<div class="app">
+  <aside id="side">
+    <div class="brand"><div class="mark"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg></div>
+      <div><b>Secure Hermes</b><small data-i18n="tagline">Mask locally · reason globally</small></div></div>
+    <div class="side-actions">
+      <button class="navbtn strong" id="newChat"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="new">New chat</span></button>
+    </div>
+    <label class="search"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg><input id="search" data-i18n-ph="search" placeholder="Search"></label>
+    <div class="divider"></div>
+    <div class="side-actions">
+      <button class="navbtn active" id="navChats"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z"/></svg><span data-i18n="chats">Chats</span><span class="count" id="chatCount">0</span></button>
+      <button class="navbtn" id="navLib"><svg viewBox="0 0 24 24"><path d="M4 19V5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6"/></svg><span data-i18n="library">Library</span><span class="count" id="libCount">0</span></button>
+    </div>
+    <div class="section-label" data-i18n="recent">Recent</div>
+    <div class="chatlist" id="chatlist"></div>
+    <div class="side-foot">
+      <button class="iconbtn" id="langBtn" title="العربية / English">ع</button>
+      <button class="iconbtn" id="themeBtn" title="Theme"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/></svg></button>
+      <div class="status"><span class="dot" id="statusDot"></span><span id="statusText">…</span><div class="tip" id="statusTip"></div></div>
+    </div>
+  </aside>
+  <main id="main">
+    <div class="topbar">
+      <button class="iconbtn menu-btn" id="menuBtn"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+      <button class="pillbtn" id="topNew"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="new">New chat</span></button>
+      <div class="right">
+        <button class="pillbtn" id="tempBtn" title="Temporary chats are not saved"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1.1-4.4A8 8 0 1 1 21 12z" stroke-dasharray="3 3"/></svg><span data-i18n="temporary">Temporary</span></button>
+        <button class="pillbtn" id="sovBtn" title="Answer with the local model only: nothing leaves"><svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg><span data-i18n="sovereign">Sovereign</span><span class="switch"></span></button>
       </div>
     </div>
-    <form id="form" autocomplete="off">
-      <textarea id="input" dir="auto" placeholder="Type a message (Enter to send, Shift+Enter for a new line)"></textarea>
-      <button class="primary" id="send" type="submit">Send</button>
-    </form>
-  </section>
-  <section aria-label="Privacy receipt">
-    <div class="head"><h2>Privacy receipt</h2><span class="sub">what the gateway did with each model call</span></div>
-    <div id="receipts"><p class="note">Each model call Hermes makes appears here: its level, whether it went to the
-      cloud or stayed local, what was masked, and the masked text that left.</p></div>
-    <p class="note">Synthetic data only. In this build the local lane is Core42 (see docs/DECISIONS.md, ADR-6).</p>
-  </section>
-</main>
+    <div class="scroll" id="scroll"><div class="wrap" id="view"></div></div>
+    <div class="dock" id="dock"><div class="wrap" id="dockWrap"></div></div>
+    <div class="drop" id="drop" data-i18n="dropHere">Drop files to attach</div>
+  </main>
+</div>
+<input type="file" id="filePick" multiple hidden>
 <script>
-const EXAMPLES = [
-  ["Procurement memo (EN)", "Memo: The Coastal Development Authority awarded the contract for Operation Blue Falcon to Oryx Gate Facilities for AED 58,405,000, against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi, Director of Procurement, approved the award on 27 July 2027. Payments go to AE28 0358 7241 1347 0534 546.\n\nWhich vendor won, for how much, and how much cheaper was it?"],
-  ["مذكرة (AR)", "مذكرة: منحت هيئة تطوير السواحل عقد مشروع السراب إلى أنظمة لؤلؤة الصحراء بقيمة 12,500,000 درهم. وافق على الترسية خالد الشامسي، مدير المشتريات، بتاريخ 3 مارس 2027. للتواصل: +971 50 447 8229.\n\nما الشركة التي فازت بالعقد، ومن وافق عليه؟"],
-  ["Personal record", "Case record: Fatima Al Nuaimi (Emirates ID 784-1990-1234567-6) moved from the Office of Digital Services to the Emirate Water Planning Council on 5 May 2027. Who is the case about and where did she move?"],
-  ["Secret label", "SECRET\nThe evacuation drill for Saadiyat Island is on 12 June 2027. Summarise this in one sentence."],
-  ["Public question", "What is the difference between a data controller and a data processor?"],
-];
+const I18N = {
+  en: { tagline: "Mask locally · reason globally", new: "New chat", search: "Search", chats: "Chats", library: "Library",
+    recent: "Recent", temporary: "Temporary", sovereign: "Sovereign", dropHere: "Drop files to attach",
+    morning: "Good morning.", afternoon: "Good afternoon.", evening: "Good evening.", explore: "What would you like to explore?",
+    placeholder: "What should I research or create?",
+    hintAgent: "Agent reads your files and builds deliverables. Sensitive values are masked before any cloud model sees them.",
+    hintChat: "Chat answers everyday questions directly. Sensitive values are masked before any cloud model sees them.",
+    hintSov: "Sovereign is on: answers come only from the local model, and nothing leaves.",
+    agent: "Agent", agentSub: "Research & deliverables", chat: "Chat", chatSub: "Everyday questions", files: "Files & sources",
+    masking: "Masking · On", localOnly: "Local only", template: "Template", plain: "Plain", toSend: "to send", try: "Try",
+    howBuilt: "How was this built?", sawCloud: "What the cloud model saw", sysPrompt: "Agent system prompt, as sent",
+    copy: "Copy", download: "Download", copied: "Copied", libraryEmpty: "No files yet. Ask Hermes for a file (a memo, a table, a report) and it appears here.",
+    all: "All", documents: "Documents", sheets: "Sheets", pdf: "PDF", files_: "files", reading: "Reading locally…",
+    masked: "masked", noMask: "nothing masked", localLane: "Local", cloudLane: "Cloud", ready: "Secure", notReady: "Check services",
+    del: "Delete", noChats: "No chats yet", calls: "call(s)", restored: "Restored locally",
+    restoredD: "Tokens in the answer were replaced with the original values on this machine; any calculations were done locally." },
+  ar: { tagline: "إخفاء محلي · تفكير عالمي", new: "محادثة جديدة", search: "بحث", chats: "المحادثات", library: "المكتبة",
+    recent: "الأحدث", temporary: "مؤقتة", sovereign: "سيادي", dropHere: "أفلت الملفات لإرفاقها",
+    morning: "صباح الخير.", afternoon: "مساء الخير.", evening: "مساء الخير.", explore: "ماذا تودّ أن تستكشف؟",
+    placeholder: "ما الذي تريد أن أبحثه أو أُعدّه؟",
+    hintAgent: "الوكيل يقرأ ملفاتك ويُعدّ المخرجات. تُخفى القيم الحساسة قبل أن يراها أي نموذج سحابي.",
+    hintChat: "المحادثة تجيب مباشرة. تُخفى القيم الحساسة قبل أن يراها أي نموذج سحابي.",
+    hintSov: "الوضع السيادي مفعّل: الإجابات من النموذج المحلي فقط ولا يخرج شيء.",
+    agent: "وكيل", agentSub: "بحث ومخرجات", chat: "محادثة", chatSub: "أسئلة يومية", files: "ملفات ومصادر",
+    masking: "الإخفاء · مفعّل", localOnly: "محلي فقط", template: "القالب", plain: "نص", toSend: "للإرسال", try: "جرّب",
+    howBuilt: "كيف أُعدّت هذه الإجابة؟", sawCloud: "ما رآه النموذج السحابي", sysPrompt: "تعليمات النظام كما أُرسلت",
+    copy: "نسخ", download: "تنزيل", copied: "تم النسخ", libraryEmpty: "لا توجد ملفات بعد. اطلب من Hermes إعداد ملف (مذكرة أو جدول أو تقرير) ليظهر هنا.",
+    all: "الكل", documents: "مستندات", sheets: "جداول", pdf: "PDF", files_: "ملفات", reading: "تُقرأ محلياً…",
+    masked: "مُخفاة", noMask: "لا شيء مُخفى", localLane: "محلي", cloudLane: "سحابي", ready: "آمن", notReady: "تحقق من الخدمات",
+    del: "حذف", noChats: "لا توجد محادثات", calls: "استدعاء", restored: "استُعيدت محلياً",
+    restoredD: "استُبدلت الرموز في الإجابة بالقيم الأصلية على هذا الجهاز، وأُجريت أي حسابات محلياً." },
+};
+let lang = localStorage.getItem("sh.lang") || "en";
+const t = (k) => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
 const $ = (id) => document.getElementById(id);
-let history = [];
-let busy = false;
+const store = { load() { try { return JSON.parse(localStorage.getItem("sh.chats") || "[]"); } catch { return []; } },
+                save(c) { try { localStorage.setItem("sh.chats", JSON.stringify(c.filter(x => !x.temporary))); } catch {} } };
+let chats = store.load(), current = null, view = "chat", mode = localStorage.getItem("sh.mode") || "agent";
+let sovereign = false, temporary = false, busy = false, pending = [], library = [], libTab = "all";
 
-function esc(s) { return s.replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
-function md(s) {  // tiny, safe markdown: escape first, then bold, inline code, bullets, line breaks
-  const lines = esc(s).split("\n"); let out = "", inList = false;
-  for (const raw of lines) {
-    let l = raw.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>").replace(/`([^`]+)`/g, "<code>$1</code>");
-    const m = l.match(/^\s*(?:[-*•]|\d+\.)\s+(.*)$/);
-    if (m) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${m[1]}</li>`; continue; }
-    if (inList) { out += "</ul>"; inList = false; }
-    out += l.trim() === "" ? "<br>" : `<div>${l}</div>`;
+const ICON = {
+  send: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  shield: '<svg viewBox="0 0 24 24"><path d="M12 3l7 3v5c0 4.5-3 8.3-7 10-4-1.7-7-5.5-7-10V6z"/></svg>',
+  file: '<svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
+  img: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/></svg>',
+  sheet: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 4v16"/></svg>',
+  db: '<svg viewBox="0 0 24 24"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>',
+  media: '<svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg>',
+  x: '<svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+  down: '<svg viewBox="0 0 24 24"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>',
+  chev: '<svg viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
+  cpu: '<svg viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4"/></svg>',
+};
+const EXAMPLES = [
+  ["Award memo", "Procurement · English", "Memo: The Coastal Development Authority awarded the contract for Operation Blue Falcon to Oryx Gate Facilities for AED 58,405,000, against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi, Director of Procurement, approved the award on 27 July 2027. Payments go to AE28 0358 7241 1347 0534 546.\n\nWhich vendor won, for how much, and how much cheaper was it? Put the comparison in a table."],
+  ["مذكرة ترسية", "مشتريات · عربي", "مذكرة: منحت هيئة تطوير السواحل عقد مشروع السراب إلى أنظمة لؤلؤة الصحراء بقيمة 12,500,000 درهم. وافق على الترسية خالد الشامسي، مدير المشتريات، بتاريخ 3 مارس 2027. للتواصل: +971 50 447 8229.\n\nما الشركة التي فازت بالعقد، ومن وافق عليه؟"],
+  ["Personal record", "Sensitive · Emirates ID", "Case record: Fatima Al Nuaimi (Emirates ID 784-1990-1234567-6) moved from the Office of Digital Services to the Emirate Water Planning Council on 5 May 2027. Draft a two-line transfer notice."],
+  ["Secret briefing", "Stays local", "SECRET\nThe evacuation drill for Saadiyat Island is on 12 June 2027. Summarise this in one sentence."],
+  ["Public question", "Open · not masked", "What is the difference between a data controller and a data processor?"],
+];
+
+function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c])); }
+function inline(s) {
+  return s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+          .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+}
+function md(src) {  // escape first, then a small, safe Markdown subset
+  const lines = esc(src).split("\n"); let out = "", list = null, i = 0;
+  const close = () => { if (list) { out += `</${list}>`; list = null; } };
+  const isSep = (l) => /^\s*\|?\s*:?-{2,}:?\s*(\|\s*:?-{2,}:?\s*)+\|?\s*$/.test(l) || /^\s*\|\s*:?-{2,}/.test(l);
+  const isRow = (l) => l.includes("|");
+  while (i < lines.length) {
+    const l = lines[i]; let m;
+    if (/^```/.test(l)) { close(); let code = ""; i++; while (i < lines.length && !/^```/.test(lines[i])) code += lines[i++] + "\n"; out += `<pre><code>${code}</code></pre>`; i++; continue; }
+    if (isRow(l) && i + 1 < lines.length && isSep(lines[i + 1])) {  // pipe tables, with or without outer pipes
+      close(); const rows = [];
+      while (i < lines.length && isRow(lines[i]) && lines[i].trim()) { if (!isSep(lines[i])) rows.push(lines[i].trim().replace(/^\||\|$/g, "").split("|").map(c => inline(c.trim()))); i++; }
+      out += "<table><thead><tr>" + rows[0].map(c => `<th>${c}</th>`).join("") + "</tr></thead><tbody>" + rows.slice(1).map(r => "<tr>" + r.map(c => `<td>${c}</td>`).join("") + "</tr>").join("") + "</tbody></table>"; continue; }
+    if ((m = l.match(/^(#{1,4})\s+(.*)/))) { close(); const n = Math.min(m[1].length, 3); out += `<h${n}>${inline(m[2])}</h${n}>`; }
+    else if ((m = l.match(/^\s*[-*•]\s+(.*)/))) { if (list !== "ul") { close(); out += "<ul>"; list = "ul"; } out += `<li>${inline(m[1])}</li>`; }
+    else if ((m = l.match(/^\s*\d+[.)]\s+(.*)/))) { if (list !== "ol") { close(); out += "<ol>"; list = "ol"; } out += `<li>${inline(m[1])}</li>`; }
+    else if (!l.trim()) { close(); }
+    else { close(); out += `<p>${inline(l)}</p>`; }
+    i++;
   }
-  return out + (inList ? "</ul>" : "");
+  close(); return out;
 }
-function tokens(s) { return esc(s).replace(/\[[A-Z]+_\d+\]/g, t => `<span class="tok">${t}</span>`); }
-function add(role, html) {
-  $("empty")?.remove();
-  const d = document.createElement("div"); d.className = `msg ${role}`; d.dir = "auto"; d.innerHTML = html;
-  $("log").appendChild(d); $("log").scrollTop = $("log").scrollHeight; return d;
+const tokens = (s) => esc(s).replace(/\[[A-Z]+_\d+\]/g, x => `<span class="tok">${x}</span>`);
+const kindIcon = (k) => ({ image: ICON.img, xlsx: ICON.sheet, xls: ICON.sheet, ods: ICON.sheet, csv: ICON.sheet, parquet: ICON.sheet, sqlite: ICON.db, audio: ICON.media, video: ICON.media }[k] || ICON.file);
+const LV = ["OPEN", "CONFIDENTIAL", "SENSITIVE", "SECRET"];
+const lvName = (l) => l ? l.charAt(0) + l.slice(1).toLowerCase() : "";
+
+function applyLang() {
+  document.documentElement.lang = lang; document.documentElement.dir = lang === "ar" ? "rtl" : "ltr";
+  document.querySelectorAll("[data-i18n]").forEach(el => el.textContent = t(el.dataset.i18n));
+  document.querySelectorAll("[data-i18n-ph]").forEach(el => el.placeholder = t(el.dataset.i18nPh));
+  $("langBtn").textContent = lang === "ar" ? "EN" : "ع";
+  render();
 }
+function applyTheme() { const th = localStorage.getItem("sh.theme"); if (th) document.documentElement.dataset.theme = th; else delete document.documentElement.dataset.theme; }
+$("langBtn").onclick = () => { lang = lang === "ar" ? "en" : "ar"; localStorage.setItem("sh.lang", lang); applyLang(); };
+$("themeBtn").onclick = () => { const dark = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim() === "#161d27"; localStorage.setItem("sh.theme", dark ? "light" : "dark"); applyTheme(); };
+$("menuBtn").onclick = () => $("side").classList.toggle("show");
+$("sovBtn").onclick = () => { sovereign = !sovereign; $("sovBtn").classList.toggle("on", sovereign); renderDock(); };
+$("tempBtn").onclick = () => { temporary = !temporary; $("tempBtn").classList.toggle("on", temporary); if (current && !current.messages.length) current.temporary = temporary; };
+$("newChat").onclick = $("topNew").onclick = () => newChat();
+$("navChats").onclick = () => { view = "chat"; render(); };
+$("navLib").onclick = () => { view = "library"; loadLibrary().then(render); };
+$("search").oninput = renderSidebar;
 
 async function health() {
   try {
-    const h = await (await fetch("/api/health")).json();
-    const g = h.gateway || {}; const c = g.checks || {};
-    const pill = (ok, label) => `<span class="pill ${ok ? "ok" : "bad"}">${label}</span>`;
-    $("pills").innerHTML = pill(h.hermes, "Hermes") + pill(g.ready, "Gateway") + pill(c.ner, "NER")
-      + pill(c.local_model, "Local model") + (c.kill_switch_tripped ? pill(false, "Kill switch ON") : "")
-      + `<span class="pill">session ${esc(h.session || "?")}</span>`;
-  } catch { $("pills").innerHTML = '<span class="pill bad">portal backend unreachable</span>'; }
+    const h = await (await fetch("/api/health")).json(); const g = h.gateway || {}, c = g.checks || {};
+    const ok = h.hermes && g.ready && !c.kill_switch_tripped;
+    $("statusDot").className = "dot " + (ok ? "ok" : "bad"); $("statusText").textContent = ok ? t("ready") : t("notReady");
+    const row = (n, v) => `<div><span>${n}</span><b class="${v ? "" : "err"}">${v ? "✓" : "✕"}</b></div>`;
+    $("statusTip").innerHTML = row("Hermes Agent", h.hermes) + row("Gateway", g.ready) + row("Name detector", c.ner)
+      + row("Local model (Core42)", c.local_model) + row("Kill switch off", !c.kill_switch_tripped);
+  } catch { $("statusDot").className = "dot bad"; $("statusText").textContent = t("notReady"); }
 }
 
-function receiptCard(r) {
-  const lane = r.decision === "MASKED_EGRESS" || r.decision === "GUARDED_EGRESS" ? "cloud" : "local";
-  const answeredLocal = (r.model || "").startsWith("local:");
-  const laneLabel = answeredLocal || lane === "local" ? "LOCAL" : "CLOUD";
-  const spans = Object.entries(r.masked_spans || {}).map(([t, n]) => `<span class="chip">${esc(t)} ×${n}</span>`).join("")
-    || '<span class="chip">nothing masked</span>';
-  const cost = r.cost_usd != null ? `US$${r.cost_usd.toFixed(5)}` : "no cloud cost";
-  const toks = r.input_tokens != null ? `${r.input_tokens} in / ${r.output_tokens} out tokens` : "";
-  const secs = r.duration_ms != null ? `${(r.duration_ms / 1000).toFixed(1)} s` : "";
-  const why = laneLabel === "LOCAL" ? `<div class="kv">Answered locally: ${esc(r.reason || "policy")}. Nothing left.</div>` : "";
-  const shown = (r.sent_to_cloud || []).filter(m => m.role !== "system");
-  const system = (r.sent_to_cloud || []).filter(m => m.role === "system");
-  const sent = shown.map(m => `${esc(m.role)}: ${tokens(m.text)}`).join("\n\n");
-  const sys = system.map(m => tokens(m.text)).join("\n\n");
-  return `<div class="card">
-    <div class="row"><span class="badge lv-${esc(r.level || "OPEN")}">${esc(r.level || "?")}</span>
-      <span class="badge lane-${laneLabel === "LOCAL" ? "local" : "cloud"}">${laneLabel}</span>
-      <span class="chip">${esc(r.model || "—")}</span></div>
-    <div class="row" style="margin-top:6px">${spans}</div>
-    <div class="kv">level from ${esc(r.level_source || "?")} · ${toks} · ${cost} · ${secs}</div>${why}
-    ${sent ? `<details open><summary>What the cloud model saw</summary><div class="masked" dir="auto">${sent}</div></details>` : ""}
-    ${sys ? `<details><summary>Hermes system prompt, as sent</summary><div class="masked" dir="auto">${sys}</div></details>` : ""}
-  </div>`;
+function newChat() { current = { id: crypto.randomUUID(), title: "", created: Date.now(), messages: [], temporary }; pending = []; view = "chat"; render(); $("input")?.focus(); }
+function openChat(id) { current = chats.find(c => c.id === id) || null; view = "chat"; pending = []; render(); }
+function saveChat() {
+  if (!current || current.temporary) return;
+  if (!chats.includes(current)) chats.unshift(current);
+  chats.sort((a, b) => (b.updated || b.created) - (a.updated || a.created)); store.save(chats); renderSidebar();
+}
+function renderSidebar() {
+  const q = $("search").value.trim().toLowerCase();
+  const list = chats.filter(c => !q || (c.title || "").toLowerCase().includes(q) || c.messages.some(m => (m.text || m.content || "").toLowerCase().includes(q)));
+  $("chatCount").textContent = chats.length; $("libCount").textContent = library.length;
+  $("navChats").classList.toggle("active", view === "chat"); $("navLib").classList.toggle("active", view === "library");
+  $("chatlist").innerHTML = list.length ? list.map(c => `<div class="chatitem ${current && c.id === current.id ? "active" : ""}" data-id="${c.id}"><span dir="auto">${esc(c.title || "…")}</span><button class="del" data-del="${c.id}" title="${t("del")}">${ICON.trash}</button></div>`).join("")
+    : `<div class="note" style="padding:6px 10px">${t("noChats")}</div>`;
+  $("chatlist").querySelectorAll(".chatitem").forEach(el => el.onclick = (e) => { if (e.target.closest(".del")) return; openChat(el.dataset.id); });
+  $("chatlist").querySelectorAll("[data-del]").forEach(b => b.onclick = () => { chats = chats.filter(c => c.id !== b.dataset.del); store.save(chats); if (current && current.id === b.dataset.del) newChat(); else renderSidebar(); });
 }
 
-async function showReceipts(since) {
+function renderDock() {
+  const home = (!current || !current.messages.length) && view === "chat";
+  const host = home ? $("composerSlot") : $("dockWrap");
+  $("dock").style.display = view === "chat" && !home ? "" : "none";
+  if (!host) return;
+  const keep = $("input") ? $("input").value : "";
+  if (home) $("dockWrap").innerHTML = "";  // exactly one composer in the page at a time
+  const hint = sovereign ? t("hintSov") : mode === "chat" ? t("hintChat") : t("hintAgent");
+  host.innerHTML = `<div class="composer">
+    <div class="files" id="pendingFiles">${pending.map(fileChip).join("")}</div>
+    <div class="row1"><textarea id="input" dir="auto" rows="1" placeholder="${t("placeholder")}"></textarea>
+      <button class="send" id="send" title="Send">${ICON.send}</button></div>
+    <div class="hint">${esc(hint)}</div>
+    <div class="chips">
+      <div class="seg"><button data-mode="agent" class="${mode === "agent" ? "on" : ""}"><b>${t("agent")}</b><small>${t("agentSub")}</small></button><button data-mode="chat" class="${mode === "chat" ? "on" : ""}"><b>${t("chat")}</b><small>${t("chatSub")}</small></button></div>
+      <span class="sep"></span>
+      <span class="chip static">${ICON.cpu}<span>${sovereign ? "Core42 GPT-5.1 · local" : "GPT-6.1 Sol · masked"}</span></span>
+      <button class="chip" id="attachBtn">${ICON.plus}<span>${t("files")}</span></button>
+      <span class="chip static teal" title="Names, IDs, accounts, amounts and dates are replaced with tokens before any cloud model sees them">${ICON.shield}<span>${sovereign ? t("localOnly") : t("masking")}</span></span>
+      <span class="kbd">↵ ${t("toSend")}</span>
+    </div></div>`;
+  const ta = $("input"); ta.value = keep;
+  const sync = () => { ta.style.height = "auto"; ta.style.height = Math.min(ta.scrollHeight, 220) + "px"; $("send").classList.toggle("ready", !!ta.value.trim() || pending.some(p => p.ok)); };
+  ta.addEventListener("input", sync); sync();
+  ta.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
+  ta.addEventListener("paste", e => { const files = [...(e.clipboardData?.files || [])]; if (files.length) { e.preventDefault(); upload(files); } });
+  $("send").onclick = submit;
+  $("attachBtn").onclick = () => $("filePick").click();
+  host.querySelectorAll("[data-mode]").forEach(b => b.onclick = () => { mode = b.dataset.mode; localStorage.setItem("sh.mode", mode); renderDock(); });
+  host.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { pending = pending.filter(p => p.key !== b.dataset.rm); renderDock(); });
+}
+function fileChip(f) {
+  const sub = f.loading ? `<span>${t("reading")}</span>` : f.error ? `<span>${esc(f.error)}</span>`
+    : `<span>${esc(f.kind_label || f.kind || "")}${f.pages ? " · " + f.pages + " " + esc(f.unit || "") : ""}${f.level ? " · " + lvName(f.level) : ""}</span>`;
+  return `<div class="file ${f.error ? "err" : ""}">${f.loading ? '<div class="spin"></div>' : kindIcon(f.kind)}<div class="meta"><b dir="auto">${esc(f.name || "")}</b>${sub}</div>${f.rm === false ? "" : `<button class="x" data-rm="${f.key}">${ICON.x}</button>`}</div>`;
+}
+$("filePick").onchange = (e) => { upload([...e.target.files]); e.target.value = ""; };
+async function upload(files) {
+  const items = files.map(f => ({ key: crypto.randomUUID(), name: f.name, loading: true }));
+  pending.push(...items); renderDock();
+  const fd = new FormData(); files.forEach(f => fd.append("files", f, f.name));
   try {
-    const data = await (await fetch(`/api/receipts?since=${since - 1}`)).json();
-    const cards = (data.requests || []).map(receiptCard).join("");
-    if (cards) $("receipts").innerHTML = cards;
-  } catch { /* receipts are informational; the chat still works */ }
+    const res = await fetch("/api/upload", { method: "POST", body: fd });
+    const data = await res.json(); if (!res.ok) throw new Error(data.detail || res.status);
+    data.documents.forEach((d, i) => Object.assign(items[i], d.error ? { loading: false, error: d.error.message } : { ...d, loading: false, ok: true }));
+  } catch (err) { items.forEach(it => Object.assign(it, { loading: false, error: String(err.message || err) })); }
+  renderDock();
+}
+const mainEl = $("main");
+["dragenter", "dragover"].forEach(ev => mainEl.addEventListener(ev, e => { if (e.dataTransfer?.types?.includes("Files")) { e.preventDefault(); $("drop").classList.add("show"); } }));
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("show"));
+$("drop").addEventListener("drop", e => { e.preventDefault(); $("drop").classList.remove("show"); upload([...e.dataTransfer.files]); });
+
+function render() {
+  renderSidebar();
+  if (view === "library") { renderLibrary(); return; }
+  if (!current) { current = { id: crypto.randomUUID(), title: "", created: Date.now(), messages: [], temporary }; }
+  if (!current.messages.length) {
+    const now = new Date(); const h = Number(new Intl.DateTimeFormat("en-GB", { hour: "numeric", hour12: false, timeZone: "Asia/Dubai" }).format(now));
+    const fmt = new Intl.DateTimeFormat(lang === "ar" ? "ar-AE" : "en-GB", { weekday: "long", hour: "2-digit", minute: "2-digit", day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Dubai" });
+    $("view").innerHTML = `<div class="home"><div class="dateline">${esc(fmt.format(now))} GST</div>
+      <h1 class="greet">${t(h < 12 ? "morning" : h < 18 ? "afternoon" : "evening")}</h1><p class="sub">${t("explore")}</p>
+      <div id="composerSlot"></div>
+      <div class="section-label" style="padding:22px 2px 6px">${t("try")}</div>
+      <div class="cards">${EXAMPLES.map((e, i) => `<button class="card" data-ex="${i}"><b dir="auto">${esc(e[0])}</b><span dir="auto">${esc(e[1])}</span></button>`).join("")}</div></div>`;
+    renderDock();
+    $("view").querySelectorAll("[data-ex]").forEach(b => b.onclick = () => { $("input").value = EXAMPLES[b.dataset.ex][2]; $("input").dispatchEvent(new Event("input")); $("input").focus(); });
+    return;
+  }
+  $("view").innerHTML = `<div class="thread" id="thread">${current.messages.map((m, i) => m.role === "user" ? userHTML(m) : asstHTML(m, i)).join("")}</div>`;
+  bindAnswers(); renderDock(); $("scroll").scrollTop = $("scroll").scrollHeight;
+}
+function userHTML(m) { return `<div class="u" dir="auto">${(m.attachments || []).length ? `<div class="files">${m.attachments.map(a => fileChip({ ...a, rm: false })).join("")}</div>` : ""}${esc(m.text || "")}</div>`; }
+function asstHTML(m, i) {
+  const r = m.meta || {};
+  const chips = r.level ? `<div class="chips"><span class="tag lv lv-${r.level}">${lvName(r.level).toUpperCase()}</span>
+      <span class="tag ${r.lane}">${r.lane === "local" ? t("localLane") : t("cloudLane")} · ${esc(r.model || "")}</span>
+      <span class="tag">${r.masked ? r.masked + " " + t("masked") : t("noMask")}</span>
+      ${r.cost ? `<span class="tag">US$${r.cost.toFixed(4)}</span>` : ""}${r.secs ? `<span class="tag">${r.secs.toFixed(1)} s</span>` : ""}</div>` : "";
+  const body = m.error ? `<div class="err">${esc(m.error)}</div>` : m.content ? `<div class="body" dir="auto">${md(m.content)}</div>` : `<div class="typing"><i></i><i></i><i></i></div>`;
+  const actions = m.content && !m.streaming ? `<div class="actions"><button class="pillbtn" data-copy="${i}">${ICON.copy}<span>${t("copy")}</span></button>
+      ${(m.meta || {}).newFiles ? m.meta.newFiles.map(f => `<a class="pillbtn" href="${f.url}" download="${esc(f.name)}">${ICON.down}<span dir="auto">${esc(f.name)}</span></a>`).join("") : ""}</div>` : "";
+  return `<div class="a" data-i="${i}">${chips}${body}${actions}${traceHTML(m)}</div>`;
+}
+function traceHTML(m) {
+  const r = m.meta || {}; if (!r.calls || !r.calls.length) return "";
+  const steps = [];
+  (r.attachments || []).forEach(a => steps.push(["", `Read ${a.name} locally`, `${a.kind_label || a.kind}${a.pages ? " · " + a.pages + " " + (a.unit || "") : ""}${a.label ? " · label " + lvName(a.label) + " (" + a.label_source + ")" : ""}${a.images_read ? " · " + a.images_read + " image(s) read by the local vision model" : ""}`]));
+  r.calls.forEach((c, n) => {
+    const local = (c.decision || "").startsWith("LOCAL") || (c.model || "").startsWith("local:");
+    const spans = Object.entries(c.masked_spans || {}).map(([k, v]) => `${k}×${v}`).join(", ");
+    const shown = (c.sent_to_cloud || []).filter(x => x.role !== "system"), sys = (c.sent_to_cloud || []).filter(x => x.role === "system");
+    steps.push([local ? "local" : "", `Model call ${n + 1}: ${lvName(c.level)}, ${local ? "answered locally (" + (c.reason || "policy").replace(/_/g, " ") + ")" : "masked and sent to " + c.model}`,
+      `level from ${c.level_source || "?"}${spans ? " · masked " + spans : ""}${c.input_tokens != null ? " · " + c.input_tokens + " in / " + c.output_tokens + " out tokens" : ""}${c.cost_usd ? " · US$" + c.cost_usd.toFixed(5) : ""}${c.duration_ms ? " · " + (c.duration_ms / 1000).toFixed(1) + " s" : ""}`,
+      (shown.length ? `<details class="inner" open><summary>${t("sawCloud")}</summary><div class="masked" dir="auto">${shown.map(x => esc(x.role) + ": " + tokens(x.text)).join("\n\n")}</div></details>` : "")
+      + (sys.length ? `<details class="inner"><summary>${t("sysPrompt")}</summary><div class="masked" dir="auto">${sys.map(x => tokens(x.text)).join("\n\n")}</div></details>` : "")]);
+  });
+  steps.push(["", t("restored"), t("restoredD")]);
+  return `<details class="trace"><summary>${ICON.shield}${t("howBuilt")}<span style="margin-inline-start:auto">${r.calls.length} ${t("calls")}</span></summary><div class="steps">
+    ${steps.map(s => `<div class="step"><span class="b ${s[0]}"></span><div><div class="t">${esc(s[1])}</div><div class="d">${esc(s[2])}</div>${s[3] || ""}</div></div>`).join("")}</div></details>`;
+}
+function bindAnswers() {
+  document.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => { await navigator.clipboard.writeText(current.messages[b.dataset.copy].content); b.querySelector("span").textContent = t("copied"); });
+
+}
+async function loadLibrary() { try { library = (await (await fetch("/api/library")).json()).items || []; } catch { library = []; } }
+function renderLibrary() {
+  $("dock").style.display = "none";
+  const groups = { documents: ["docx", "doc", "md", "txt", "html", "rtf", "odt"], sheets: ["xlsx", "xls", "csv", "tsv", "json"], pdf: ["pdf"] };
+  const shown = library.filter(x => libTab === "all" || (groups[libTab] || []).includes(x.format));
+  const count = (k) => k === "all" ? library.length : library.filter(x => (groups[k] || []).includes(x.format)).length;
+  $("view").innerHTML = `<div class="lib"><h1>${t("library")}</h1><div class="bar"><span class="note">${library.length} ${t("files_")}</span></div>
+    <div class="tabs">${["all", "documents", "sheets", "pdf"].map(k => `<button class="${k === libTab ? "on" : ""}" data-tab="${k}">${t(k)} ${count(k)}</button>`).join("")}</div>
+    ${shown.length ? `<div class="grid">${shown.map(x => `<div class="tile"><a href="${x.url}" download="${esc(x.name)}" style="color:inherit;text-decoration:none"><div class="thumb ${x.format}">${["xlsx", "csv"].includes(x.format) ? ICON.sheet : ICON.file}</div>
+      <div class="info"><b dir="auto" title="${esc(x.path)}">${esc(x.name)}</b><span>${esc(x.format)} · ${new Date(x.created_at * 1000).toLocaleDateString(lang === "ar" ? "ar-AE" : "en-GB", { day: "numeric", month: "short", year: "numeric" })}</span></div></a></div>`).join("")}</div>` : `<div class="empty">${t("libraryEmpty")}</div>`}</div>`;
+  $("view").querySelectorAll("[data-tab]").forEach(b => b.onclick = () => { libTab = b.dataset.tab; renderLibrary(); });
 }
 
-async function send(text) {
-  if (busy || !text.trim()) return;
-  busy = true; $("send").disabled = true;
-  history.push({role: "user", content: text});
-  add("user", md(text));
-  const bubble = add("assistant", '<span class="sub">thinking…</span>');
-  let answer = "", started = Date.now() / 1000, failed = false;
+async function submit() {
+  if (busy) return;
+  const ta = $("input"); const text = ta.value.trim(); const ready = pending.filter(p => p.ok);
+  if ((!text && !ready.length) || pending.some(p => p.loading)) return;
+  busy = true;
+  const attachText = ready.map(p => p.text).join("\n\n");
+  const content = attachText ? `${attachText}\n\n${text || "Please review the attached file(s)."}` : text;
+  const userMsg = { role: "user", text, content, attachments: ready.map(({ text, ...meta }) => meta) };
+  if (!current.messages.length) current.title = (text || ready[0]?.name || "Chat").split("\n").map(x => x.trim()).filter(Boolean).find(x => !/^(secret|confidential)$/i.test(x))?.slice(0, 60) || "Chat";
+  current.messages.push(userMsg); pending = []; ta.value = "";
+  const ans = { role: "assistant", content: "", streaming: true, meta: {} }; current.messages.push(ans);
+  current.updated = Date.now(); saveChat(); render();
+  const history = current.messages.slice(0, -1).filter(m => !m.error && (m.role === "user" || m.content)).map(m => ({ role: m.role, content: m.content }));
+  let started = Date.now() / 1000;
   try {
-    const res = await fetch("/api/chat", {method: "POST", headers: {"Content-Type": "application/json"},
-                                          body: JSON.stringify({messages: history})});
+    const res = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ messages: history, mode, sovereign }) });
     if (!res.ok) throw new Error((await res.json()).detail || `HTTP ${res.status}`);
-    const reader = res.body.getReader(); const dec = new TextDecoder(); let buf = "";
+    const reader = res.body.getReader(), dec = new TextDecoder(); let buf = "";
     for (;;) {
-      const {value, done} = await reader.read(); if (done) break;
-      buf += dec.decode(value, {stream: true});
-      let i;
-      while ((i = buf.indexOf("\n\n")) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 2);
-        if (!line.startsWith("data:")) continue;
+      const { value, done } = await reader.read(); if (done) break;
+      buf += dec.decode(value, { stream: true }); let k;
+      while ((k = buf.indexOf("\n\n")) >= 0) {
+        const line = buf.slice(0, k); buf = buf.slice(k + 2); if (!line.startsWith("data:")) continue;
         const ev = JSON.parse(line.slice(5));
         if (ev.started) started = ev.started;
-        if (ev.delta) { answer += ev.delta; bubble.innerHTML = md(answer); $("log").scrollTop = $("log").scrollHeight; }
-        if (ev.error) { failed = true; bubble.className = "msg error"; bubble.textContent = ev.error; }
+        if (ev.delta) { ans.content += ev.delta; const el = document.querySelector(`.a[data-i="${current.messages.length - 1}"]`); if (el) { el.innerHTML = `<div class="body" dir="auto">${md(ans.content)}</div>`; $("scroll").scrollTop = $("scroll").scrollHeight; } }
+        if (ev.error) ans.error = ev.error + (ev.detail ? " — " + ev.detail : "");
       }
     }
-    if (!failed) history.push({role: "assistant", content: answer});
-    else history.pop();
-  } catch (e) {
-    history.pop(); bubble.className = "msg error"; bubble.textContent = `Could not reach the portal backend: ${e.message}`;
-  } finally {
-    busy = false; $("send").disabled = false; $("input").focus();
-    await showReceipts(started); health();
-  }
+  } catch (e) { ans.error = String(e.message || e); }
+  ans.streaming = false;
+  try { ans.meta = summarise((await (await fetch(`/api/receipts?since=${started - 1}`)).json()).requests || [], userMsg.attachments); } catch {}
+  // Files Hermes wrote during this turn appear under the answer and in the Library.
+  const before = new Set(library.map(x => x.path)); await loadLibrary();
+  ans.meta.newFiles = library.filter(x => !before.has(x.path) && x.created_at >= started - 2);
+  current.updated = Date.now(); saveChat(); busy = false; render(); health();
+}
+function summarise(calls, attachments) {
+  if (!calls.length) return { attachments };
+  const level = LV[Math.max(0, ...calls.map(c => LV.indexOf(c.level)))];
+  const last = calls[calls.length - 1]; const local = (last.decision || "").startsWith("LOCAL") || (last.model || "").startsWith("local:");
+  const model = local ? (last.model || "").replace(/^local:/, "").replace(/-\d{4}-\d{2}-\d{2}$/, "") + " (Core42)" : last.model;
+  return { level, lane: local ? "local" : "cloud", model, calls, attachments,
+           masked: calls.reduce((s, c) => s + Object.values(c.masked_spans || {}).reduce((a, b) => a + b, 0), 0),
+           cost: calls.reduce((s, c) => s + (c.cost_usd || 0), 0), secs: calls.reduce((s, c) => s + (c.duration_ms || 0), 0) / 1000 };
 }
 
-$("form").addEventListener("submit", e => { e.preventDefault(); const t = $("input").value; $("input").value = ""; send(t); });
-$("input").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("form").requestSubmit(); } });
-const EMPTY_HTML = $("log").innerHTML;
-function renderEmpty() {
-  $("log").innerHTML = EMPTY_HTML;
-  for (const [label, text] of EXAMPLES) {
-    const b = document.createElement("button"); b.type = "button"; b.textContent = label;
-    b.onclick = () => { $("input").value = text; $("input").focus(); }; $("examples").appendChild(b);
-  }
-}
-// A new conversation starts a new gateway session (its level starts afresh): see ADR-13.
-$("new").addEventListener("click", () => { history = []; $("receipts").innerHTML = ""; renderEmpty(); $("input").focus(); });
-renderEmpty();
-health(); setInterval(health, 30000);
+applyTheme(); loadLibrary().then(applyLang); health(); setInterval(health, 30000);
 </script>
 </body>
 </html>
