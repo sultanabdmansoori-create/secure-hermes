@@ -1,0 +1,304 @@
+{
+ "R|en": {
+  "span_recall_full": 0.3714,
+  "partial": 0,
+  "missed": 264,
+  "requests_leaking": 1.0,
+  "precision": 1.0,
+  "ms_mean": 0.1,
+  "ms_p95": 0.1
+ },
+ "R|ar": {
+  "span_recall_full": 0.3714,
+  "partial": 0,
+  "missed": 264,
+  "requests_leaking": 1.0,
+  "precision": 1.0,
+  "ms_mean": 0.1,
+  "ms_p95": 0.2
+ },
+ "R|all": {
+  "span_recall_full": 0.3714,
+  "partial": 0,
+  "missed": 528,
+  "requests_leaking": 1.0,
+  "precision": 1.0,
+  "ms_mean": 0.1,
+  "ms_p95": 0.2
+ },
+ "R+D|en": {
+  "span_recall_full": 0.4857,
+  "partial": 0,
+  "missed": 216,
+  "requests_leaking": 1.0,
+  "precision": 1.0,
+  "ms_mean": 0.1,
+  "ms_p95": 0.2
+ },
+ "R+D|ar": {
+  "span_recall_full": 0.4857,
+  "partial": 0,
+  "missed": 216,
+  "requests_leaking": 1.0,
+  "precision": 1.0,
+  "ms_mean": 0.2,
+  "ms_p95": 0.3
+ },
+ "R+D|all": {
+  "span_recall_full": 0.4857,
+  "partial": 0,
+  "missed": 432,
+  "requests_leaking": 1.0,
+  "precision": 1.0,
+  "ms_mean": 0.2,
+  "ms_p95": 0.3
+ },
+ "R+D+N|en": {
+  "span_recall_full": 1.0,
+  "partial": 0,
+  "missed": 0,
+  "requests_leaking": 0.0,
+  "precision": 1.0,
+  "ms_mean": 124.0,
+  "ms_p95": 242.1
+ },
+ "R+D+N|ar": {
+  "span_recall_full": 0.9952,
+  "partial": 1,
+  "missed": 1,
+  "requests_leaking": 0.0417,
+  "precision": 1.0,
+  "ms_mean": 150.9,
+  "ms_p95": 285.0
+ },
+ "R+D+N|all": {
+  "span_recall_full": 0.9976,
+  "partial": 1,
+  "missed": 1,
+  "requests_leaking": 0.0208,
+  "precision": 1.0,
+  "ms_mean": 137.5,
+  "ms_p95": 285.0
+ },
+ "R+D+N+L|en": {
+  "span_recall_full": 1.0,
+  "partial": 0,
+  "missed": 0,
+  "requests_leaking": 0.0,
+  "precision": 1.0,
+  "ms_mean": 1265.4,
+  "ms_p95": 1516.4
+ },
+ "R+D+N+L|ar": {
+  "span_recall_full": 0.9952,
+  "partial": 1,
+  "missed": 1,
+  "requests_leaking": 0.0417,
+  "precision": 1.0,
+  "ms_mean": 1443.3,
+  "ms_p95": 1970.9
+ },
+ "R+D+N+L|all": {
+  "span_recall_full": 0.9976,
+  "partial": 1,
+  "missed": 1,
+  "requests_leaking": 0.0208,
+  "precision": 1.0,
+  "ms_mean": 1354.4,
+  "ms_p95": 1864.1
+ }
+}
+{
+ "RAW|en": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4321.5
+ },
+ "RAW|ar": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 5030.5
+ },
+ "RAW|all": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4613.5
+ },
+ "TOK|en": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4096.0,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "TOK|ar": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 3948.0,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "TOK|all": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4023.0,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "UNI|en": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4278.5,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "UNI|ar": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4512.0,
+  "token_exact_rate": 0.9412,
+  "repaired": 12,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "UNI|all": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4373.5,
+  "token_exact_rate": 0.9702,
+  "repaired": 12,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "FAKE|en": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 3350.0,
+  "outputs_with_unrestored_fragments": 0,
+  "outbound_gold_strings_leaked": 1
+ },
+ "FAKE|ar": {
+  "accuracy": 0.9583,
+  "credit": 0.9861,
+  "utility_vs_raw": 0.9583,
+  "compare_accuracy": 1,
+  "ms_p50": 3990.0,
+  "outputs_with_unrestored_fragments": 2,
+  "outbound_gold_strings_leaked": 0
+ },
+ "FAKE|all": {
+  "accuracy": 0.9792,
+  "credit": 0.9931,
+  "utility_vs_raw": 0.9792,
+  "compare_accuracy": 1,
+  "ms_p50": 3525.5,
+  "outputs_with_unrestored_fragments": 2,
+  "outbound_gold_strings_leaked": 1
+ },
+ "TOK+H|en": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 3748.5,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "TOK+H|ar": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 3876.5,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "TOK+H|all": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 3809.0,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "E2E|en": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 3903.0,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 0
+ },
+ "E2E|ar": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 4013.5,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 1
+ },
+ "E2E|all": {
+  "accuracy": 1,
+  "credit": 1.0,
+  "utility_vs_raw": 1.0,
+  "compare_accuracy": 1,
+  "ms_p50": 3903.0,
+  "token_exact_rate": 1.0,
+  "repaired": 0,
+  "unknown": 0,
+  "outputs_with_unknown": 0,
+  "outbound_gold_strings_leaked": 1
+ }
+}

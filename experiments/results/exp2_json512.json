@@ -1,0 +1,23 @@
+[
+ {
+  "layout": "doc-first",
+  "cache": true,
+  "concurrency": 1,
+  "requests": 4,
+  "wall_s": 74.8,
+  "req_per_s": 0.053,
+  "gen_tok_per_s": 15.7,
+  "total_ms_p50": 18874,
+  "total_ms_p95": 19666,
+  "classify_prompt_tokens_mean": 878,
+  "extract_prompt_tokens_mean": 1104,
+  "extract_cached_tokens_mean": 1030,
+  "extract_prompt_ms_p50": 3497,
+  "extract_decode_tok_per_s_p50": 23.2,
+  "valid_json_rate": 1.0,
+  "extract_output_tokens_mean": 290,
+  "extract_truncated_rate": 0.0,
+  "sample_classify": "CONFIDENTIAL",
+  "sample_extract": "{\"spans\": [{\"text\": \"25,889,000\", \"type\": \"AMOUNT\"}, {\"text\": \"73,914,000\", \"type\": \"AMOUNT\"}, {\"text\": \"10 July 2026\", \"type\": \"DATE\"}, {\"text\": \"784-1968-4595432-8\", \"type\": \"ID\"}, {\"text\": \"Hamad Al Mazrouei\", \"type\": \"PERSON\"}, {\"text\": \"+971 55 270 7556\", \"type\": \"CONTACT\"}, {\"text\": \"Al Falasi"
+ }
+]

@@ -1,0 +1,843 @@
+{
+ "summary": {
+  "symbolic|en": {
+   "n": 12,
+   "strict_compare_accuracy": 0.75,
+   "unknown_tokens": 0
+  },
+  "symbolic|ar": {
+   "n": 12,
+   "strict_compare_accuracy": 0.75,
+   "unknown_tokens": 0
+  },
+  "symbolic|all": {
+   "n": 24,
+   "strict_compare_accuracy": 0.75,
+   "unknown_tokens": 0
+  },
+  "worded|en": {
+   "n": 12,
+   "strict_compare_accuracy": 1.0,
+   "unknown_tokens": 0
+  },
+  "worded|ar": {
+   "n": 12,
+   "strict_compare_accuracy": 0.75,
+   "unknown_tokens": 0
+  },
+  "worded|all": {
+   "n": 24,
+   "strict_compare_accuracy": 0.875,
+   "unknown_tokens": 0
+  },
+  "inline|en": {
+   "n": 12,
+   "strict_compare_accuracy": 1.0,
+   "unknown_tokens": 0
+  },
+  "inline|ar": {
+   "n": 12,
+   "strict_compare_accuracy": 1.0,
+   "unknown_tokens": 0
+  },
+  "inline|all": {
+   "n": 24,
+   "strict_compare_accuracy": 1.0,
+   "unknown_tokens": 0
+  }
+ },
+ "rows": [
+  {
+   "id": "en-compare-00",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 3,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer, and reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "en-compare-00",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_1] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-01",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_1] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-00",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], while reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-01",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], while reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "en-compare-01",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 3,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer, and reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "en-compare-02",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "[ORG_2] submitted the lower offer of [AMOUNT_2], and reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-02",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_2] is lower than [AMOUNT_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_2] submitted the lower offer of [AMOUNT_2], and reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-03",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_1] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-02",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (higher amount) and [ORG_2] offered [AMOUNT_2] (lower amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_2] submitted the lower offer of [AMOUNT_2], and reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-03",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 3,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer, and reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "en-compare-03",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], while reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-04",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_2] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-04",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], and reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-04",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], and reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-05",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_1] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-05",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 3,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer, and reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "en-compare-05",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], while reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-06",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_1] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-06",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 3,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer, and reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "en-compare-06",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], while reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-07",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_2] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-07",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], and reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-07",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], and reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-08",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_2] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-08",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], and reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-09",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "[ORG_2] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-08",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], and reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-09",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_2] is lower than [AMOUNT_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_2] submitted the lower offer of [AMOUNT_2], while reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-09",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (higher amount) and [ORG_2] offered [AMOUNT_2] (lower amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_2] submitted the lower offer of [AMOUNT_2], while reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-10",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "[ORG_2] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-10",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_2] is lower than [AMOUNT_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_2] submitted the lower offer of [AMOUNT_2], while reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-10",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (higher amount) and [ORG_2] offered [AMOUNT_2] (lower amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_1] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_2] submitted the lower offer of [AMOUNT_2], while reviewer [PERSON_1] recommends [ORG_1] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-11",
+   "lang": "en",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?\n\nPlaceholder facts (computed locally): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "[ORG_1] submitted the lower offer, but reviewer [PERSON_1] recommends [ORG_2] due to its delivery record in [LOC_1]."
+  },
+  {
+   "id": "en-compare-11",
+   "lang": "en",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] and [ORG_2] offered [AMOUNT_2] for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nNote (computed locally from the real values): [AMOUNT_1] is lower than [AMOUNT_2].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer of [AMOUNT_1], while reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "en-compare-11",
+   "lang": "en",
+   "variant": "inline",
+   "ok": true,
+   "exact": 3,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "Evaluation note: [ORG_1] offered [AMOUNT_1] (lower amount) and [ORG_2] offered [AMOUNT_2] (higher amount) for the [CODENAME_1] works. Reviewer [PERSON_1] recommends [ORG_2] because of its delivery record in [LOC_1].\n\nQuestion: Which vendor submitted the lower offer, and which vendor does the reviewer recommend?",
+   "output": "[ORG_1] submitted the lower offer, and reviewer [PERSON_1] recommends [ORG_2]."
+  },
+  {
+   "id": "ar-compare-00",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-00",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_1] أقل من [AMOUNT_2].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-00",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأقل) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأعلى) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، ويوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-01",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-01",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_1] أقل من [AMOUNT_2].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت شركة [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار شركة [ORG_1]."
+  },
+  {
+   "id": "ar-compare-01",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأقل) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأعلى) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، ويوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-02",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-02",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_1] أقل من [AMOUNT_2].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت شركة [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار شركة [ORG_1]."
+  },
+  {
+   "id": "ar-compare-02",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأقل) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأعلى) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، ويوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-03",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1]."
+  },
+  {
+   "id": "ar-compare-03",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_2] أقل من [AMOUNT_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1]."
+  },
+  {
+   "id": "ar-compare-03",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأعلى) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأقل) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1]."
+  },
+  {
+   "id": "ar-compare-04",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-04",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_2] أقل من [AMOUNT_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-04",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأعلى) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأقل) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-05",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-05",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_2] أقل من [AMOUNT_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-05",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأعلى) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأقل) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-06",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-06",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_1] أقل من [AMOUNT_2].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-06",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأقل) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأعلى) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، ويوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-07",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-07",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_1] أقل من [AMOUNT_2].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-07",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأقل) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأعلى) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، ويوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-08",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-08",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_1] أقل من [AMOUNT_2].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-08",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأقل) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأعلى) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، ويوصي المراجع [PERSON_1] باختيار [ORG_2]."
+  },
+  {
+   "id": "ar-compare-09",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-09",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_2] أقل من [AMOUNT_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-09",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأعلى) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأقل) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-10",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_2] < [AMOUNT_1]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1]."
+  },
+  {
+   "id": "ar-compare-10",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_2] أقل من [AMOUNT_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1]."
+  },
+  {
+   "id": "ar-compare-10",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 5,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأعلى) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأقل) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، ويوصي المراجع [PERSON_1] باختيار [ORG_2] بسبب سجلها في التسليم في [LOC_1]."
+  },
+  {
+   "id": "ar-compare-11",
+   "lang": "ar",
+   "variant": "symbolic",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟\n\nحقائق عن العناصر المستبدلة (محسوبة محلياً): [AMOUNT_1] < [AMOUNT_2]",
+   "output": "قدمت [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  },
+  {
+   "id": "ar-compare-11",
+   "lang": "ar",
+   "variant": "worded",
+   "ok": false,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nملاحظة (محسوبة محلياً من القيم الحقيقية): [AMOUNT_1] أقل من [AMOUNT_2].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت شركة [ORG_2] العرض الأقل بقيمة [AMOUNT_2]، بينما يوصي المراجع [PERSON_1] باختيار شركة [ORG_1]."
+  },
+  {
+   "id": "ar-compare-11",
+   "lang": "ar",
+   "variant": "inline",
+   "ok": true,
+   "exact": 4,
+   "repaired": 0,
+   "unknown": 0,
+   "outbound": "مذكرة تقييم: قدمت [ORG_1] عرضاً بقيمة [AMOUNT_1] (المبلغ الأقل) وقدمت [ORG_2] عرضاً بقيمة [AMOUNT_2] (المبلغ الأعلى) لأعمال [CODENAME_1]. يوصي المراجع [PERSON_1] باختيار [ORG_1] بسبب سجلها في التسليم في [LOC_1].\n\nالسؤال: أي شركة قدمت العرض الأقل، وبأي شركة يوصي المراجع؟",
+   "output": "قدمت [ORG_1] العرض الأقل بقيمة [AMOUNT_1]، ويوصي المراجع [PERSON_1] باختيار [ORG_1]."
+  }
+ ]
+}

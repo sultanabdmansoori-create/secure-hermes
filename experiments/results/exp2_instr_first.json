@@ -1,0 +1,23 @@
+[
+ {
+  "layout": "instr-first",
+  "cache": true,
+  "concurrency": 1,
+  "requests": 4,
+  "wall_s": 52.9,
+  "req_per_s": 0.076,
+  "gen_tok_per_s": 10.0,
+  "total_ms_p50": 13544,
+  "total_ms_p95": 14083,
+  "classify_prompt_tokens_mean": 878,
+  "extract_prompt_tokens_mean": 1466,
+  "extract_cached_tokens_mean": 668,
+  "extract_prompt_ms_p50": 4795,
+  "extract_decode_tok_per_s_p50": 23.0,
+  "valid_json_rate": 0.0,
+  "extract_output_tokens_mean": 128,
+  "extract_truncated_rate": 1.0,
+  "sample_classify": "SENSITIVE",
+  "sample_extract": "{\"spans\": [{\"text\": \"AED 17,652,000\", \"type\": \"AMOUNT\"}, {\"text\": \"27 September 2026\", \"type\": \"DATE\"}, {\"text\": \"AE06 0441 0401 4650 0074 789\", \"type\": \"IBAN\"}, {\"text\": \"Ruwais\", \"type\": \"LOC\"}, {\"text\": \"+971 50 947 1381\", \"type\": \"CONTACT\"}, {\""
+ }
+]

@@ -1,0 +1,47 @@
+{
+ "symbolic|en": {
+  "n": 12,
+  "strict_compare_accuracy": 0.75,
+  "unknown_tokens": 0
+ },
+ "symbolic|ar": {
+  "n": 12,
+  "strict_compare_accuracy": 0.75,
+  "unknown_tokens": 0
+ },
+ "symbolic|all": {
+  "n": 24,
+  "strict_compare_accuracy": 0.75,
+  "unknown_tokens": 0
+ },
+ "worded|en": {
+  "n": 12,
+  "strict_compare_accuracy": 1.0,
+  "unknown_tokens": 0
+ },
+ "worded|ar": {
+  "n": 12,
+  "strict_compare_accuracy": 0.75,
+  "unknown_tokens": 0
+ },
+ "worded|all": {
+  "n": 24,
+  "strict_compare_accuracy": 0.875,
+  "unknown_tokens": 0
+ },
+ "inline|en": {
+  "n": 12,
+  "strict_compare_accuracy": 1.0,
+  "unknown_tokens": 0
+ },
+ "inline|ar": {
+  "n": 12,
+  "strict_compare_accuracy": 1.0,
+  "unknown_tokens": 0
+ },
+ "inline|all": {
+  "n": 24,
+  "strict_compare_accuracy": 1.0,
+  "unknown_tokens": 0
+ }
+}
