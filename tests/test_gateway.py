@@ -301,6 +301,16 @@ async def test_value_found_in_one_message_is_masked_in_all(gateway):
     assert gateway.guard.vault_match([s.masked for s in result.segmented.segments], vault) == []
 
 
+async def test_session_receipt_shows_masked_text_never_originals(client, fakes):
+    await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("rcpt"))
+    r = await client.get("/admin/sessions/rcpt/requests", headers=headers())
+    rec = r.json()["requests"][0]
+    assert rec["decision"] == "MASKED_EGRESS" and rec["masked_spans"]["PERSON"] >= 1
+    shown = json.dumps(rec["sent_to_cloud"], ensure_ascii=False)
+    assert "[PERSON_1]" in shown and not [o for o in ORIGINALS if o in json.dumps(rec, ensure_ascii=False)]
+    assert (await client.get("/admin/sessions/rcpt/requests")).status_code == 401
+
+
 async def test_readyz_and_models(client):
     assert (await client.get("/readyz")).json()["ready"] is True
     r = await client.get("/v1/models", headers=headers())

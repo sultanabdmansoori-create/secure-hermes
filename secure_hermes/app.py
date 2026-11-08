@@ -105,6 +105,16 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
         return {"object": "list", "data": [{"id": MODEL_ID, "object": "model", "owned_by": "secure-hermes"}]}
 
+    @app.get("/admin/sessions/{session_id}/requests")
+    async def session_requests(session_id: str, request: Request, since: float = 0.0):
+        """Privacy receipt for a session: levels, decisions, span counts, cost, and the masked
+        text that left (never originals). For the portal; requires a gateway key."""
+        if not authorised(request):
+            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+        if not _SESSION_RE.match(session_id):
+            raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
+        return {"session_id": session_id, "requests": gw().session_receipts(session_id, since)}
+
     @app.post("/admin/kill-switch/reset")
     async def reset_kill_switch(request: Request):
         if not authorised(request):
@@ -221,6 +231,7 @@ async def _purge_loop(gw: Gateway, every_s: float = 600.0) -> None:
     while True:
         await asyncio.sleep(every_s)
         dropped = gw.vaults.purge_expired()
+        gw.prune_sent()
         purged = gw.audit.purge()
         if dropped or purged:
             log.info("retention purge: %d vaults, %d requests", dropped, purged)

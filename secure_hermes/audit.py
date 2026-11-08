@@ -133,6 +133,28 @@ class AuditStore:
         row = cur.fetchone()
         return dict(zip([c[0] for c in cur.description], row)) if row else None
 
+    def session_requests(self, session_id: str, since: float = 0.0) -> list[dict]:
+        """Content-free view of a session's requests (for the portal's privacy receipt)."""
+        out = []
+        rows = self._db.execute(
+            "SELECT r.request_id, r.created_at, r.level, r.level_source, r.decision, r.reason, r.model_id,"
+            " e.input_tokens, e.output_tokens, e.cost_usd, e.attempts FROM request r"
+            " LEFT JOIN egress_record e USING (request_id) WHERE r.session_id = ? AND r.created_at >= ?"
+            " ORDER BY r.created_at", (session_id, since)).fetchall()
+        for (rid, created, level, source, decision, reason, model, tin, tout, cost, attempts) in rows:
+            spans = {t: int(c) for t, c in self._db.execute(
+                "SELECT type, SUM(count) FROM span_stat WHERE request_id = ? GROUP BY type", (rid,))}
+            states = [s for (s,) in self._db.execute(
+                "SELECT state FROM request_state WHERE request_id = ? ORDER BY seq", (rid,))]
+            total = self._db.execute(
+                "SELECT duration_ms FROM request_state WHERE request_id = ? AND state IN ('DONE','LOCAL_DONE')",
+                (rid,)).fetchone()
+            out.append({"request_id": rid, "created_at": created, "level": level, "level_source": source,
+                        "decision": decision, "reason": reason, "model": model, "masked_spans": spans,
+                        "input_tokens": tin, "output_tokens": tout, "cost_usd": cost, "attempts": attempts,
+                        "states": states, "duration_ms": total[0] if total else None})
+        return out
+
     def purge(self, older_than_s: float = 30 * 86_400) -> int:
         """Retention (NFR7): drop request metadata older than 30 days. Audit rows are kept
         (the chain must stay verifiable); production rolls them into monthly aggregates."""

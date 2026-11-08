@@ -20,6 +20,7 @@ providers:
 fallback_providers: []             # no second route around the gateway
 platform_toolsets:
   cli: [todo]                      # read-only, side-effect-free; terminal/browser/web stay off
+  api_server: [todo]               # same restriction for the API server the portal talks to
 memory:
   memory_enabled: false
   user_profile_enabled: false

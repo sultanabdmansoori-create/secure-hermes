@@ -1,0 +1,59 @@
+#!/usr/bin/env bash
+# Start the whole stack locally:  portal :8080 -> Hermes API server :8642 -> gateway :8787 -> cloud
+#
+#   scripts/up.sh        (or: make up)      then open http://127.0.0.1:8080
+#   scripts/down.sh      (or: make down)
+#
+# Hermes runs from an isolated HERMES_HOME (var/hermes-api-home); your ~/.hermes is untouched.
+# A gateway that is already running is reused. Logs and pid files go to var/.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mkdir -p var/run
+
+env_get() { grep -E "^$1=" .env | head -1 | cut -d= -f2- ; }
+GATEWAY_KEY=$(env_get SH_GATEWAY_KEYS | cut -d, -f1)
+HERMES_KEY=$(env_get SH_HERMES_API_KEY)
+[ -n "$GATEWAY_KEY" ] && [ -n "$HERMES_KEY" ] || { echo "Set SH_GATEWAY_KEYS and SH_HERMES_API_KEY in .env"; exit 1; }
+command -v hermes >/dev/null || { echo "hermes (Hermes Agent) is not installed"; exit 1; }
+
+wait_for() {  # url, name, seconds
+  for _ in $(seq 1 "$3"); do curl -sf "$1" >/dev/null 2>&1 && { echo "  $2 ready"; return 0; }; sleep 2; done
+  echo "  $2 did not become ready; see var/*.log"; exit 1
+}
+
+# 1. Gateway
+if curl -sf http://127.0.0.1:8787/healthz >/dev/null 2>&1; then
+  echo "gateway already running on :8787 (reused)"
+else
+  echo "starting gateway on :8787 (loading GLiNER takes ~20 s)"
+  SH_DB_PATH=var/dev.db nohup .venv/bin/secure-hermes > var/gateway.log 2>&1 &
+  echo $! > var/run/gateway.pid
+fi
+wait_for http://127.0.0.1:8787/readyz gateway 90
+
+# 2. Hermes API server, pinned to the gateway
+SESSION="portal-$(date +%Y%m%d-%H%M%S)"
+HOME_DIR="$PWD/var/hermes-api-home"
+mkdir -p "$HOME_DIR"
+sed "s/\${SH_SESSION}/$SESSION/" deploy/hermes/config.yaml > "$HOME_DIR/config.yaml"
+if curl -sf http://127.0.0.1:8642/health >/dev/null 2>&1; then
+  echo "something already listens on :8642; stop it first (scripts/down.sh)"; exit 1
+fi
+echo "starting Hermes API server on :8642 (session $SESSION)"
+env -u OPENROUTER_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u NOUS_API_KEY -u GEMINI_API_KEY \
+    -u AZURE_OPENAI_API_KEY -u XAI_API_KEY -u DEEPSEEK_API_KEY \
+    HERMES_HOME="$HOME_DIR" SH_GATEWAY_KEY="$GATEWAY_KEY" \
+    API_SERVER_ENABLED=true API_SERVER_KEY="$HERMES_KEY" API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 \
+    nohup hermes gateway run > var/hermes-api.log 2>&1 &
+echo $! > var/run/hermes.pid
+wait_for http://127.0.0.1:8642/health "Hermes API server" 60
+
+# 3. Portal
+echo "starting portal on :8080"
+SH_PORTAL_SESSION="$SESSION" nohup .venv/bin/secure-hermes-portal > var/portal.log 2>&1 &
+echo $! > var/run/portal.pid
+wait_for http://127.0.0.1:8080/api/health portal 30
+
+echo
+echo "Secure Hermes is up:  http://127.0.0.1:8080"
+echo "Stop with:            scripts/down.sh   (or make down)"

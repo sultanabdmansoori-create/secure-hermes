@@ -15,6 +15,7 @@ import json
 import logging
 import secrets
 import time
+from collections import deque
 from dataclasses import dataclass, field
 from typing import AsyncIterator
 
@@ -27,7 +28,7 @@ from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
 from .policy import Decision, Policy
 from .restore import RestoreStats, StreamRestorer, restore_tool_arguments
 from .sanitizer.pipeline import SanitizeResult, Sanitizer
-from .sanitizer.segments import MessageFormatError
+from .sanitizer.segments import MessageFormatError, new_content_start
 from .textnorm import estimate_tokens
 from .vault import SessionVault, VaultError, VaultStore
 
@@ -111,6 +112,9 @@ class Gateway:
         self.audit = audit
         self._severe_hits: list[float] = []  # timestamps of high-severity guard hits
         self._kill_switch_tripped = False
+        # Masked copies of what left, per session, in memory only (for the portal's privacy
+        # receipt). They hold exactly what the cloud model already saw, and expire with the vault.
+        self._sent: dict[str, deque] = {}
 
     # ---------------------------------------------------------------- phase 1: decide
 
@@ -165,6 +169,7 @@ class Gateway:
                               f"The request is about {size} tokens; the limit per model call is {doc.max_input_tokens}. "
                               "Nothing was sent outside.")
         self.audit.checkpoint(request_id, "EGRESS_CHECKED")
+        self._remember_sent(session_id, request_id, outbound)
         return PreparedTurn(request_id, session_id, vault, result.level, "cloud", reason, messages, allowed_tools,
                             max_tokens, outbound=outbound)
 
@@ -204,6 +209,25 @@ class Gateway:
             self._kill_switch_tripped = True
             self.audit.event("guard", "kill_switch.tripped", request_id, {"hits_last_hour": len(self._severe_hits)})
             log.critical("SECURITY: kill switch tripped: all Confidential+ turns are local-only until reset")
+
+    def _remember_sent(self, session_id: str, request_id: str, outbound: list[dict]) -> None:
+        """Keep the masked new content of this turn (what the cloud model sees of it)."""
+        start = new_content_start(outbound)
+        shown = [{"role": m["role"], "text": _text_of(m.get("content"))} for m in outbound[start:]
+                 if _text_of(m.get("content"))]
+        self._sent.setdefault(session_id, deque(maxlen=50)).append((request_id, shown))
+
+    def session_receipts(self, session_id: str, since: float = 0.0) -> list[dict]:
+        """Content-free records for a session's requests, plus the masked text that left."""
+        sent = dict(self._sent.get(session_id, ()))
+        records = self.audit.session_requests(session_id, since)
+        for r in records:
+            r["sent_to_cloud"] = sent.get(r["request_id"])
+        return records
+
+    def prune_sent(self) -> None:
+        for sid in [s for s in self._sent if self.vaults.get(s) is None]:
+            del self._sent[sid]
 
     def reset_kill_switch(self) -> None:
         self._kill_switch_tripped = False
