@@ -24,6 +24,9 @@ from html.parser import HTMLParser
 
 from .types import AttachmentError, gunzip_limited, is_tar
 
+# Arabic presentation forms (U+FB50-U+FDFF, U+FE70-U+FEFF): shaped glyphs, i.e. a visual-order text layer.
+_VISUAL_ARABIC = re.compile("[\ufb50-\ufdff\ufe70-\ufeff]{3,}")
+
 
 @dataclass(frozen=True)
 class Limits:
@@ -158,7 +161,11 @@ def extract_pdf(data: bytes, limits: Limits) -> Extracted:
         except Exception:  # noqa: BLE001 - one bad page must not sink the document
             text = ""
             ex.warnings.append(f"page {i}: text layer unreadable")
-        if len(text) < 20:
+        if len(text) < 20 or _VISUAL_ARABIC.search(text):
+            # No text layer, or Arabic stored as shaped glyphs in visual order (common in Arabic
+            # PDFs): extraction would come out reversed, so the page is read like a scan.
+            if text:
+                ex.warnings.append(f"page {i}: Arabic text layer in visual order; read with the vision model")
             scanned.append(i)
             ex.blocks.append(f"--- Page {i} ---\n{{{{SCAN:{i}}}}}")
         else:
@@ -210,7 +217,7 @@ def _render_scans(data: bytes, pages: list[int], ex: Extracted, limits: Limits) 
             if n >= limits.max_ocr_pages:
                 ex.warnings.append(f"only the first {limits.max_ocr_pages} scanned pages were read")
                 break
-            bitmap = pdf[i - 1].render(scale=2.0)  # about 144 dpi
+            bitmap = pdf[i - 1].render(scale=3.0)  # about 216 dpi: small Arabic text needs it
             buf = io.BytesIO()
             bitmap.to_pil().save(buf, "PNG")
             ex.images.append((f"SCAN:{i}", buf.getvalue()))

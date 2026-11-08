@@ -27,6 +27,7 @@ from .spans import Span, merge
 log = logging.getLogger(__name__)
 
 _CLASSIFY_CHAR_CAP = 12_000
+LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
 _STATISTICAL = {"ner", "llm"}
 
 
@@ -49,6 +50,25 @@ class SanitizeResult:
         tokens = {m.group(0) for t in texts for m in TOKEN_RE.finditer(t)}
         tags = compute_rank_tags(tokens, vault)
         return self.segmented.rebuild([apply_rank_tags(t, tags) for t in texts]), tags
+
+
+_NAME_TYPES = {"PERSON", "ORG", "LOC", "CODENAME"}
+
+
+def plausible_span(text: str, span_type: str) -> bool:
+    """Filter the local model's proposed spans before they are masked everywhere in the turn.
+
+    Found in the portal (2026-11-08): the model returned ordinary words ("approved", "contract")
+    as entities; masked across the turn, they turned a simple request into nonsense for the cloud
+    model. A Latin-script name must start with a capital letter or a digit; very short spans are
+    dropped. Rules, dictionaries and GLiNER are not affected.
+    """
+    t = text.strip()
+    if len(t) < 3:
+        return False
+    if span_type in _NAME_TYPES and t[0].isascii() and t[0].isalpha() and not t[0].isupper():
+        return False
+    return True
 
 
 class Sanitizer:
@@ -132,7 +152,8 @@ class Sanitizer:
             try:
                 assessment = await self.local.assess(text, already)
                 confidence = assessment.confidence
-                llm_terms = [(t, ty) for t, ty in assessment.spans if not self.allowlist.allows(t)]
+                llm_terms = [(t, ty) for t, ty in assessment.spans
+                             if not self.allowlist.allows(t) and plausible_span(t, ty)]
                 proposed = assessment.level
                 if confidence < self.policy.current().confidence_threshold:
                     proposed = proposed.raised()  # low confidence: one level up (ADR-3)
@@ -156,6 +177,10 @@ class Sanitizer:
         reason = "policy"
         if segmented.has_images:
             reason = "images_not_redacted"
+        if any(LOCAL_ONLY_MARKER in s.text for s in segs):
+            # The user asked for a sovereign (local-only) answer, e.g. the portal's Sovereign switch.
+            # A marker can only make a turn more restrictive, so anyone may send it.
+            force_local = force_local or "user_requested_local"
         if force_local:
             decision, reason = Decision.LOCAL_ONLY, force_local
 

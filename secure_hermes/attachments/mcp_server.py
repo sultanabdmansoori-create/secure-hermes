@@ -7,7 +7,7 @@ and, on Hermes's next model call, through the gateway's masking like any other t
 replaces giving the agent a terminal, which could send restored values over the network (§K).
 
 Only files under the allowed roots are readable (``SH_DOC_ROOTS``, colon-separated; default: the
-user's Desktop, Documents and Downloads, and this project's ``var/uploads``). Hidden files and
+user's Desktop, Documents and Downloads, and this project's ``var/uploads`` and ``var/workspace``). Hidden files and
 directories (``.ssh``, ``.env``, …) are always refused.
 """
 from __future__ import annotations
@@ -35,7 +35,8 @@ def allowed_roots() -> list[Path]:
         roots = [Path(p).expanduser() for p in raw.split(":") if p.strip()]
     else:
         home = Path.home()
-        roots = [home / "Desktop", home / "Documents", home / "Downloads", REPO_ROOT / "var" / "uploads"]
+        roots = [home / "Desktop", home / "Documents", home / "Downloads", REPO_ROOT / "var" / "uploads",
+                 REPO_ROOT / "var" / "workspace"]
     return [r.resolve() for r in roots if r.exists()]
 
 

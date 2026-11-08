@@ -49,7 +49,11 @@ class Attachment:
 
     @property
     def effective_level(self) -> Level | None:
-        levels = [lv for lv in (self.label, self.level_floor) if lv is not None]
+        """Label or visual floor, if any. An unlabelled file has no level here: the gateway's
+        classifier and rules decide, so "unlabelled" is never shown as "Open"."""
+        levels = [lv for lv in (self.label,) if lv is not None]
+        if self.level_floor > Level.OPEN:
+            levels.append(self.level_floor)
         return max(levels) if levels else None
 
     def summary(self) -> dict:

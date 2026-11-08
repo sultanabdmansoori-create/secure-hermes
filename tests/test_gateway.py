@@ -274,6 +274,23 @@ async def test_classifier_ignores_the_agent_system_prompt(client, fakes):
     assert "What is a data processor?" in sent  # the Open question itself goes as written
 
 
+async def test_local_only_marker_keeps_the_turn_local(client, fakes):
+    _, _, egress = fakes
+    body = {"messages": [{"role": "system", "content": "[[SH-LOCAL-ONLY]]"}, {"role": "user", "content": MEMO}]}
+    r = await client.post("/v1/chat/completions", json=body, headers=headers("sov1"))
+    assert r.headers["x-sh-lane"] == "local" and egress.calls == []
+
+
+async def test_implausible_model_spans_are_not_masked(client, fakes):
+    """Regression (portal, 2026-11-08): the classifier proposed "approved" and "contract" as names."""
+    _, local, egress = fakes
+    local.spans = [("approved", "PERSON"), ("contract", "ORG"), ("Khalid Al Shamsi", "PERSON")]
+    r = await client.post("/v1/chat/completions",
+                          json=chat("Khalid Al Shamsi approved the contract for Project Mirage."), headers=headers("pl1"))
+    sent = egress.payload_text()
+    assert r.status_code == 200 and "approved the contract" in sent and "Khalid Al Shamsi" not in sent
+
+
 async def test_non_json_body(client):
     r = await client.post("/v1/chat/completions", content=b"not json", headers=headers())
     assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_JSON"
