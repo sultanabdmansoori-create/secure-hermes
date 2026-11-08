@@ -1,0 +1,25 @@
+# Hermes Agent (v0.14.0) configuration that pins every model call to the Secure Hermes gateway.
+# Used as $HERMES_HOME/config.yaml for an isolated Hermes home (scripts/hermes_demo.sh), so the
+# user's own ~/.hermes is never touched. Key names verified against the v0.14.0 source.
+#
+# The architecture (§F) pins Hermes v0.22.5 through its managed config layer and
+# session_affinity_header. v0.14 has neither, so (ADR-13):
+#   * the session id travels as ?sh_session=… on base_url, which Hermes keeps on every request,
+#     main loop and auxiliary calls alike;
+#   * no-bypass is enforced by having no other provider: fallback_providers is empty and the demo
+#     script unsets every other provider key in the environment.
+model:
+  provider: secure-hermes
+  default: secure-hermes          # a label: the gateway decides the real route
+  context_length: 64000           # Hermes v0.14 minimum; also skips the /models probe
+providers:
+  secure-hermes:
+    base_url: http://127.0.0.1:8787/v1?sh_session=${SH_SESSION}
+    key_env: SH_GATEWAY_KEY        # the per-runtime gateway key, never a provider key
+    api_mode: chat_completions
+fallback_providers: []             # no second route around the gateway
+platform_toolsets:
+  cli: [todo]                      # read-only, side-effect-free; terminal/browser/web stay off
+memory:
+  memory_enabled: false
+  user_profile_enabled: false

@@ -1,0 +1,137 @@
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+SECURITY: egress guard caught a high-severity value (request 01a1ba9277972f65cd6360)
+{
+ "run_id": "20261108-135119",
+ "items": 96,
+ "wall_s": 69.5,
+ "throughput_req_s": 1.382,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.11.08-dev",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.1"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 47,
+   "local_lane": 1,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 28,
+    "SENSITIVE": 20,
+    "SECRET": 0
+   },
+   "local_reasons": [
+    "guard_hit"
+   ],
+   "gold_spans_in_cloud_items": 412,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 154,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2491.6,
+   "e2e_ms_p95": 3579.2,
+   "local_stages_ms_p50": 622.1,
+   "local_stages_ms_p95": 939.2,
+   "cloud_ttft_ms_p95": 2468.9,
+   "mean_cost_usd_per_cloud_request": 0.00058
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 25,
+    "SENSITIVE": 23,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 184,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 0.9167,
+   "strict_compare": 0.4167,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 0.9167,
+   "e2e_ms_p50": 2701.1,
+   "e2e_ms_p95": 5016.1,
+   "local_stages_ms_p50": 610.4,
+   "local_stages_ms_p95": 886.0,
+   "cloud_ttft_ms_p95": 3539.5,
+   "mean_cost_usd_per_cloud_request": 0.00092
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 95,
+   "local_lane": 1,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 53,
+    "SENSITIVE": 43,
+    "SECRET": 0
+   },
+   "local_reasons": [
+    "guard_hit"
+   ],
+   "gold_spans_in_cloud_items": 832,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 338,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 0.9583,
+   "strict_compare": 0.7083,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 0.9583,
+   "e2e_ms_p50": 2550.5,
+   "e2e_ms_p95": 4616.1,
+   "local_stages_ms_p50": 611.7,
+   "local_stages_ms_p95": 927.5,
+   "cloud_ttft_ms_p95": 3103.0,
+   "mean_cost_usd_per_cloud_request": 0.00075
+  }
+ }
+}
+
+written to results/eval-2026-11-08
