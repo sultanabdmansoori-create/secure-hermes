@@ -19,7 +19,7 @@
 
 How generated code was validated:
 
-- **Tests first-class.** 157 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
+- **Tests first-class.** 179 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
 - **Measured, not assumed.** Before writing code, the API behaviour was probed live. Probing showed that GPT-6.1 refuses tools on Chat Completions, which led to the Responses API decision (ADR-7). Core42's JSON-schema and log-prob support was also confirmed.
 - **Evaluation found real defects in generated code, which were fixed with regression tests:**
   1. Blanked tokens made the guard's NER rescan flag role titles on 96/96 items (ADR-12, calibration in `results/guard-calibration/`).
@@ -34,6 +34,9 @@ How generated code was validated:
   10. Model-proposed spans included ordinary words ("approved"), which garbled a request; spans are now checked for plausibility.
   11. Arabic PDFs with a visual-order text layer extracted reversed; such pages are now read by the vision model.
   12. LibreOffice failed on paths with spaces (profile URI not percent-encoded); Hermes's `-t` flag silently dropped MCP tools.
+  13. An agent turn rewrote its own file until the tool limit: the model's earlier tool call came back with rank tags it never wrote and its computed value as a new token (ADR-22). Found by using the portal.
+  14. Durations ("14-month delivery") were masked as dates, so the model could not weigh delivery times; proposed dates must now name a month, a year or a numeric day.
+  15. The streaming restorer could cut inside a word or inside a complete `<calc:>` formula; found by the property test once it ran more cases.
 
   Each defect is described in `docs/EVALUATION.md`.
 - **Test-expectation errors were also found and fixed in the tests, not the code.** One example is a hand-written Emirates ID with a wrong Luhn digit.

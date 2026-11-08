@@ -24,6 +24,8 @@ platform_toolsets:
 memory:
   memory_enabled: false
   user_profile_enabled: false
+display:
+  show_reasoning: true             # the model's thinking: summaries the gateway restored locally (ADR-21)
 agent:
   image_input_mode: native         # images go to the gateway, which reads them locally (pixels never leave)
 # Local reader for every file type (PDF, Office, e-mail, databases, archives, images, audio, video).

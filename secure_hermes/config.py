@@ -30,6 +30,9 @@ class CloudModel:
     reasoning_effort: str | None
     price_in_per_m: float
     price_out_per_m: float
+    # "auto"/"detailed" asks the model for a summary of its reasoning, shown to the user as its
+    # thinking after local restoration (ADR-21). None: no summary.
+    reasoning_summary: str | None = None
 
     def cost_usd(self, input_tokens: int, output_tokens: int) -> float:
         return (input_tokens * self.price_in_per_m + output_tokens * self.price_out_per_m) / 1e6
@@ -90,6 +93,7 @@ def _load_cloud_models(path: Path) -> tuple[CloudModel, ...]:
             reasoning_effort=m.get("reasoning_effort"),
             price_in_per_m=float(m["price_in_per_m"]),
             price_out_per_m=float(m["price_out_per_m"]),
+            reasoning_summary=m.get("reasoning_summary"),
         )
         for m in data["cloud"]
     )

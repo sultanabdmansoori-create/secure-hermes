@@ -11,6 +11,9 @@ A thin backend-for-frontend; the browser never sees a key:
 * ``POST /api/upload``    reads attachments of any type through the gateway's document service.
 * ``GET  /api/receipts``  the gateway's content-free record of each model call, plus the masked
                           text that left: the "How was this built?" panel.
+* ``GET  /api/thinking``  the cloud model's reasoning summaries, restored locally by the gateway
+                          (ADR-21). The page polls it during a turn and shows it with Hermes's
+                          live tool steps (``hermes.tool.progress``), as the thinking block.
 * ``GET  /api/library``   lists the files Hermes wrote with its own file tools in its workspace
                           (``var/workspace``), for download: the Library. Hermes produces the outputs;
                           the portal only shows them.
@@ -144,6 +147,17 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
             raise HTTPException(502, f"gateway returned HTTP {r.status_code}")
         return JSONResponse(r.json())
 
+    @app.get("/api/thinking")
+    async def thinking(since: float = 0.0):
+        try:
+            r = await http.get(f"{cfg.gateway_url}/admin/sessions/{cfg.session}/thinking", params={"since": since},
+                               headers=gw_auth, timeout=10)
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"gateway unreachable: {type(exc).__name__}") from exc
+        if r.status_code != 200:
+            raise HTTPException(502, f"gateway returned HTTP {r.status_code}")
+        return JSONResponse(r.json(), headers={"Cache-Control": "no-store"})
+
     @app.post("/api/upload")
     async def upload(request: Request):
         form = await request.form()
@@ -207,8 +221,12 @@ def _event(payload: dict) -> str:
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
+_TOOL_FIELDS = ("tool", "emoji", "label", "toolCallId", "status")
+
+
 async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict]):
-    """Stream Hermes's answer as ``{"delta": …}`` events, framed by ``started`` and ``done``."""
+    """Stream Hermes's answer as ``{"delta": …}`` events and its tool steps as ``{"tool": …}``
+    events (from ``event: hermes.tool.progress``), framed by ``started`` and ``done``."""
     yield _event({"started": time.time()})
     body = {"model": "hermes-agent", "stream": True, "messages": messages}
     try:
@@ -218,10 +236,25 @@ async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[di
                 detail = (await r.aread()).decode("utf-8", "replace")[:300]
                 yield _event({"error": f"Hermes returned HTTP {r.status_code}", "detail": detail})
                 return
+            event = ""
             async for line in r.aiter_lines():
+                if line.startswith("event:"):
+                    event = line[6:].strip()
+                    continue
+                if not line:
+                    event = ""
+                    continue
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
+                if event == "hermes.tool.progress":
+                    try:
+                        step = json.loads(data)
+                    except json.JSONDecodeError:
+                        continue
+                    if isinstance(step, dict):
+                        yield _event({"tool": {k: step.get(k) for k in _TOOL_FIELDS}, "ts": time.time()})
+                    continue
                 if data == "[DONE]":
                     break
                 try:

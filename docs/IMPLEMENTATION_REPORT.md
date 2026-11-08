@@ -36,7 +36,7 @@ Every failure fails closed: the turn is answered by the local model or blocked, 
 | Sustained load: 20 sessions, 1 req/s, 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s |
 | Attachments: values leaked across 288 files in 6 formats | **0 / 2,464**; extraction recall 100% for Office, EN PDF and images | 0 |
 | Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | 157 offline + 3 live, all passing | |
+| Automated tests | 179 offline + 3 live, all passing | |
 
 **The two main deviations,** both decided by the team for this deliverable:
 - **Local lane:** Core42 (UAE sovereign cloud) stands in for the on-prem GPU model.
@@ -77,6 +77,8 @@ Hermes is pinned to the gateway (FR5) through configuration. The full matrix wit
 | ADR-16 | Portal rebuilt on the AIN Assistant UI/UX (new code, AIN design tokens) over the Hermes API server; Hermes's own web UI kept as an alternative (`make hermes-ui`) | The user's direction; AIN's code is coupled to a production backend, so only the design is reused | No login (localhost only) |
 | ADR-18 | The classifier sees the conversation, not the agent's system prompt (which is always masked) | Hermes's system prompt pushed a public question to Secret | Agent-injected memory does not set the level |
 | ADR-20 | Output files come from Hermes's own file tools (no custom exporter) | "Hermes already produces outputs" | Office formats would need code execution, which stays off |
+| ADR-21 | The model's reasoning summary is requested, restored locally, streamed to Hermes and shown in the portal with Hermes's live tool steps; kept in memory only, never audited | "Hermes has it, why is it hidden" | 2–4 s later first token when the model reasons; a summary, not the raw chain of thought |
+| ADR-22 | The model's own turns go back as it wrote them: no rank tags, computed values shown as its `<calc:>` formula | An agent turn rewrote its file until the tool limit | A few more tokens per turn |
 
 ## 2.3 Missing features and their impact
 
@@ -168,8 +170,8 @@ A hit with known offsets is re-masked everywhere once. A hit that can't be locat
 
 | Category | What | Count / result |
 |---|---|---|
-| Unit | Rules, checksums, folding, vault crypto/TTL, rank tags, parsers, policy, labels, segmentation, audit chain, egress transports (mocked HTTP) | part of 157 offline |
-| Integration | Full HTTP turn in-process, with scripted fakes for Core42/Foundry so every branch is deterministic | part of 157 |
+| Unit | Rules, checksums, folding, vault crypto/TTL, rank tags, parsers, policy, labels, segmentation, audit chain, egress transports (mocked HTTP) | part of 179 offline |
+| Integration | Full HTTP turn in-process, with scripted fakes for Core42/Foundry so every branch is deterministic | part of 179 |
 | Property | Streaming restore equals whole-text restore for 400 random chunkings | passes |
 | Negative / failure | Classifier down or invalid, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leaks, images, tool limit, input cap, bad auth/session/messages/tools | part of 157 |
 | Live | Real GLiNER + Core42 + Foundry | 3 / 3 |

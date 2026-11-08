@@ -1,9 +1,9 @@
 flowchart LR
     subgraph ORG["Trust boundary: organisation laptop / host"]
-        U([User, browser]) -- "I1 HTTP + SSE" --> P["sh-portal :8080<br/>AIN Assistant UI/UX<br/>chat · files · trace · Library<br/>holds Hermes and gateway keys"]
+        U([User, browser]) -- "I1 HTTP + SSE" --> P["sh-portal :8080<br/>AIN Assistant UI/UX<br/>chat · files · thinking · trace · Library<br/>holds Hermes and gateway keys"]
         P -- "I3 OpenAI Chat Completions" --> H["Hermes Agent v0.14 API server :8642<br/>(or Hermes CLI / web UI)<br/>isolated HERMES_HOME<br/>only provider = gateway"]
         P -- "I2 upload: POST /v1/documents" --> DOCS
-        P -. "receipts: content-free records<br/>+ masked text that left" .-> GW
+        P -. "receipts: content-free records<br/>+ masked text that left;<br/>thinking: restored reasoning" .-> GW
         H -- "I4 OpenAI Chat Completions + SSE<br/>Bearer key, ?sh_session=" --> GW
         H -- "MCP stdio: read_document" --> MCP["MCP secure_docs<br/>local file reader<br/>allowed folders only"]
         MCP --> DOCS

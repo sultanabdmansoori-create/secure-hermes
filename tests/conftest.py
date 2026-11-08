@@ -29,7 +29,7 @@ from secure_hermes.vault import VaultStore
 
 GATEWAY_KEY = "test-key-123"
 CLOUD_MODELS = (
-    CloudModel("primary", "primary", "responses", "low", 2.0, 10.0),
+    CloudModel("primary", "primary", "responses", "low", 2.0, 10.0, "detailed"),
     CloudModel("secondary", "secondary", "chat", None, 2.0, 10.0),
 )
 

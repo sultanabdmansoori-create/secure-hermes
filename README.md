@@ -39,7 +39,7 @@ On 96 synthetic bilingual memos (840 sensitive spans), with real models end to e
 | End-to-end latency p95 | **3.2 s** | ≤ 20 s |
 | Sustained load: 20 sessions for 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s, p95 ≤ 20 s |
 | Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | **157 offline + 3 live, all passing** | |
+| Automated tests | **179 offline + 3 live, all passing** | |
 
 ## Which models it uses (and why)
 
@@ -118,6 +118,7 @@ Open **http://127.0.0.1:8080**. The interface follows the AIN Agentic Platform's
 | **Agent / Chat** | Agent can use Hermes's tools (read your files, write output files); Chat answers directly |
 | **+ Files & sources** | Click, drag and drop, or paste. Every file is read locally and shows its type, pages and label (table below) |
 | **Answer chips** | Level, cloud or local lane, how many values were masked, cost, time |
+| **Thinking** | While Hermes works: the model's reasoning, live, and each tool step (read, write, edit) with a tick when done. Afterwards it folds into "Thought for N s · K steps". The reasoning is GPT-6.1's own summary, with the real values put back on this machine (ADR-21) |
 | **How was this built?** | For every model call: level and why, what was masked, and **exactly what the cloud model saw** |
 | **Output files** | Ask for a file ("create a brief as brief.md"). Hermes writes it with its own file tools, a link appears under the answer, and it is listed in the **Library** |
 | **Sovereign** | Answers only from the local model; nothing leaves |
@@ -131,6 +132,8 @@ make down
 ```
 
 ![Portal: restored answer and what the cloud model saw](docs/images/portal-en.jpg)
+
+![Portal: the model's thinking and Hermes's tool steps, above the answer and the file it wrote](docs/images/portal-thinking.jpg)
 
 #### Attachments
 

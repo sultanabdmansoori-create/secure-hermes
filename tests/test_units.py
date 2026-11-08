@@ -13,7 +13,9 @@ from secure_hermes.audit import AuditStore
 from secure_hermes.levels import Level
 from secure_hermes.masking import apply_rank_tags, compute_rank_tags, parse_amount, parse_date
 from secure_hermes.policy import Decision, Policy
-from secure_hermes.sanitizer.rules import detect_arabic_org_heads, detect_rules, iban_valid, luhn_valid
+from secure_hermes.restore import restore_loose
+from secure_hermes.sanitizer.pipeline import plausible_span
+from secure_hermes.sanitizer.rules import detect_arabic_org_heads, detect_rules, iban_valid, looks_like_date, luhn_valid
 from secure_hermes.sanitizer.segments import MessageFormatError, segment_messages
 from secure_hermes.sanitizer.spans import Span, merge
 from secure_hermes.textnorm import fold, norm
@@ -227,3 +229,21 @@ def test_audit_schema_has_no_content_columns(tmp_path):
     cols = {r[1] for t in ("request", "request_state", "span_stat", "egress_record", "audit_event")
             for r in a._db.execute(f"PRAGMA table_info({t})")}
     assert not cols & {"content", "text", "message", "prompt", "answer", "value", "original"}
+
+
+@pytest.mark.parametrize("text, ok", [
+    ("27 July 2027", True), ("July", True), ("2027", True), ("12/06", True), ("2027-06-12", True),
+    ("3 مارس 2027", True), ("مارس", True),
+    ("14-month delivery", False), ("10 months", False), ("next Tuesday", False), ("three weeks", False),
+])
+def test_dates_need_a_month_year_or_numeric_day(text, ok):
+    assert looks_like_date(text) is ok and plausible_span(text, "DATE") is ok
+
+
+def test_loose_restore_only_for_tokens_in_the_vault():
+    v = SessionVault.new("s-loose")
+    org = v.token_for("ORG", "Oryx Gate Facilities")
+    n = org.strip("[]").split("_")[1]
+    text = f"I'll suggest org{n} and ORG_{n}, not org99 or the [ORG_{n}] strict form or borg{n}."
+    out = restore_loose(text, v)
+    assert out.count("Oryx Gate Facilities") == 2 and "org99" in out and f"[ORG_{n}]" in out and f"borg{n}" in out

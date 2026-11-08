@@ -8,8 +8,8 @@ import pytest
 import respx
 
 from secure_hermes.config import AzureEndpoint
-from secure_hermes.egress import (SURROGATE_CONTRACT, CloudEgress, EgressFailed, Finished, RouteSelected, TextDelta,
-                                  ToolCall, to_responses_input)
+from secure_hermes.egress import (SURROGATE_CONTRACT, CloudEgress, EgressFailed, Finished, ReasoningDelta, RouteSelected,
+                                  TextDelta, ToolCall, to_responses_input)
 
 from .conftest import CLOUD_MODELS
 
@@ -50,6 +50,32 @@ async def test_responses_transport_parses_text_and_usage():
     sent = json.loads(route.calls[0].request.content)
     assert sent["instructions"] == SURROGATE_CONTRACT and sent["store"] is False
     assert route.calls[0].request.headers["api-key"] == "k"
+
+
+@respx.mock
+async def test_reasoning_summary_is_requested_and_streamed():
+    stream = sse({"type": "response.reasoning_summary_text.delta", "delta": "Compare "},
+                 {"type": "response.reasoning_summary_text.delta", "delta": "[ORG_1]."},
+                 {"type": "response.output_item.done", "item": {"type": "reasoning", "summary": [
+                     {"type": "summary_text", "text": "Compare [ORG_1]."}]}},
+                 {"type": "response.output_text.delta", "delta": "Pick [ORG_1]."},
+                 {"type": "response.completed", "response": {"usage": {"input_tokens": 9, "output_tokens": 4}}})
+    route = respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=stream))
+    events = await collect(egress())
+    assert json.loads(route.calls[0].request.content)["reasoning"] == {"effort": "low", "summary": "detailed"}
+    # Streamed deltas win; the finished item's copy is not repeated.
+    assert [e.text for e in events if isinstance(e, ReasoningDelta)] == ["Compare ", "[ORG_1]."]
+
+
+@respx.mock
+async def test_reasoning_summary_only_on_the_finished_item():
+    stream = sse({"type": "response.output_item.done", "item": {"type": "reasoning", "summary": [
+                     {"type": "summary_text", "text": "**Plan**"}, {"type": "summary_text", "text": "Check [AMOUNT_1]."}]}},
+                 {"type": "response.output_text.delta", "delta": "ok"},
+                 {"type": "response.completed", "response": {"usage": {}}})
+    respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=stream))
+    events = await collect(egress())
+    assert [e.text for e in events if isinstance(e, ReasoningDelta)] == ["**Plan**\n\nCheck [AMOUNT_1]."]
 
 
 @respx.mock

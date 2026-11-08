@@ -27,7 +27,7 @@ from .attachments.vision import ImageReader
 from .audit import AuditStore
 from .config import Settings, load_settings
 from .egress import CloudEgress
-from .gateway import Done, Gateway, GatewayError, PreparedTurn, StreamFailed, TextOut, ToolOut
+from .gateway import Done, Gateway, GatewayError, PreparedTurn, ReasonOut, StreamFailed, TextOut, ToolOut
 from .guard import EgressGuard
 from .local_model import LocalModel
 from .policy import Policy
@@ -124,6 +124,16 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         if not _SESSION_RE.match(session_id):
             raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
         return {"session_id": session_id, "requests": gw().session_receipts(session_id, since)}
+
+    @app.get("/admin/sessions/{session_id}/thinking")
+    async def session_thinking(session_id: str, request: Request, since: float = 0.0):
+        """The cloud model's reasoning summaries for a session, restored locally (ADR-21). Real
+        values, so kept apart from the content-free receipts; for the portal; requires a gateway key."""
+        if not authorised(request):
+            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+        if not _SESSION_RE.match(session_id):
+            raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
+        return {"session_id": session_id, "thinking": gw().session_thinking(session_id, since)}
 
     @app.post("/v1/documents")
     async def documents(request: Request):
@@ -232,6 +242,8 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool):
         async for ev in all_events():
             if isinstance(ev, TextOut):
                 yield _chunk(turn, model, {"content": ev.text})
+            elif isinstance(ev, ReasonOut):  # Hermes reads reasoning_content as the model's thinking
+                yield _chunk(turn, model, {"reasoning_content": ev.text})
             elif isinstance(ev, ToolOut):
                 yield _chunk(turn, model, {"tool_calls": [{"index": tool_index, "id": ev.id, "type": "function",
                                                            "function": {"name": ev.name, "arguments": ev.arguments}}]})
@@ -256,7 +268,7 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool):
 
 
 async def _collect(turn: PreparedTurn, first, events) -> dict:
-    text, calls, done = [], [], None
+    text, calls, done, thinking = [], [], None, []
 
     async def all_events():
         yield first
@@ -266,6 +278,8 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
     async for ev in all_events():
         if isinstance(ev, TextOut):
             text.append(ev.text)
+        elif isinstance(ev, ReasonOut):
+            thinking.append(ev.text)
         elif isinstance(ev, ToolOut):
             calls.append({"id": ev.id, "type": "function", "function": {"name": ev.name, "arguments": ev.arguments}})
         elif isinstance(ev, StreamFailed):
@@ -275,6 +289,8 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
     message: dict = {"role": "assistant", "content": "".join(text) or None}
     if calls:
         message["tool_calls"] = calls
+    if thinking:
+        message["reasoning_content"] = "".join(thinking)
     return {"id": f"chatcmpl-{turn.request_id}", "object": "chat.completion", "created": int(time.time()),
             "model": done.model if done else MODEL_ID,
             "choices": [{"index": 0, "message": message, "finish_reason": done.finish_reason if done else "stop"}],

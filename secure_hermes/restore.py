@@ -48,6 +48,19 @@ class RestoreStats:
         self.tokens_seen.extend(other.tokens_seen)
 
 
+_LOOSE_RE = re.compile(rf"(?<![\w\[])(?P<t>{_TYPES})_?(?P<n>\d{{1,3}})(?![\w\]])", re.I)
+
+
+def restore_loose(text: str, vault: SessionVault) -> str:
+    """Display-only pass for the model's reasoning summary, which paraphrases tokens ("org3" for
+    [ORG_3]). Replaces a loose form only when that exact token exists in the session's vault;
+    never used on answers or tool arguments."""
+    def sub(m: re.Match) -> str:
+        original = vault.reveal(f"[{m.group('t').upper()}_{int(m.group('n'))}]")
+        return original if original is not None else m.group(0)
+    return _LOOSE_RE.sub(sub, text)
+
+
 def _canonical(m: re.Match) -> str:
     t = m.group("t1") or m.group("t2")
     n = m.group("n1") or m.group("n2")
@@ -159,7 +172,11 @@ def _eval_calc(expr: str, vault: SessionVault, stats: RestoreStats) -> str:
         stats.calc_failed += 1
         return WITHHELD
     text = f"{int(result):,}" if result == int(result) else f"{result:,.2f}"
-    return f"{currencies.pop()} {text}" if len(currencies) == 1 else text
+    if len(currencies) != 1:
+        return text
+    value = f"{currencies.pop()} {text}"
+    vault.note_derived(value, f"<calc: {expr.strip()}>")
+    return value
 
 
 # ---------------------------------------------------------------- streaming
@@ -220,7 +237,19 @@ class StreamRestorer:
         m = _TOKEN_TAIL.search(buf)
         if m:
             holds.append(m.start())
-        return min(holds)
+        # A complete <calc: …> formula cannot change with more input; never cut inside one.
+        for f in CALC_RE.finditer(buf):
+            holds = [f.end() if f.start() < h < f.end() else h for h in holds]
+        cut = min(holds)
+        # 5. Never cut inside a word: a bare token at the end of the emitted part must see the next
+        # character ("PERSON_1|PERSON" restored the first half; the whole text has no token).
+        while 0 < cut < len(buf) and _is_word(buf[cut - 1]) and _is_word(buf[cut]):
+            cut -= 1
+        return cut
+
+
+def _is_word(ch: str) -> bool:
+    return ch.isalnum() or ch == "_"
 
 
 _BARE_TAIL = re.compile(r"[A-Z][A-Z_]*\d*$")

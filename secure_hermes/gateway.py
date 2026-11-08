@@ -25,12 +25,12 @@ from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
 from .audit import AuditStore
 from .config import Settings
-from .egress import CloudEgress, EgressFailed, Finished, ProviderError, RouteSelected, TextDelta, ToolCall
+from .egress import CloudEgress, EgressFailed, Finished, ProviderError, ReasoningDelta, RouteSelected, TextDelta, ToolCall
 from .guard import EgressGuard
 from .levels import Level
 from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
 from .policy import Decision, Policy
-from .restore import RestoreStats, StreamRestorer, restore_tool_arguments
+from .restore import RestoreStats, StreamRestorer, restore_loose, restore_tool_arguments
 from .sanitizer.pipeline import SanitizeResult, Sanitizer
 from .sanitizer.segments import MessageFormatError, new_content_start
 from .textnorm import estimate_tokens
@@ -57,6 +57,13 @@ class GatewayError(Exception):
 
 @dataclass
 class TextOut:
+    text: str
+
+
+@dataclass
+class ReasonOut:
+    """Restored reasoning summary text (shown as the model's thinking)."""
+
     text: str
 
 
@@ -121,6 +128,9 @@ class Gateway:
         # Masked copies of what left, per session, in memory only (for the portal's privacy
         # receipt). They hold exactly what the cloud model already saw, and expire with the vault.
         self._sent: dict[str, deque] = {}
+        # The cloud model's reasoning summaries, restored, per session and request (ADR-21). In
+        # memory only, never audited (they hold real values), and they expire with the vault.
+        self._thoughts: dict[str, dict[str, dict]] = {}
 
     # ---------------------------------------------------------------- phase 1: decide
 
@@ -261,9 +271,36 @@ class Gateway:
             r["sent_to_cloud"] = sent.get(r["request_id"])
         return records
 
+    def session_thinking(self, session_id: str, since: float = 0.0) -> list[dict]:
+        """The model's restored reasoning for a session's requests, oldest first, as it streams."""
+        items = []
+        for sid, by_req in self._thoughts.items():
+            if sid != session_id and not sid.startswith(session_id + "."):
+                continue
+            vault = self.vaults.get(sid)
+            for e in by_req.values():
+                if e["ts"] >= since:
+                    items.append({**e, "text": restore_loose(e["text"], vault) if vault else e["text"]})
+        return sorted(items, key=lambda e: e["ts"])
+
+    def _think(self, turn: PreparedTurn, text: str = "", *, done: bool = False) -> None:
+        by_req = self._thoughts.setdefault(turn.session_id, {})
+        entry = by_req.get(turn.request_id)
+        if entry is None:
+            if not text:
+                return
+            entry = by_req[turn.request_id] = {"request_id": turn.request_id, "ts": time.time(), "text": "",
+                                               "done": False}
+            while len(by_req) > 50:
+                del by_req[next(iter(by_req))]
+        entry["text"] += text
+        entry["done"] = entry["done"] or done
+
     def prune_sent(self) -> None:
         for sid in [s for s in self._sent if self.vaults.get(s) is None]:
             del self._sent[sid]
+        for sid in [s for s in self._thoughts if self.vaults.get(s) is None]:
+            del self._thoughts[sid]
 
     def reset_kill_switch(self) -> None:
         self._kill_switch_tripped = False
@@ -305,6 +342,7 @@ class Gateway:
 
     async def _cloud(self, turn: PreparedTurn):
         restorer = StreamRestorer(turn.vault)
+        thinker = StreamRestorer(turn.vault)  # reasoning refers to [TYPE_n] tokens too
         model_name, attempts, started = "", 0, False
         route = self.egress.models[0]
         try:
@@ -313,11 +351,24 @@ class Gateway:
                     model_name, attempts, started = ev.model.name, ev.attempts, True
                     self.audit.checkpoint(turn.request_id, "STREAMING", model_id=ev.model.name)
                     route = ev.model
+                elif isinstance(ev, ReasoningDelta):
+                    out = thinker.feed(ev.text)
+                    if out:
+                        self._think(turn, out)
+                        yield ReasonOut(out)
                 elif isinstance(ev, TextDelta):
+                    tail = thinker.flush()
+                    if tail:
+                        self._think(turn, tail)
+                        yield ReasonOut(tail)
                     out = restorer.feed(ev.text)
                     if out:
                         yield TextOut(out)
                 elif isinstance(ev, ToolCall):
+                    tail = thinker.flush()
+                    if tail:
+                        self._think(turn, tail)
+                        yield ReasonOut(tail)
                     tail = restorer.flush()
                     if tail:
                         yield TextOut(tail)
@@ -326,6 +377,10 @@ class Gateway:
                     tail = restorer.flush()
                     if tail:
                         yield TextOut(tail)
+                    tail = thinker.flush()
+                    if tail:
+                        yield ReasonOut(tail)
+                    self._think(turn, tail, done=True)
                     self.audit.egress(turn.request_id, {"messages": turn.outbound, "tools": turn.tools},
                                       provider="azure-foundry", model=model_name, input_tokens=ev.input_tokens,
                                       output_tokens=ev.output_tokens,

@@ -14,10 +14,10 @@ Re-render them with `make diagrams` after editing the `.mmd` sources.
 ```mermaid
 flowchart LR
     subgraph ORG["Trust boundary: organisation laptop / host"]
-        U([User, browser]) -- "I1 HTTP + SSE" --> P["sh-portal :8080<br/>AIN Assistant UI/UX<br/>chat · files · trace · Library<br/>holds Hermes and gateway keys"]
+        U([User, browser]) -- "I1 HTTP + SSE" --> P["sh-portal :8080<br/>AIN Assistant UI/UX<br/>chat · files · thinking · trace · Library<br/>holds Hermes and gateway keys"]
         P -- "I3 OpenAI Chat Completions" --> H["Hermes Agent v0.14 API server :8642<br/>(or Hermes CLI / web UI)<br/>isolated HERMES_HOME<br/>only provider = gateway"]
         P -- "I2 upload: POST /v1/documents" --> DOCS
-        P -. "receipts: content-free records<br/>+ masked text that left" .-> GW
+        P -. "receipts: content-free records<br/>+ masked text that left;<br/>thinking: restored reasoning" .-> GW
         H -- "I4 OpenAI Chat Completions + SSE<br/>Bearer key, ?sh_session=" --> GW
         H -- "MCP stdio: read_document" --> MCP["MCP secure_docs<br/>local file reader<br/>allowed folders only"]
         MCP --> DOCS
@@ -66,6 +66,7 @@ What crosses each boundary:
 | Gateway → Foundry | Masked messages with typed tokens and rank tags, the surrogate contract, policy-filtered tool definitions. No `name`, `user` or vendor fields. | TLS, `api-key`; built from scratch from the masked segments |
 | Portal → Hermes, Hermes → gateway | Plaintext conversation (inside the boundary) | Loopback, bearer keys held by the portal backend, never sent to the browser |
 | Gateway → portal (receipts) | Content-free records plus the masked text that already left | Gateway key; masked copies kept in memory, expire with the vault |
+| Gateway → portal (thinking) | The model's reasoning summary with real values restored (ADR-21) | Gateway key; in memory only, never audited, expires with the vault; Hermes's later echo of it is dropped before egress |
 | Gateway → disk | Content-free rows only: levels, decisions, counts, durations, payload SHA-256, token counts, cost | `test_audit_schema_has_no_content_columns` |
 
 ## One turn through the state machine
@@ -117,7 +118,7 @@ sequenceDiagram
 
 | Path | Responsibility | Lines |
 |---|---|---|
-| `secure_hermes/portal/` | AIN-style web app (chat, attachments, trace, Library) + backend-for-frontend + file export (ADR-16) | 1,000 |
+| `secure_hermes/portal/` | AIN-style web app (chat, attachments, thinking and tool steps, trace, Library) + backend-for-frontend (ADR-16, ADR-21) | 1,000 |
 | `secure_hermes/attachments/` | Document service: type detection, extractors, labels, local vision, LibreOffice/ffmpeg/Whisper, MCP server (ADR-17) | 1,500 |
 | `secure_hermes/app.py` | HTTP endpoints, SSE rendering, composition root, retention loop | 240 |
 | `secure_hermes/gateway.py` | State machine, guard loop, kill switch, tool authorisation, lanes | 355 |

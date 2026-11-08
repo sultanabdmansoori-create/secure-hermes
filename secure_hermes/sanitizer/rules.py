@@ -16,6 +16,12 @@ _MONTHS_EN = ("January February March April May June July August September Octob
               "December Jan Feb Mar Apr Jun Jul Aug Sep Sept Oct Nov Dec").split()
 _MONTHS_AR = [fold(m) for m in "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()]
 _MONTH_ALT = "|".join(sorted(_MONTHS_EN + _MONTHS_AR, key=len, reverse=True))
+_DATE_ANCHOR = re.compile(rf"\d{{4}}|\d{{1,2}}\s?[/.\-]\s?\d{{1,2}}|(?<!\w)(?:{_MONTH_ALT})(?!\w)", re.I)
+
+
+def looks_like_date(text: str) -> bool:
+    """True when a proposed DATE span names a month, a year or a numeric day/month (not a duration)."""
+    return bool(_DATE_ANCHOR.search(fold(text)))
 
 _SEP = r"[-\s]?"
 # A number with optional thousands separators; never ends on a separator ("58,405,000," -> "58,405,000").

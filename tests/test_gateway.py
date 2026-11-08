@@ -8,7 +8,7 @@ import json
 
 import pytest
 
-from secure_hermes.egress import Finished, ProviderError, TextDelta, ToolCall
+from secure_hermes.egress import Finished, ProviderError, ReasoningDelta, TextDelta, ToolCall
 from secure_hermes.levels import Level
 from secure_hermes.local_model import LocalModelInvalid, LocalModelUnavailable
 
@@ -360,6 +360,109 @@ async def test_session_receipt_shows_masked_text_never_originals(client, fakes):
     shown = json.dumps(rec["sent_to_cloud"], ensure_ascii=False)
     assert "[PERSON_1]" in shown and not [o for o in ORIGINALS if o in json.dumps(rec, ensure_ascii=False)]
     assert (await client.get("/admin/sessions/rcpt/requests")).status_code == 401
+
+
+def think_then_answer(messages):
+    toks = __import__("re").findall(r"\[(?:ORG|PERSON)_\d+\]", messages[-1]["content"])
+    return [ReasoningDelta(f"Comparing {toks[1][:4]}"), ReasoningDelta(f"{toks[1][4:]} with the other bid."),
+            TextDelta(f"Pick {toks[1]}."), Finished("stop", 50, 9)]
+
+
+async def test_reasoning_is_restored_streamed_and_kept_out_of_receipts(client, fakes):
+    _, _, egress = fakes
+    egress.script = think_then_answer
+    async with client.stream("POST", "/v1/chat/completions", json=chat(MEMO, stream=True), headers=headers("th")) as r:
+        lines = [json.loads(ln[5:]) for ln in [x async for x in r.aiter_lines()] if ln.startswith("data:") and "[DONE]" not in ln]
+    deltas = [(c["choices"] or [{}])[0].get("delta", {}) for c in lines]
+    thinking = "".join(d.get("reasoning_content") or "" for d in deltas)
+    assert thinking == "Comparing Oryx Gate Facilities with the other bid."  # token split across deltas, restored
+    assert "".join(d.get("content") or "" for d in deltas) == "Pick Oryx Gate Facilities."
+    got = (await client.get("/admin/sessions/th/thinking", headers=headers())).json()["thinking"]
+    assert len(got) == 1 and got[0]["text"] == thinking and got[0]["done"] is True
+    receipt = (await client.get("/admin/sessions/th/requests", headers=headers())).json()["requests"][0]
+    assert "Oryx" not in json.dumps(receipt) and "reasoning" not in receipt  # receipts stay content-free
+    assert (await client.get("/admin/sessions/th/thinking")).status_code == 401
+    assert "Oryx" not in egress.payload_text()
+
+
+async def test_non_streamed_answer_carries_reasoning_content(client, fakes):
+    _, _, egress = fakes
+    egress.script = think_then_answer
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("th2"))
+    msg = r.json()["choices"][0]["message"]
+    assert msg["reasoning_content"] == "Comparing Oryx Gate Facilities with the other bid."
+
+
+async def test_restored_reasoning_echoed_in_history_never_leaves(client, fakes):
+    """Hermes keeps reasoning_content (real values) in its history; the gateway must not forward it."""
+    _, _, egress = fakes
+    body = chat(MEMO)
+    body["messages"] = [{"role": "user", "content": MEMO},
+                        {"role": "assistant", "content": "Pick the lower bid.",
+                         "reasoning_content": "Oryx Gate Facilities at AED 58,405,000 beats Desert Pearl Systems."},
+                        {"role": "user", "content": "And who approved it?"}]
+    r = await client.post("/v1/chat/completions", json=body, headers=headers("echo"))
+    assert r.status_code == 200
+    sent = egress.payload_text()
+    assert "reasoning_content" not in sent and not [o for o in ORIGINALS if o in sent]
+
+
+async def test_rank_tags_never_change_the_models_own_tool_call(client, fakes):
+    """The model must see its earlier write_file call exactly as it wrote it (no rank tags added)."""
+    _, _, egress = fakes
+    args = json.dumps({"path": "brief.md", "content": "Oryx Gate Facilities bid AED 58,405,000; Desert Pearl Systems bid AED 61,200,000."})
+    body = chat(MEMO)
+    body["messages"] = [{"role": "user", "content": MEMO},
+                        {"role": "assistant", "content": None,
+                         "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": args}}]},
+                        {"role": "tool", "tool_call_id": "c1", "content": "{\"bytes_written\": 80}"}]
+    body["tools"] = [{"type": "function", "function": {"name": "write_file", "parameters": {"type": "object"}}}]
+    r = await client.post("/v1/chat/completions", json=body, headers=headers("ranks"))
+    assert r.status_code == 200
+    sent = egress.calls[-1]["messages"]
+    user = next(m for m in sent if m["role"] == "user")["content"]
+    call = next(m for m in sent if m["role"] == "assistant")["tool_calls"][0]["function"]["arguments"]
+    assert "(lower amount)" in user and "(higher amount)" in user
+    assert "amount)" not in call and "[AMOUNT_" in call and "58,405,000" not in call
+
+
+async def test_computed_values_come_back_to_the_model_as_its_formula(client, fakes):
+    """A <calc:> result written into a file returns to the model as the formula, not a new token."""
+    _, _, egress = fakes
+
+    def write_with_calc(messages):
+        if any(m["role"] == "tool" for m in messages):
+            return [TextDelta("Saved."), Finished("stop", 9, 2)]
+        args = json.dumps({"path": "brief.md", "content": "Premium: <calc: [AMOUNT_2] - [AMOUNT_1]>."})
+        return [ToolCall("c1", "write_file", args), Finished("tool_calls", 9, 9)]
+    egress.script = write_with_calc
+    tools = [{"type": "function", "function": {"name": "write_file", "parameters": {"type": "object"}}}]
+    body = {**chat(MEMO), "tools": tools}
+    first = (await client.post("/v1/chat/completions", json=body, headers=headers("calc"))).json()
+    call = first["choices"][0]["message"]["tool_calls"][0]
+    assert "AED 2,795,000" in call["function"]["arguments"]  # computed locally for the tool
+    body["messages"] = [{"role": "user", "content": MEMO}, {"role": "assistant", "content": None, "tool_calls": [call]},
+                        {"role": "tool", "tool_call_id": call["id"], "content": "Premium: AED 2,795,000."}]
+    await client.post("/v1/chat/completions", json=body, headers=headers("calc"))
+    sent = egress.calls[-1]["messages"]
+    again = next(m for m in sent if m["role"] == "assistant")["tool_calls"][0]["function"]["arguments"]
+    tool_text = next(m for m in sent if m["role"] == "tool")["content"]
+    user = next(m for m in sent if m["role"] == "user")["content"]
+    assert "<calc: [AMOUNT_2] - [AMOUNT_1]>" in again and "<calc: [AMOUNT_2] - [AMOUNT_1]>" in tool_text
+    assert "[AMOUNT_3]" not in json.dumps(sent) and "2,795,000" not in json.dumps(sent)
+    assert "(lower amount)" in user and "rank" not in user  # ranks unchanged by the computed value
+
+
+async def test_thinking_restores_paraphrased_tokens_for_display(client, fakes, gateway):
+    _, _, egress = fakes
+
+    def paraphrase(messages):
+        n = __import__("re").findall(r"\[ORG_(\d+)\]", messages[-1]["content"])[1]
+        return [ReasoningDelta(f"Suggest org{n} for the lower price."), TextDelta("ok"), Finished("stop", 5, 1)]
+    egress.script = paraphrase
+    await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("loose"))
+    got = (await client.get("/admin/sessions/loose/thinking", headers=headers())).json()["thinking"]
+    assert got[0]["text"] == "Suggest Oryx Gate Facilities for the lower price."
 
 
 async def test_readyz_and_models(client):

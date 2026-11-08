@@ -86,6 +86,15 @@ _alphabet = st.sampled_from(list("ab xX_[]()<>:*.,0123456789") + ["PERSON", "AMO
                                                                    " (higher amount)", "<calc: ", "_1", "[ORG 1]"])
 
 
+def test_streaming_never_splits_a_word():
+    """Found by the property test: a held-back upper-case run must not split a word."""
+    v = _vault()
+    r = StreamRestorer(v)
+    assert r.feed("PERSON_1PERSON") + r.flush() == restore_text("PERSON_1PERSON", v) == "PERSON_1PERSON"
+    r = StreamRestorer(v)  # ...nor a complete formula that holds an unclosed "["
+    assert r.feed("<calc: [>") + r.flush() == restore_text("<calc: [>", v) == "[withheld]"
+
+
 @settings(max_examples=400, deadline=None)
 @given(parts=st.lists(_alphabet, max_size=40), cuts=st.lists(st.integers(min_value=0, max_value=400), max_size=12))
 def test_streaming_equals_whole_text(parts, cuts):

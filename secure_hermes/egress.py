@@ -37,6 +37,13 @@ class TextDelta:
 
 
 @dataclass
+class ReasoningDelta:
+    """The cloud model's reasoning summary (over masked text; restored locally before display)."""
+
+    text: str
+
+
+@dataclass
 class ToolCall:
     id: str
     name: str
@@ -56,7 +63,7 @@ class RouteSelected:
     attempts: int
 
 
-Event = Union[TextDelta, ToolCall, Finished, RouteSelected]
+Event = Union[TextDelta, ReasoningDelta, ToolCall, Finished, RouteSelected]
 
 
 class ProviderError(RuntimeError):
@@ -157,16 +164,28 @@ class CloudEgress:
             body["instructions"] = instructions
         if model.reasoning_effort:
             body["reasoning"] = {"effort": model.reasoning_effort}
+            if model.reasoning_summary:  # the model's thinking, shown to the user (ADR-21)
+                body["reasoning"]["summary"] = model.reasoning_summary
         if tools:
             body["tools"] = [_responses_tool(t) for t in tools]
         resp = await self._open(f"{self._ep.base_url}/openai/v1/responses", body)
         saw_tool = False
+        streamed_reasoning = False
         try:
             async for data in _sse_data(resp):
                 kind = data.get("type", "")
                 if kind in ("response.output_text.delta", "response.refusal.delta"):
                     if data.get("delta"):
                         yield TextDelta(data["delta"])
+                elif kind == "response.reasoning_summary_text.delta" and data.get("delta"):
+                    streamed_reasoning = True
+                    yield ReasoningDelta(data["delta"])
+                elif (kind == "response.output_item.done" and data.get("item", {}).get("type") == "reasoning"
+                      and not streamed_reasoning):
+                    # Foundry often delivers the summary only on the finished reasoning item.
+                    summary = "\n\n".join(p.get("text", "") for p in data["item"].get("summary") or [] if p.get("text"))
+                    if summary:
+                        yield ReasoningDelta(summary)
                 elif kind == "response.output_item.done" and data.get("item", {}).get("type") == "function_call":
                     item = data["item"]
                     saw_tool = True
@@ -203,6 +222,8 @@ class CloudEgress:
                     delta = choice.get("delta") or {}
                     if delta.get("content"):
                         yield TextDelta(delta["content"])
+                    if delta.get("reasoning_content"):  # providers that stream reasoning on Chat Completions
+                        yield ReasoningDelta(delta["reasoning_content"])
                     for tc in delta.get("tool_calls") or []:
                         slot = calls.setdefault(tc.get("index", 0), {"id": "", "name": "", "arguments": ""})
                         slot["id"] = tc.get("id") or slot["id"]

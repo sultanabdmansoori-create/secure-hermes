@@ -15,15 +15,15 @@ Environment (2026-11-08):
 
 | Suite | Command | What it covers | Result |
 |---|---|---|---|
-| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **157 passed** (offline, about 40 s incl. LibreOffice and Whisper tests) |
+| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **179 passed** (offline, about 40 s incl. LibreOffice and Whisper tests) |
 | Integration | (same run) | Full HTTP turn in-process with scripted Core42/Foundry fakes: masking, restore, streaming, tools, history, sessions | (included above) |
-| Property | (same run) | Restore is identical for any chunking of any stream: 400 generated cases | (included above) |
+| Property | (same run) | Restore is identical for any chunking of any stream: 400 generated cases per run (30,000 once, after it found two edge cases, §2) | (included above) |
 | Negative / failure | (same run) | Classifier down or invalid JSON, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leak, image input, tool limit, input cap, bad auth, bad session, malformed messages and tools, non-JSON | (included above) |
 | Live | `make test-live` | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local | **3 passed** (36 s) |
 | End-to-end, HTTP | `make smoke` (gateway running) | One English streamed and one Arabic non-streamed request through the HTTP server | **PASS / PASS** |
 | End-to-end, real Hermes | `make hermes-demo` | Hermes Agent v0.14 → gateway → GPT-6.1 Sol → restored answer in Hermes | **PASS** (see §4) |
 | End-to-end, browser | `make up`, then http://127.0.0.1:8080 | Browser → portal → Hermes API server → gateway → GPT-6.1 Sol; English and Arabic examples; privacy receipt | **PASS** (screenshots in `docs/images/`) |
-| Attachments | `make test` (`tests/test_attachments.py`) | Every file type, labels, limits, refused types, zip bombs, entity expansion, EXIF stripping, MCP path confinement, LibreOffice and Whisper | **54 of the 157** |
+| Attachments | `make test` (`tests/test_attachments.py`) | Every file type, labels, limits, refused types, zip bombs, entity expansion, EXIF stripping, MCP path confinement, LibreOffice and Whisper | **54 of the 179** |
 | Container | `docker compose build`; `docker run`, then `smoke.py --url :8788` | Image builds from the lock file; non-root, read-only root FS, healthy; EN and AR smoke tests | **PASS** (1.7 GiB RAM with GLiNER loaded) |
 
 ## 2. Quantitative evaluation on the EXP-1 set
@@ -94,6 +94,20 @@ Fix: every value detected anywhere in a request (or already in the vault) is mas
 - **0** severe guard hits;
 - 3 ordinary rescan re-masks;
 - kill switch not tripped.
+
+### Agent turns and the model's thinking (found in the portal, 2026-11-08)
+
+Showing the model's reasoning (ADR-21) exposed three defects on one agent request: *weigh price against delivery time for two bids and save a decision brief as blue-falcon-brief.md*.
+
+| Finding | Root cause | Fix | Effect |
+|---|---|---|---|
+| The agent wrote the brief, then rewrote it until the 8-call tool limit blocked the turn (52 s, no answer). Its reasoning: "the placeholders tool isn't working" | Hermes sends the model's earlier `write_file` call back in the history. The gateway re-masked it **with rank tags the model never wrote**, and the premium it had computed with `<calc:>` came back as a new `[AMOUNT_3]`. That extra amount also changed every rank in the user's memo to "rank n of 4" | ADR-22: no rank tags on the model's own turns; computed values are shown back as the model's formula, in its turns and in tool results, and are excluded from ranks. Tests `test_rank_tags_never_change_the_models_own_tool_call`, `test_computed_values_come_back_to_the_model_as_its_formula` | Same request: **one write and one edit, 22 s**, correct brief with real values |
+| The model said the delivery dates were "unknown" | "14-month delivery" was proposed as a DATE and masked without a rank, so the model could not compare 14 and 10 months | A proposed DATE (local model or GLiNER) must name a month, a year or a numeric day/month; durations and relative days stay visible. Test `test_dates_need_a_month_year_or_numeric_day` | Answer weighs "four months earlier" against the AED 2,795,000 premium |
+| The reasoning said "org3" instead of the vendor's name | The reasoning summariser paraphrases tokens | Display-only loose restore for the thinking, only for tokens in the session vault (ADR-21). Test `test_thinking_restores_paraphrased_tokens_for_display` | Thinking shows real names |
+
+While these were fixed, the streaming-restore property test found two older edge cases: a hold-back could cut inside a word ("PERSON_1|PERSON" restored the first half, the whole text has no token) or inside a complete `<calc: [>` formula. Both are fixed with regression tests, and the property test then passed 30,000 generated cases.
+
+**Run 3** (`results/eval-2026-11-08-run3-thinking/`, effort medium + reasoning summaries + the fixes above, no baseline): **0/840 leaked**, 100% answers and 24/24 strict comparisons, tokens 100% exact, p50/p95 **2.5 s / 3.3 s** (run 2: 2.4 s / 3.2 s; these single-turn questions rarely trigger reasoning), US$0.00062 per request. One Arabic item was rated SECRET by the classifier and answered locally (as in the held-out run).
 
 ### Guard rescan calibration (ADR-12)
 

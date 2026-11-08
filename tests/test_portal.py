@@ -23,11 +23,17 @@ def upstream(request: httpx.Request) -> httpx.Response:
         SENT.append(sent)
         assert sent["stream"] is True and sent["messages"][-1]["role"] == "user"
         chunks = [{"choices": [{"delta": {"content": "Oryx Gate "}}]}, {"choices": [{"delta": {"content": "won."}}]}]
-        body = "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n"
+        step = {"tool": "read_file", "emoji": "📖", "label": "memo.pdf", "toolCallId": "c1", "status": "running"}
+        body = (f"event: hermes.tool.progress\ndata: {json.dumps(step)}\n\n"
+                + "".join(f"data: {json.dumps(c)}\n\n" for c in chunks) + "data: [DONE]\n\n")
         return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
     if request.url.host == "gw.test" and request.url.path == "/admin/sessions/portal-1/requests":
         assert request.headers["authorization"] == "Bearer gw-secret"
         return httpx.Response(200, json={"session_id": "portal-1", "requests": [{"level": "SENSITIVE"}]})
+    if request.url.host == "gw.test" and request.url.path == "/admin/sessions/portal-1/thinking":
+        assert request.headers["authorization"] == "Bearer gw-secret"
+        return httpx.Response(200, json={"session_id": "portal-1", "thinking": [
+            {"request_id": "r1", "ts": 5.0, "text": "Comparing the two bids.", "done": True}]})
     if request.url.path in ("/readyz", "/health"):
         return httpx.Response(200, json={"ready": True, "checks": {}})
     return httpx.Response(404)
@@ -49,6 +55,14 @@ async def test_chat_relays_hermes_stream(portal):
     events = [json.loads(line[5:]) for line in r.text.splitlines() if line.startswith("data:")]
     assert "started" in events[0] and events[-1] == {"done": True}
     assert "".join(e.get("delta", "") for e in events) == "Oryx Gate won."
+    tools = [e for e in events if "tool" in e]
+    assert tools[0]["tool"] == {"tool": "read_file", "emoji": "📖", "label": "memo.pdf", "toolCallId": "c1",
+                                "status": "running"} and tools[0]["ts"] > 0
+
+
+async def test_thinking_proxy_uses_server_side_key(portal):
+    r = await portal.get("/api/thinking?since=0")
+    assert r.json()["thinking"][0]["text"] == "Comparing the two bids."
 
 
 @pytest.mark.parametrize("body, status", [

@@ -20,7 +20,7 @@ from ..policy import Decision, Policy
 from ..vault import SessionVault
 from .dictionary import Allowlist, Dictionary, find_terms
 from .ner import DetectorUnavailable
-from .rules import detect_arabic_org_heads, detect_rules
+from .rules import detect_arabic_org_heads, detect_rules, looks_like_date
 from .segments import SegmentedMessages, new_content_start, segment_messages
 from .spans import Span, merge
 
@@ -45,11 +45,31 @@ class SanitizeResult:
     timings_ms: dict[str, float] = field(default_factory=dict)
 
     def outbound_messages(self, vault: SessionVault) -> tuple[list[dict], dict[str, str]]:
-        """Messages as they will leave, with rank tags, plus the tags that were applied."""
-        texts = [s.masked for s in self.segmented.segments]
-        tokens = {m.group(0) for t in texts for m in TOKEN_RE.finditer(t)}
+        """Messages as they will leave, with rank tags, plus the tags that were applied.
+
+        Rank tags go on user, system and tool text only. The model's own earlier turns (its text
+        and its tool-call arguments) go back exactly as it wrote them, including the <calc:>
+        formulas whose results the gateway computed. Otherwise its write_file call came back
+        changed (rank tags, a computed premium as a new [AMOUNT_3] it never wrote, every rank
+        shifted), and in the portal (2026-11-08) GPT-6.1 rewrote the same file until the tool
+        limit stopped it ("the placeholders tool isn't working").
+        """
+        segs = self.segmented.segments
+        roles = [m.get("role") for m in self.segmented.template]
+
+        def as_written(text: str) -> str:  # a value computed from the model's <calc:> -> that formula
+            return TOKEN_RE.sub(lambda m: vault.derived_formula(m.group(0)) or m.group(0), text)
+
+        # Ranks compare the values the user and the tools supplied, not ones the model computed.
+        tokens = {m.group(0) for s in segs if roles[s.msg] != "assistant"
+                  for m in TOKEN_RE.finditer(as_written(s.masked) if roles[s.msg] == "tool" else s.masked)}
         tags = compute_rank_tags(tokens, vault)
-        return self.segmented.rebuild([apply_rank_tags(t, tags) for t in texts]), tags
+        out = []
+        for s in segs:
+            role = roles[s.msg]
+            text = s.masked if role == "assistant" else apply_rank_tags(s.masked, tags)
+            out.append(as_written(text) if role in ("assistant", "tool") else text)
+        return self.segmented.rebuild(out), tags
 
 
 _NAME_TYPES = {"PERSON", "ORG", "LOC", "CODENAME"}
@@ -61,13 +81,17 @@ def plausible_span(text: str, span_type: str) -> bool:
     Found in the portal (2026-11-08): the model returned ordinary words ("approved", "contract")
     as entities; masked across the turn, they turned a simple request into nonsense for the cloud
     model. A Latin-script name must start with a capital letter or a digit; very short spans are
-    dropped. Rules, dictionaries and GLiNER are not affected.
+    dropped. A date must name a month, a year or a numeric day/month: in the portal, durations
+    ("14-month delivery") were masked as dates, so the model could not weigh delivery times the
+    user asked about. The date check also applies to GLiNER's dates; rules are not affected.
     """
     t = text.strip()
     if len(t) < 3:
         return False
     if span_type in _NAME_TYPES and t[0].isascii() and t[0].isalpha() and not t[0].isupper():
         return False
+    if span_type == "DATE" and not looks_like_date(t):
+        return False  # a duration ("14-month delivery") or a relative day is not an identifying date
     return True
 
 
@@ -92,7 +116,8 @@ class Sanitizer:
             self._cache.move_to_end(key)
             return cached
         spans = detect_rules(text) + detect_arabic_org_heads(text) + self.dictionary.detect(text)
-        spans += [s for s in self.ner(text) if not self.allowlist.allows(text[s.start:s.end])]
+        spans += [s for s in self.ner(text) if not self.allowlist.allows(text[s.start:s.end])
+                  and (s.type != "DATE" or looks_like_date(text[s.start:s.end]))]
         self._cache[key] = spans
         if len(self._cache) > self._cache_size:
             self._cache.popitem(last=False)

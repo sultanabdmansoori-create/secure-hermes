@@ -47,6 +47,8 @@ class SessionVault:
     _by_token: dict[str, _Entry] = field(default_factory=dict, repr=False)
     _by_mac: dict[bytes, str] = field(default_factory=dict, repr=False)
     _counters: dict[str, int] = field(default_factory=dict, repr=False)
+    # token of a value the gateway computed from a <calc:> formula -> that formula (tokens only)
+    _derived: dict[str, str] = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     @classmethod
@@ -83,6 +85,20 @@ class SessionVault:
             return None
         self.last_used = time.time()
         return AESGCM(self._key).decrypt(entry.nonce, entry.ciphertext, self.session_id.encode()).decode("utf-8")
+
+    def note_derived(self, value: str, formula: str) -> str:
+        """Record that ``value`` was computed locally from ``formula`` (which holds only tokens).
+
+        When the model's own earlier turn comes back in the history, the value is shown to it as
+        the formula it wrote, not as a new token it has never seen (see SanitizeResult.outbound_messages).
+        """
+        token = self.token_for("AMOUNT", value)
+        with self._lock:
+            self._derived.setdefault(token, formula)
+        return token
+
+    def derived_formula(self, token: str) -> str | None:
+        return self._derived.get(token)
 
     def type_of(self, token: str) -> str | None:
         entry = self._by_token.get(token)
