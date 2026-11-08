@@ -1,0 +1,21 @@
+# Single-host deployment of the gateway. Secrets come from .env (not baked into the image).
+# The architecture's 12-service topology is collapsed into one service here (docs/DECISIONS.md ADR-8).
+services:
+  sh-gateway:
+    build: .
+    image: secure-hermes/gateway:0.1.0
+    env_file: .env
+    environment:
+      SH_HOST: 0.0.0.0
+      SH_DB_PATH: /data/secure_hermes.db
+    ports:
+      - "127.0.0.1:8787:8787"   # bind to loopback only: Hermes runs on the same host
+    volumes:
+      - sh-data:/data            # content-free audit DB only; no message content is stored
+      - ./config:/app/config:ro  # policy, model routes and dictionaries (hot-reloaded)
+    read_only: true
+    tmpfs: [/tmp]
+    restart: unless-stopped
+
+volumes:
+  sh-data:

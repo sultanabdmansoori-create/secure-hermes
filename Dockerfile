@@ -1,0 +1,24 @@
+# Secure Hermes gateway (CPU). GLiNER weights are baked in at build time so the container needs
+# no model download at runtime (HF_HUB_OFFLINE=1).
+FROM python:3.12-slim AS base
+
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
+    HF_HOME=/opt/hf SH_HOST=0.0.0.0 SH_PORT=8787 SH_DB_PATH=/data/secure_hermes.db
+
+WORKDIR /app
+COPY requirements.lock pyproject.toml README.md ./
+COPY secure_hermes ./secure_hermes
+RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock \
+ && pip install --no-deps .
+
+# Pre-fetch the NER model into the image, then forbid network model loads at runtime.
+RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1')"
+ENV HF_HUB_OFFLINE=1
+
+COPY config ./config
+RUN useradd --system --uid 10001 sh && mkdir -p /data && chown sh /data
+USER sh
+EXPOSE 8787
+HEALTHCHECK --interval=10s --timeout=3s --start-period=60s CMD python -c \
+  "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8787/healthz').status==200 else 1)"
+CMD ["secure-hermes"]
