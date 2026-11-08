@@ -114,7 +114,13 @@ class Sanitizer:
 
         # Step 2: the local classifier on this turn's new content (whole history on a new session).
         first_new = 0 if new_session else new_content_start(messages)
-        new_segs = [i for i, s in enumerate(segs) if s.msg >= first_new and s.text.strip()]
+        # The classifier judges the conversation, not the agent's own system prompt. Hermes's prompt
+        # carries host names, home-directory paths and product text; with it, a public question was
+        # rated Sensitive at 0.6 confidence, raised to Secret, and kept local (portal, 2026-11-08).
+        # The system prompt is still detected and masked, and its rule floors still apply.
+        roles = [m["role"] for m in segmented.template]
+        new_segs = [i for i, s in enumerate(segs)
+                    if s.msg >= first_new and s.text.strip() and roles[s.msg] != "system"]
         confidence: float | None = None
         llm_terms: list[tuple[str, str]] = []
         if new_segs:
@@ -132,8 +138,8 @@ class Sanitizer:
                     proposed = proposed.raised()  # low confidence: one level up (ADR-3)
                 if truncated:
                     proposed = max(proposed, self.policy.current().default_level)
-                if proposed > level:
-                    level, source = proposed, "classifier"
+                if proposed > level or source == "none":
+                    level, source = max(level, proposed), "classifier"
             except (LocalModelUnavailable, LocalModelInvalid) as exc:
                 log.warning("classifier failed, failing closed: %s", exc)
                 force_local = force_local or ("classifier_unavailable" if isinstance(exc, LocalModelUnavailable)
@@ -156,7 +162,11 @@ class Sanitizer:
         # Steps 3b + 5: add residual (LLM) and session-consistency spans, merge, mask.
         merged: list[list[Span]] = [[] for _ in segs]
         stats: dict[tuple[str, str], list[float]] = {}
-        if decision == Decision.MASKED_EGRESS:
+        # Masked turns mask every segment. Open turns mask only the agent's system prompt (host names,
+        # home paths, injected memory), which is context about the user, not content they rated Open.
+        mask_roles = {"system", "user", "assistant", "tool"} if decision == Decision.MASKED_EGRESS else {"system"}
+        if decision in (Decision.MASKED_EGRESS, Decision.GUARDED_EGRESS):
+            seg_roles = [segmented.template[s.msg]["role"] for s in segs]
             llm_dict = {t: ty for t, ty in llm_terms}
             per_segment = [list(detected[i]) + find_terms(seg.text, llm_dict, "llm", 0.9) for i, seg in enumerate(segs)]
             # Every value found anywhere in this request, or already in the session vault, is
@@ -167,6 +177,8 @@ class Sanitizer:
                 for sp in merge(per_segment[i]):
                     terms.setdefault(seg.text[sp.start:sp.end], sp.type)
             for i, seg in enumerate(segs):
+                if seg_roles[i] not in mask_roles:
+                    continue
                 spans = per_segment[i] + find_terms(seg.text, terms, "session", 1.0)
                 merged[i] = merge(spans)
                 seg.masked = mask_text(seg.text, merged[i], vault)

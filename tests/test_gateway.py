@@ -257,6 +257,23 @@ async def test_runtime_session_is_split_per_conversation(client, fakes, gateway)
     assert len(receipts) == 3  # the runtime id shows all its conversations
 
 
+async def test_classifier_ignores_the_agent_system_prompt(client, fakes):
+    """Regression (portal, 2026-11-08): Hermes's system prompt (host, home path) pushed a public
+    question to Sensitive at low confidence, then Secret. The classifier now sees only the
+    conversation; the system prompt is still masked."""
+    _, local, egress = fakes
+    local.level = Level.OPEN
+    system = "You are Hermes Agent.\nUser home directory: /Users/Aisha Al Suwaidi\nHost: ops-laptop"
+    body = {"messages": [{"role": "system", "content": system},
+                         {"role": "user", "content": "What is a data processor?"}]}
+    r = await client.post("/v1/chat/completions", json=body, headers=headers("sys1"))
+    assert r.headers["x-sh-level"] == "OPEN" and r.headers["x-sh-lane"] == "cloud"
+    assert all("home directory" not in text for text in local.assess_calls)
+    sent = egress.payload_text()
+    assert "Aisha Al Suwaidi" not in sent  # the system prompt is masked even on an Open turn
+    assert "What is a data processor?" in sent  # the Open question itself goes as written
+
+
 async def test_non_json_body(client):
     r = await client.post("/v1/chat/completions", content=b"not json", headers=headers())
     assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_JSON"
