@@ -1,0 +1,37 @@
+# Contribution and AI-usage declaration
+
+> **Draft: to be completed by the team.** Sections 1 and 3 need each member's own words. Section
+> 2 records how the AI coding agent was used in the session that built this implementation, so
+> the team can check it against their own account.
+
+## 1. Individual contributions
+
+| Member | Responsibilities | Evidence (files, commits, experiments) |
+|---|---|---|
+| _name_ | _e.g. architecture document, ADR-1–5, §L experiments_ | _e.g. `experiments/`, architecture .docx_ |
+| _name_ | | |
+
+## 2. AI-assisted development tools used
+
+| Tool | Used for | How the output was checked |
+|---|---|---|
+| Claude Code (Anthropic, model Claude Opus 5.5), desktop app | Reading the architecture document and the §L experiment code; probing the Core42 and Foundry APIs; writing the `secure_hermes` package, tests, evaluation script, Dockerfile and docs from the architecture and the team's decisions (Core42 as the local lane, Azure Foundry as the cloud lane) | See below |
+
+How generated code was validated:
+
+- **Tests first-class.** 84 offline tests cover each module and every failure branch. A property test checks streaming restoration against 400 random chunkings. 3 live tests hit the real services.
+- **Measured, not assumed.** Before writing code, the API behaviour was probed live. Probing showed that GPT-6.1 refuses tools on Chat Completions, which led to the Responses API decision (ADR-7). Core42's JSON-schema and log-prob support was also confirmed.
+- **Evaluation found real defects in generated code, which were fixed with regression tests:**
+  1. Blanked tokens made the guard's NER rescan flag role titles on 96/96 items (ADR-12, calibration in `results/guard-calibration/`).
+  2. The Arabic head-noun rule masked "which company" questions (Arabic comparison accuracy 5/12 → 12/12).
+  3. The guard re-masked only one occurrence of a value.
+  4. An amount regex captured a trailing comma.
+
+  Each defect is described in `docs/EVALUATION.md`.
+- **Test-expectation errors were also found and fixed in the tests, not the code.** One example is a hand-written Emirates ID with a wrong Luhn digit.
+
+## 3. Understanding and ownership
+
+_Each member: list the components you can explain and modify in the defence (e.g. the state
+machine in `gateway.py`, the streaming restorer's hold-back rules in `restore.py`, the vault's
+associated-data binding in `vault.py`)._
