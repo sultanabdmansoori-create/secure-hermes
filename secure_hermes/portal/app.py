@@ -23,6 +23,7 @@ Not built: OIDC login (bound to 127.0.0.1), per-user Hermes runtimes, server-sid
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import logging
 import os
@@ -45,11 +46,15 @@ MAX_MESSAGES = 60
 MAX_CHARS = 150_000
 MAX_UPLOAD = 50 * 1024 * 1024
 
+# "table" used to be in the list of things to save as a file: in the portal on 2026-11-09, "put the
+# comparison in a table" became a CSV that the model rewrote until the tool limit (ADR-23).
 AGENT_PROMPT = ("You are working inside Secure Hermes for a government entity. Values written as [TYPE_n] are "
                 "withheld locally and restored for the user; keep them exactly as written. Use your tools when the "
-                "user refers to local files. When the user asks for a file (memo, brief, table, report), save it with "
-                "write_file using just a file name such as award-brief.md (no folders), then say its name. Answer in "
-                "the user's language.")
+                "user refers to local files. Answer in the chat by default: this portal renders Markdown, so show "
+                "tables as Markdown tables. Only when the user asks for a file to keep (for example 'save', "
+                "'export', 'as a CSV / Word / Markdown file'), write it once with write_file using just a file name "
+                "such as award-brief.md (no folders), then say its name and show the key content; change a file "
+                "again only when the user asks. Answer in the user's language.")
 CHAT_PROMPT = ("You are working inside Secure Hermes. Answer directly and concisely in the user's language, without "
                "using tools. Values written as [TYPE_n] are withheld locally; keep them exactly as written.")
 LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
@@ -224,10 +229,45 @@ def _event(payload: dict) -> str:
 _TOOL_FIELDS = ("tool", "emoji", "label", "toolCallId", "status")
 
 
+_STOPPED = {
+    "SH_TOOL_LIMIT": "The agent reached its tool-call limit for this turn before it answered. Nothing more was "
+                     "sent outside. Ask again, or narrow the request.",
+    "SH_INPUT_TOO_LARGE": "This conversation is now too long for one model call. Start a new chat, or attach less.",
+    "SH_LOCAL_ONLY_UNAVAILABLE": "This turn has to be answered locally, but the local model is unavailable. Nothing "
+                                 "was sent outside. Try again shortly.",
+    "SH_POLICY_BLOCK": "Policy blocks this request. Nothing was sent outside.",
+}
+
+
+def conversation_session(runtime: str, messages: list[dict]) -> str:
+    """The gateway's per-conversation session id (see secure_hermes.app.conversation_session)."""
+    first = next((m["content"] for m in messages if m.get("role") == "user"), "")
+    return f"{runtime}.{hashlib.sha256(str(first).encode('utf-8')).hexdigest()[:12]}"
+
+
+async def _why_empty(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], since: float) -> str:
+    """Explain a turn that ended without text. Hermes's streaming API reports an agent error as an
+    ordinary empty answer, so the reason is read from the gateway's receipts for this conversation."""
+    sub = conversation_session(cfg.session, messages)
+    try:
+        r = await http.get(f"{cfg.gateway_url}/admin/sessions/{cfg.session}/requests", params={"since": since - 1},
+                           headers={"Authorization": f"Bearer {cfg.gateway_key}"}, timeout=10)
+        recs = [x for x in r.json().get("requests", []) if x.get("session_id") in (None, sub)]
+    except (httpx.HTTPError, ValueError):
+        recs = []
+    code = next((x.get("error_code") for x in reversed(recs) if x.get("error_code")), None)
+    if code:
+        return _STOPPED.get(code, f"The agent stopped without an answer ({code}). Nothing more was sent outside.")
+    return "The agent finished without an answer. Please try again."
+
+
 async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict]):
     """Stream Hermes's answer as ``{"delta": …}`` events and its tool steps as ``{"tool": …}``
-    events (from ``event: hermes.tool.progress``), framed by ``started`` and ``done``."""
-    yield _event({"started": time.time()})
+    events (from ``event: hermes.tool.progress``), framed by ``started`` and ``done``. A turn that
+    ends with no text and no error gets an ``error`` event that says why."""
+    started = time.time()
+    said = errored = False
+    yield _event({"started": started})
     body = {"model": "hermes-agent", "stream": True, "messages": messages}
     try:
         async with http.stream("POST", f"{cfg.hermes_url}/v1/chat/completions", json=body,
@@ -263,15 +303,19 @@ async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[di
                     continue
                 if "error" in chunk:
                     err = chunk["error"]
+                    errored = True
                     yield _event({"error": err.get("message") if isinstance(err, dict) else str(err)})
                     continue
                 for choice in chunk.get("choices") or []:
                     text = (choice.get("delta") or {}).get("content")
                     if text:
+                        said = said or bool(text.strip())
                         yield _event({"delta": text})
     except httpx.HTTPError as exc:
         yield _event({"error": f"Hermes unreachable: {type(exc).__name__}"})
         return
+    if not said and not errored:
+        yield _event({"error": await _why_empty(http, cfg, messages, started)})
     yield _event({"done": True})
 
 

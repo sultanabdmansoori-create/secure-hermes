@@ -15,17 +15,20 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from typing import Callable
 
 from .levels import Level
 from .masking import RANK_TAG_RE, TOKEN_RE
 from .policy import Policy
 from .sanitizer.dictionary import Allowlist, Dictionary
+from .sanitizer.pipeline import plausible_span
 from .sanitizer.rules import detect_rules
 from .sanitizer.spans import Span
-from .textnorm import digits_only, find_base64, fold_ci, norm
+from .textnorm import blank_escapes, digits_only, find_base64, fold_ci, norm
 from .vault import SessionVault
 
 _ID_TYPES = {"ID", "IBAN", "TRN", "CONTACT"}
+_UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
 
 
 @dataclass(frozen=True)
@@ -59,7 +62,7 @@ class EgressGuard:
 
     def scan(self, texts: list[str], vault: SessionVault, level: Level) -> list[GuardHit]:
         hits = self.vault_match(texts, vault)
-        hits += self.rescan(texts, level)
+        hits += self.rescan(texts, level, exempt=vault.authored)
         return hits
 
     # ---------------------------------------------------------------- stage 1
@@ -70,8 +73,11 @@ class EgressGuard:
         for i, text in enumerate(texts):
             if not text:
                 continue
-            folded, normed, digits = fold_ci(text), norm(text), digits_only(text)
+            view = blank_escapes(text)  # a JSON escape is a word boundary, not part of a word
+            folded, normed, digits = fold_ci(view), norm(view), digits_only(view)
             decoded = " ".join(norm(d) for _, _, d in find_base64(text))
+            if "\\u" in text:  # a value hidden in JSON \\uXXXX escapes: found, but not locatable
+                decoded += " " + norm(_UNICODE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text))
             for span_type, original in values:
                 located = _bounded_find(folded, fold_ci(original))
                 if located:
@@ -86,12 +92,20 @@ class EgressGuard:
 
     # ---------------------------------------------------------------- stage 2
 
-    def rescan(self, texts: list[str], level: Level) -> list[GuardHit]:
+    def rescan(self, texts: list[str], level: Level, exempt: Callable[[str], bool] | None = None) -> list[GuardHit]:
+        """Rules and dictionaries over the payload (tokens blanked), plus NER at Confidential+.
+
+        NER proposals pass the sanitizer's plausibility filter, and ``exempt`` (the session's
+        record of what the cloud model wrote itself) drops words the model already knows; rule
+        and dictionary hits are never exempted (ADR-23). Without both, the guard re-masked the
+        header of a file the model had just written, and the model rewrote it again.
+        """
         floored = {t for t, lv in self.policy.current().rule_floors.items() if lv > Level.OPEN}
         hits: list[GuardHit] = []
         for i, text in enumerate(texts):
             if not text:
                 continue
+            text = blank_escapes(text)
             blank = _blank_tokens(text)
             spans = detect_rules(blank) + self.dictionary.detect(blank)
             if level >= Level.CONFIDENTIAL:
@@ -101,7 +115,9 @@ class EgressGuard:
                 tokens = [(m.start(), m.end()) for m in TOKEN_RE.finditer(text)]
                 spans += [s for s in self.ner(text, threshold=self.ner_threshold)
                           if all(s.end <= a or s.start >= b for a, b in tokens)
-                          and not self.allowlist.allows(text[s.start:s.end])]
+                          and not self.allowlist.allows(text[s.start:s.end])
+                          and plausible_span(text[s.start:s.end], s.type)
+                          and not (exempt and exempt(text[s.start:s.end]))]
             else:
                 # Open turns are not masked; only the types that would have raised the level count.
                 spans = [s for s in spans if s.type in floored]

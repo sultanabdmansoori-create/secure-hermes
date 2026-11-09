@@ -101,20 +101,28 @@ def _replace_token(m: re.Match, vault: SessionVault, stats: RestoreStats) -> str
     return original
 
 
-def restore_tool_arguments(arguments: str, vault: SessionVault, stats: RestoreStats) -> str:
+def restore_tool_arguments(arguments: str, vault: SessionVault, stats: RestoreStats,
+                           pairs: list[tuple[str, str]] | None = None) -> str:
     """Restore tokens inside a tool call's JSON arguments, keeping the JSON valid.
 
     Each string value is restored on its own and the object is re-serialised, so an original
     value containing quotes or backslashes cannot break out of its string.
+    ``pairs``, when given, receives ``(restored, masked)`` for every string value (ADR-23).
     """
     try:
         parsed = json.loads(arguments)
     except (json.JSONDecodeError, TypeError):
-        return restore_text(arguments, vault, stats)
+        out = restore_text(arguments, vault, stats)
+        if pairs is not None:
+            pairs.append((out, arguments))
+        return out
 
     def walk(node):
         if isinstance(node, str):
-            return restore_text(node, vault, stats)
+            out = restore_text(node, vault, stats)
+            if pairs is not None:
+                pairs.append((out, node))
+            return out
         if isinstance(node, list):
             return [walk(x) for x in node]
         if isinstance(node, dict):
@@ -130,29 +138,46 @@ _OPS = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, as
 _UNARY = {ast.USub: operator.neg, ast.UAdd: operator.pos}
 
 
-def safe_eval(expr: str) -> float:
+def safe_eval(expr: str, amounts: dict[str, float] | None = None) -> float:
     """Evaluate +, -, *, / and parentheses over numbers. Anything else raises ValueError."""
+    return _evaluate(expr, amounts or {})[0]
+
+
+def _evaluate(expr: str, amounts: dict[str, float]) -> tuple[float, int]:
+    """``(value, money dimension)``. Names in ``amounts`` are money (dimension 1), numbers are
+    plain (0); * adds dimensions and / subtracts them, so an amount divided by an amount is a
+    plain ratio and an amount times a rate is money."""
+    if len(expr) > 300:
+        raise ValueError("expression too long")
     tree = ast.parse(expr, mode="eval")
 
-    def ev(node):
+    def ev(node) -> tuple[float, int]:
         if isinstance(node, ast.Expression):
             return ev(node.body)
         if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)) and not isinstance(node.value, bool):
-            return float(node.value)
+            return float(node.value), 0
+        if isinstance(node, ast.Name) and node.id in amounts:
+            return amounts[node.id], 1
         if isinstance(node, ast.BinOp) and type(node.op) in _OPS:
-            return _OPS[type(node.op)](ev(node.left), ev(node.right))
+            (lv, ld), (rv, rd) = ev(node.left), ev(node.right)
+            value = _OPS[type(node.op)](lv, rv)
+            if isinstance(node.op, ast.Mult):
+                return value, ld + rd
+            if isinstance(node.op, ast.Div):
+                return value, ld - rd
+            return value, max(ld, rd)  # amount + 1000: the constant is read in the amount's unit
         if isinstance(node, ast.UnaryOp) and type(node.op) in _UNARY:
-            return _UNARY[type(node.op)](ev(node.operand))
+            value, dim = ev(node.operand)
+            return _UNARY[type(node.op)](value), dim
         raise ValueError("unsupported expression")
 
-    if len(expr) > 300:
-        raise ValueError("expression too long")
     return ev(tree)
 
 
 def _eval_calc(expr: str, vault: SessionVault, stats: RestoreStats) -> str:
     stats.calcs += 1
     currencies: set[str] = set()
+    amounts: dict[str, float] = {}
 
     def value_of(m: re.Match) -> str:
         token = _canonical(m)
@@ -161,21 +186,29 @@ def _eval_calc(expr: str, vault: SessionVault, stats: RestoreStats) -> str:
         if parsed is None:
             raise ValueError(f"{token} is not a known amount")
         currencies.add(parsed[0])
-        return repr(parsed[1])
+        name = f"_a{len(amounts)}"
+        amounts[name] = parsed[1]
+        return name
 
     try:
-        numeric = TOLERANT_RE.sub(value_of, expr)
-        result = safe_eval(numeric.replace("×", "*").replace("÷", "/"))
+        named = TOLERANT_RE.sub(value_of, expr)
+        result, dim = _evaluate(named.replace("×", "*").replace("÷", "/"), amounts)
         if not math.isfinite(result):
             raise ValueError("non-finite result")
     except (ValueError, SyntaxError, ZeroDivisionError, OverflowError):
         stats.calc_failed += 1
         return WITHHELD
     text = f"{int(result):,}" if result == int(result) else f"{result:,.2f}"
-    if len(currencies) != 1:
+    formula = f"<calc: {expr.strip()}>"
+    if dim != 1 or len(currencies) != 1:
+        # A ratio or percentage of amounts has no currency: "AED 95.43%" (stress test, 2026-11-09).
+        # A non-integer result is still shown back to the model as its formula, so a precise ratio
+        # of two masked amounts does not reach the cloud when a tool result echoes it.
+        if amounts and result != int(result):
+            vault.note_derived(text, formula)
         return text
     value = f"{currencies.pop()} {text}"
-    vault.note_derived(value, f"<calc: {expr.strip()}>")
+    vault.note_derived(value, formula)
     return value
 
 

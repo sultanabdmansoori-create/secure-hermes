@@ -87,6 +87,7 @@ class LocalModel:
         self.answer_deployment = answer_deployment
         self._timeout = timeout_s
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=3.0))
+        self._health: tuple[bool, float] | None = None  # (ok, valid until, monotonic)
 
     async def aclose(self) -> None:
         await self._client.aclose()
@@ -162,11 +163,18 @@ class LocalModel:
             raise LocalModelInvalid("local answer had no choices") from exc
 
     async def health(self) -> bool:
+        """One tiny completion, cached (60 s up, 10 s down): the portal polls /readyz every 30 s
+        and each poll was a paid Core42 call."""
+        now = time.monotonic()
+        if self._health is not None and now < self._health[1]:
+            return self._health[0]
         try:
             await self._post(self.detect_deployment, {"messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}, 5.0)
-            return True
+            ok = True
         except (LocalModelUnavailable, LocalModelInvalid):
-            return False
+            ok = False
+        self._health = (ok, now + (60.0 if ok else 10.0))
+        return ok
 
 
 def _clean_message(m: dict) -> dict:

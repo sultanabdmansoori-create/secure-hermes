@@ -10,7 +10,7 @@ import json
 import re
 from pathlib import Path
 
-from ..textnorm import fold_ci, norm
+from ..textnorm import blank_escapes, fold_ci, norm
 from .spans import Span
 
 
@@ -20,8 +20,9 @@ def _boundary_pattern(term: str) -> re.Pattern[str]:
 
 
 def find_terms(text: str, terms: dict[str, str], source: str, score: float = 1.0) -> list[Span]:
-    """Find every occurrence of ``terms`` (original -> type) in ``text``, case-insensitively."""
-    folded = fold_ci(text)
+    """Find every occurrence of ``terms`` (original -> type) in ``text``, case-insensitively.
+    JSON escapes count as word boundaries (``textnorm.blank_escapes``)."""
+    folded = fold_ci(blank_escapes(text))
     spans = []
     for term, span_type in terms.items():
         if len(term.strip()) < 3:

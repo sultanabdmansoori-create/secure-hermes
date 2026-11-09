@@ -65,6 +65,25 @@ def test_calc_over_masked_amounts():
     assert stats.calcs == 1
 
 
+def test_calc_ratio_of_amounts_has_no_currency():
+    # Stress test, 2026-11-09: "The winner bid AED 95.43% of the higher bid".
+    v = _vault()  # [AMOUNT_1] AED 58,405,000, [AMOUNT_2] AED 12,000,000
+    assert restore_text("<calc: [AMOUNT_2] / [AMOUNT_1] * 100>%", v) == "20.55%"
+    assert restore_text("<calc: [AMOUNT_1] / [AMOUNT_1] * 100>%", v) == "100%"
+    assert restore_text("<calc: [AMOUNT_1] / 2>", v) == "AED 29,202,500"  # still money
+    assert restore_text("<calc: ([AMOUNT_1] - [AMOUNT_2]) * 0.05>", v) == "AED 2,320,250"
+    assert restore_text("<calc: [AMOUNT_1] * [AMOUNT_2]>", v) == "700,860,000,000,000"  # money², no unit
+    # The precise ratio goes back to the model as its formula, not as a number it never saw.
+    ratio = v.token_for("AMOUNT", "20.55")
+    assert v.derived_formula(ratio) == "<calc: [AMOUNT_2] / [AMOUNT_1] * 100>"
+
+
+def test_calc_names_cannot_reach_python():
+    v = _vault()
+    assert restore_text("<calc: _a0 * 2>", v) == WITHHELD
+    assert restore_text("<calc: [AMOUNT_1] + __builtins__>", v) == WITHHELD
+
+
 def test_calc_rejects_code_and_unknown_tokens():
     v = _vault()
     assert restore_text("<calc: __import__('os').system('x')>", v) == WITHHELD

@@ -28,6 +28,20 @@ _ARABIC_MARKS = re.compile("[ؐ-ًؚ-ٰٟۖ-ۭـ]")
 _WS = re.compile(r"\s+")
 
 
+_JSON_ESCAPE = re.compile(r'\\(?:[nrtbf"/\\]|u[0-9a-fA-F]{4})')
+
+
+def blank_escapes(text: str) -> str:
+    """Offset-preserving view with JSON escapes (``\\n``, ``\\"``, ``\\uXXXX``) replaced by spaces.
+
+    Hermes returns tool results as JSON, so a line that starts with a name reads ``…\\nAisha Al
+    Suwaidi``: the escape's "n" glued to the name defeated every word boundary, and the name, an
+    IBAN or an Emirates ID at the start of a line left unmasked (stress test, 2026-11-09). Every
+    detector and the egress guard look at this view; offsets are those of the original text.
+    """
+    return _JSON_ESCAPE.sub(lambda m: " " * len(m.group(0)), text)
+
+
 def fold(text: str) -> str:
     """Offset-preserving fold: Arabic-Indic digits to ASCII, Arabic letter variants unified."""
     return text.translate(_FOLD_TABLE)

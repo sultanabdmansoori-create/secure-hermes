@@ -137,20 +137,24 @@ class AuditStore:
         """Content-free view of a session's requests, including its per-conversation sub-sessions."""
         out = []
         rows = self._db.execute(
-            "SELECT r.request_id, r.created_at, r.level, r.level_source, r.decision, r.reason, r.model_id,"
+            "SELECT r.request_id, r.session_id, r.created_at, r.level, r.level_source, r.decision, r.reason, r.model_id,"
             " e.input_tokens, e.output_tokens, e.cost_usd, e.attempts FROM request r"
             " LEFT JOIN egress_record e USING (request_id)"
             " WHERE (r.session_id = ? OR substr(r.session_id, 1, ?) = ?) AND r.created_at >= ?"
             " ORDER BY r.created_at", (session_id, len(session_id) + 1, session_id + ".", since)).fetchall()
-        for (rid, created, level, source, decision, reason, model, tin, tout, cost, attempts) in rows:
+        for (rid, sid, created, level, source, decision, reason, model, tin, tout, cost, attempts) in rows:
             spans = {t: int(c) for t, c in self._db.execute(
                 "SELECT type, SUM(count) FROM span_stat WHERE request_id = ? GROUP BY type", (rid,))}
             states = [s for (s,) in self._db.execute(
                 "SELECT state FROM request_state WHERE request_id = ? ORDER BY seq", (rid,))]
+            err = self._db.execute(
+                "SELECT error_code FROM request_state WHERE request_id = ? AND error_code IS NOT NULL ORDER BY seq DESC",
+                (rid,)).fetchone()
             total = self._db.execute(
                 "SELECT duration_ms FROM request_state WHERE request_id = ? AND state IN ('DONE','LOCAL_DONE')",
                 (rid,)).fetchone()
-            out.append({"request_id": rid, "created_at": created, "level": level, "level_source": source,
+            out.append({"request_id": rid, "session_id": sid, "created_at": created, "level": level,
+                        "level_source": source, "error_code": err[0] if err else None,
                         "decision": decision, "reason": reason, "model": model, "masked_spans": spans,
                         "input_tokens": tin, "output_tokens": tout, "cost_usd": cost, "attempts": attempts,
                         "states": states, "duration_ms": total[0] if total else None})

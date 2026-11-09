@@ -13,15 +13,18 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import os
+import re
 import threading
 import time
 from dataclasses import dataclass, field
+from typing import ClassVar
 
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .levels import Level
-from .textnorm import norm
+from .textnorm import fold_ci, norm
 
 
 class VaultError(RuntimeError):
@@ -49,7 +52,18 @@ class SessionVault:
     _counters: dict[str, int] = field(default_factory=dict, repr=False)
     # token of a value the gateway computed from a <calc:> formula -> that formula (tokens only)
     _derived: dict[str, str] = field(default_factory=dict, repr=False)
+    # What the cloud model itself wrote in this session, masked, as it wrote it (ADR-23). Holds
+    # tokens and the model's own words, never an original value.
+    _authored: list[str] = field(default_factory=list, repr=False)
+    _authored_chars: int = 0
+    # Lines the gateway restored from the model's output -> the masked line the model wrote,
+    # sealed like every value (the restored line holds originals). Keyed by an HMAC (ADR-23).
+    _echo: dict[bytes, tuple[int, bytes, bytes]] = field(default_factory=dict, repr=False)
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
+
+    AUTHORED_CAP: ClassVar[int] = 400_000  # characters of the model's own output kept per session
+    ECHO_CAP: ClassVar[int] = 2_000  # restored lines remembered per session
+    ECHO_MIN: ClassVar[int] = 6  # shorter restored lines are not worth matching
 
     @classmethod
     def new(cls, session_id: str) -> "SessionVault":
@@ -99,6 +113,65 @@ class SessionVault:
 
     def derived_formula(self, token: str) -> str | None:
         return self._derived.get(token)
+
+    def note_echo(self, restored: str, masked: str) -> None:
+        """Remember that the gateway turned the model's ``masked`` text into ``restored``.
+
+        When that restored text comes back (the model's own tool call in the history, a file it
+        wrote read back, a diff of it), the sanitizer puts the model's own text back instead of
+        detecting again. Re-detection is lossy: in a CSV the restored "AED 2,795,000" next to a
+        "100" column read as one amount "AED 2,795,000,100", a token the model had never written,
+        and it patched that line until the tool limit (stress test, 2026-11-09). Pairs are kept
+        per line, so a line of the file found inside a tool result is matched too.
+        """
+        if restored == masked:
+            return
+        r_lines, m_lines = restored.split("\n"), masked.split("\n")
+        pairs = list(zip(r_lines, m_lines)) if len(r_lines) == len(m_lines) else [(restored, masked)]
+        for r, m in pairs:
+            if r == m or len(r.strip()) < self.ECHO_MIN:
+                continue
+            mac = hmac.new(self._mac_key, b"echo\x00" + r.encode("utf-8"), hashlib.sha256).digest()
+            nonce = os.urandom(12)
+            ct = AESGCM(self._key).encrypt(nonce, json.dumps([r, m], ensure_ascii=False).encode(), self.session_id.encode())
+            with self._lock:
+                self._echo[mac] = (len(r), nonce, ct)
+                while len(self._echo) > self.ECHO_CAP:
+                    self._echo.pop(next(iter(self._echo)))
+
+    def echoes(self) -> list[tuple[str, str]]:
+        """``(restored, masked)`` pairs, longest restored text first. Callers must keep these local."""
+        with self._lock:
+            sealed = sorted(self._echo.values(), key=lambda e: -e[0])
+        return [tuple(json.loads(AESGCM(self._key).decrypt(n, ct, self.session_id.encode()))) for _, n, ct in sealed]
+
+    def note_authored(self, masked_text: str) -> None:
+        """Record text the cloud model produced (before restoration: tokens, not originals)."""
+        if not masked_text or not masked_text.strip():
+            return
+        folded = fold_ci(masked_text)
+        with self._lock:
+            self._authored.append(folded)
+            self._authored_chars += len(folded)
+            while self._authored_chars > self.AUTHORED_CAP and len(self._authored) > 1:
+                self._authored_chars -= len(self._authored.pop(0))
+
+    def authored(self, value: str) -> bool:
+        """True if the cloud model itself wrote ``value`` (as a whole word or phrase) this session.
+
+        Such a value is already known to the cloud model, so masking it again protects nothing; it
+        only shows the model its own words replaced by tokens it never wrote, which made GPT-6.1
+        rewrite the same file until the tool limit stopped it (portal, 2026-11-09). Only spans
+        proposed by statistical detectors are exempted this way; vault values, rules and
+        dictionaries are always masked (see Sanitizer.sanitize).
+        """
+        needle = fold_ci(value.strip())
+        if len(needle) < 3 or not self._authored:
+            return False
+        pattern = re.compile(rf"(?<!\w){re.escape(needle)}(?!\w)")
+        with self._lock:
+            corpus = list(self._authored)
+        return any(pattern.search(text) for text in corpus)
 
     def type_of(self, token: str) -> str | None:
         entry = self._by_token.get(token)

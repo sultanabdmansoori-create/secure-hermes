@@ -94,13 +94,18 @@ class CloudEgress:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def stream(self, messages: list[dict], tools: list[dict] | None, max_tokens: int) -> AsyncIterator[Event]:
-        """Stream one completion, with retries and route fallback before the first token."""
+    async def stream(self, messages: list[dict], tools: list[dict] | None, max_tokens: int,
+                     tool_choice: str | None = None) -> AsyncIterator[Event]:
+        """Stream one completion, with retries and route fallback before the first token.
+
+        ``tool_choice="none"`` keeps the tools in the request (the history refers to them) but
+        forbids new calls: the gateway uses it for the last call of a turn at the tool limit.
+        """
         messages = _with_contract(messages)
         last: ProviderError | None = None
         for model in self.models:
             for attempt in range(len(self._backoff) + 1):
-                gen = self._stream_once(model, messages, tools, max_tokens)
+                gen = self._stream_once(model, messages, tools, max_tokens, tool_choice)
                 deadline = time.monotonic() + self._total_s
                 try:
                     first = await asyncio.wait_for(gen.__anext__(), self._first_token_s)
@@ -134,12 +139,12 @@ class CloudEgress:
 
     # ---------------------------------------------------------------- transports
 
-    async def _stream_once(self, model: CloudModel, messages, tools, max_tokens) -> AsyncIterator[Event]:
+    async def _stream_once(self, model: CloudModel, messages, tools, max_tokens, tool_choice=None) -> AsyncIterator[Event]:
         if model.transport == "responses":
-            async for ev in self._responses(model, messages, tools, max_tokens):
+            async for ev in self._responses(model, messages, tools, max_tokens, tool_choice):
                 yield ev
         else:
-            async for ev in self._chat(model, messages, tools, max_tokens):
+            async for ev in self._chat(model, messages, tools, max_tokens, tool_choice):
                 yield ev
 
     async def _open(self, url: str, body: dict):
@@ -156,7 +161,7 @@ class CloudEgress:
             raise ProviderError(f"provider HTTP {resp.status_code}", status=resp.status_code, retryable=retryable, code=code)
         return resp
 
-    async def _responses(self, model: CloudModel, messages, tools, max_tokens) -> AsyncIterator[Event]:
+    async def _responses(self, model: CloudModel, messages, tools, max_tokens, tool_choice=None) -> AsyncIterator[Event]:
         instructions, items = to_responses_input(messages)
         body: dict = {"model": model.deployment, "input": items, "max_output_tokens": max_tokens,
                       "stream": True, "store": False}
@@ -168,6 +173,8 @@ class CloudEgress:
                 body["reasoning"]["summary"] = model.reasoning_summary
         if tools:
             body["tools"] = [_responses_tool(t) for t in tools]
+            if tool_choice:
+                body["tool_choice"] = tool_choice
         resp = await self._open(f"{self._ep.base_url}/openai/v1/responses", body)
         saw_tool = False
         streamed_reasoning = False
@@ -192,7 +199,13 @@ class CloudEgress:
                     yield ToolCall(item.get("call_id") or item.get("id", ""), item["name"], item.get("arguments") or "{}")
                 elif kind in ("response.completed", "response.incomplete"):
                     usage = data.get("response", {}).get("usage") or {}
-                    reason = "length" if kind == "response.incomplete" else ("tool_calls" if saw_tool else "stop")
+                    reason = "tool_calls" if saw_tool else "stop"
+                    if kind == "response.incomplete":
+                        # Foundry ends a filtered answer (e.g. a refusal of "ignore all previous
+                        # instructions") as incomplete/content_filter. Reported as "length", Hermes
+                        # asked to continue twice and the refusal reached the user three times.
+                        why = (data.get("response", {}).get("incomplete_details") or {}).get("reason")
+                        reason = "content_filter" if why == "content_filter" else "length"
                     yield Finished(reason, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)))
                     return
                 elif kind in ("response.failed", "error"):
@@ -201,13 +214,15 @@ class CloudEgress:
         finally:
             await resp.aclose()
 
-    async def _chat(self, model: CloudModel, messages, tools, max_tokens) -> AsyncIterator[Event]:
+    async def _chat(self, model: CloudModel, messages, tools, max_tokens, tool_choice=None) -> AsyncIterator[Event]:
         body: dict = {"messages": messages, "max_completion_tokens": max_tokens, "stream": True,
                       "stream_options": {"include_usage": True}}
         if model.reasoning_effort:
             body["reasoning_effort"] = model.reasoning_effort
         if tools:
             body["tools"] = tools
+            if tool_choice:
+                body["tool_choice"] = tool_choice
         url = (f"{self._ep.base_url}/openai/deployments/{model.deployment}/chat/completions"
                f"?api-version={self._ep.api_version}")
         resp = await self._open(url, body)

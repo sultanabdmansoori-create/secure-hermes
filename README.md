@@ -39,7 +39,8 @@ On 96 synthetic bilingual memos (840 sensitive spans), with real models end to e
 | End-to-end latency p95 | **3.2 s** | ≤ 20 s |
 | Sustained load: 20 sessions for 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s, p95 ≤ 20 s |
 | Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | **179 offline + 3 live, all passing** | |
+| End-to-end stress, portal → Hermes agent → gateway | **36 / 36** turns at concurrency 4, **0 leaks** (was 4 / 12 before ADR-23) | |
+| Automated tests | **216 offline + 3 live, all passing** | |
 
 ## Which models it uses (and why)
 

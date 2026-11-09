@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: setup up down test test-live run portal smoke eval eval-quick eval-attachments load docker hermes-demo hermes-chat hermes-ui diagrams clean
+.PHONY: setup up down test test-live run portal smoke stress eval eval-quick eval-attachments load docker hermes-demo hermes-chat hermes-ui diagrams clean
 
 setup:            ## create the venv and install pinned dependencies
 	uv venv --python 3.12 .venv
@@ -28,6 +28,10 @@ portal:           ## start only the portal (needs SH_PORTAL_SESSION and a Hermes
 
 smoke:            ## one EN streamed + one AR request through a running gateway
 	$(PY) scripts/smoke.py
+
+stress:           ## end-to-end stress test through portal + Hermes agent + gateway (needs `make up`)
+	$(PY) scripts/stress.py --concurrency 1
+	$(PY) scripts/stress.py --concurrency 4 --repeat 3
 
 eval:             ## full 96-item evaluation (real endpoints; about 2 minutes)
 	$(PY) scripts/evaluate.py --concurrency 4

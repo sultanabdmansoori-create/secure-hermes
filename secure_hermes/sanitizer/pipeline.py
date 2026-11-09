@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import logging
 import time
 from collections import OrderedDict
@@ -16,9 +17,11 @@ from dataclasses import dataclass, field
 from ..levels import Level
 from ..local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
 from ..masking import TOKEN_RE, apply_rank_tags, compute_rank_tags, mask_text
+from ..textnorm import blank_escapes
 from ..policy import Decision, Policy
 from ..vault import SessionVault
 from .dictionary import Allowlist, Dictionary, find_terms
+from .generic import is_generic_name, mostly_lowercase_phrase
 from .ner import DetectorUnavailable
 from .rules import detect_arabic_org_heads, detect_rules, looks_like_date
 from .segments import SegmentedMessages, new_content_start, segment_messages
@@ -73,26 +76,85 @@ class SanitizeResult:
 
 
 _NAME_TYPES = {"PERSON", "ORG", "LOC", "CODENAME"}
+_NUMBER_WORDS = ("thousand", "million", "billion", "mn", "bn", "ألف", "الف", "مليون", "مليار")
 
 
 def plausible_span(text: str, span_type: str) -> bool:
-    """Filter the local model's proposed spans before they are masked everywhere in the turn.
+    """Filter spans proposed by the statistical detectors (GLiNER, the local model, the guard's
+    NER rescan) before they are masked everywhere in the session. Rules and dictionaries are not
+    filtered.
 
     Found in the portal (2026-11-08): the model returned ordinary words ("approved", "contract")
     as entities; masked across the turn, they turned a simple request into nonsense for the cloud
     model. A Latin-script name must start with a capital letter or a digit; very short spans are
     dropped. A date must name a month, a year or a numeric day/month: in the portal, durations
     ("14-month delivery") were masked as dates, so the model could not weigh delivery times the
-    user asked about. The date check also applies to GLiNER's dates; rules are not affected.
+    user asked about.
+
+    Found in the portal (2026-11-09, ADR-23): capitalised common nouns ("User", "Vendor",
+    "Winner") and table headers ("Bid amount", "Cheaper than competing bid") were masked as names
+    and amounts. A name made only of generic words, a Latin phrase whose words are mostly not
+    capitalised, an amount without a number, and an identifier without digits are not spans.
     """
     t = text.strip()
     if len(t) < 3:
         return False
-    if span_type in _NAME_TYPES and t[0].isascii() and t[0].isalpha() and not t[0].isupper():
-        return False
+    if span_type in _NAME_TYPES:
+        if t[0].isascii() and t[0].isalpha() and not t[0].isupper():
+            return False
+        if is_generic_name(t) or mostly_lowercase_phrase(t):
+            return False
     if span_type == "DATE" and not looks_like_date(t):
         return False  # a duration ("14-month delivery") or a relative day is not an identifying date
+    if span_type == "AMOUNT" and not (any(c.isdigit() for c in t) or any(w in t.lower() for w in _NUMBER_WORDS)):
+        return False  # "Bid amount", "Savings": a column name, not a value
+    if span_type in ("ID", "IBAN", "TRN") and sum(c.isdigit() for c in t) < 4:
+        return False
+    if span_type == "CONTACT" and not (any(c.isdigit() for c in t) or "@" in t):
+        return False
     return True
+
+
+def _json_escaped(text: str) -> str:
+    return json.dumps(text, ensure_ascii=False)[1:-1]
+
+
+def echo_regions(text: str, echoes: list[tuple[str, str]]) -> list[tuple[int, int, str]]:
+    """Where text the gateway restored from the model's output reappears: ``(start, end, the
+    model's own masked text)``, longest first, non-overlapping (ADR-23). Also matches the JSON-
+    escaped form, since Hermes returns tool results as JSON (quotes and newlines escaped)."""
+    regions: list[tuple[int, int, str]] = []
+    for restored, masked in echoes:
+        variants = [(restored, masked)]
+        if (esc := _json_escaped(restored)) != restored:
+            variants.append((esc, _json_escaped(masked)))
+        for r, m in variants:
+            start = text.find(r)
+            while start != -1:
+                end = start + len(r)
+                if all(end <= a or start >= b for a, b, _ in regions):
+                    regions.append((start, end, m))
+                start = text.find(r, end)
+    return sorted(regions)
+
+
+def _outside(spans: list[Span], regions: list[tuple[int, int, str]]) -> list[Span]:
+    return [sp for sp in spans if all(sp.end <= a or sp.start >= b for a, b, _ in regions)]
+
+
+def _mask_with_echoes(text: str, spans: list[Span], regions: list[tuple[int, int, str]], vault: SessionVault) -> str:
+    """``mask_text`` plus the echo regions, each replaced by the model's own text."""
+    if not regions:
+        return mask_text(text, spans, vault)
+    items = sorted([(s.start, s.end, None, s) for s in spans] + [(a, b, m, None) for a, b, m in regions],
+                   key=lambda x: x[0])
+    out, pos = [], 0
+    for start, end, replacement, span in items:
+        out.append(text[pos:start])
+        out.append(replacement if span is None else vault.token_for(span.type, text[start:end]))
+        pos = end
+    out.append(text[pos:])
+    return "".join(out)
 
 
 class Sanitizer:
@@ -115,9 +177,10 @@ class Sanitizer:
         if cached is not None:
             self._cache.move_to_end(key)
             return cached
+        text = blank_escapes(text)  # same offsets; "\\nAE28 …" must not hide an IBAN from \b
         spans = detect_rules(text) + detect_arabic_org_heads(text) + self.dictionary.detect(text)
         spans += [s for s in self.ner(text) if not self.allowlist.allows(text[s.start:s.end])
-                  and (s.type != "DATE" or looks_like_date(text[s.start:s.end]))]
+                  and plausible_span(text[s.start:s.end], s.type)]
         self._cache[key] = spans
         if len(self._cache) > self._cache_size:
             self._cache.popitem(last=False)
@@ -217,8 +280,20 @@ class Sanitizer:
         mask_roles = {"system", "user", "assistant", "tool"} if decision == Decision.MASKED_EGRESS else {"system"}
         if decision in (Decision.MASKED_EGRESS, Decision.GUARDED_EGRESS):
             seg_roles = [segmented.template[s.msg]["role"] for s in segs]
-            llm_dict = {t: ty for t, ty in llm_terms}
-            per_segment = [list(detected[i]) + find_terms(seg.text, llm_dict, "llm", 0.9) for i, seg in enumerate(segs)]
+            # A word the cloud model wrote itself this session (a table header, "Winner") is not
+            # masked when a statistical detector proposes it again, e.g. in a tool result that
+            # echoes the model's file back (ADR-23). Rules, dictionaries and vault values still are.
+            authored = vault.authored
+            llm_dict = {t: ty for t, ty in llm_terms if not authored(t)}
+            # Text the gateway restored from the model's own output goes back as the model wrote it,
+            # in its tool calls and in tool results that echo them, instead of being detected again.
+            echoes = vault.echoes() if any(r in ("assistant", "tool") for r in seg_roles) else []
+            regions = [echo_regions(seg.text, echoes) if seg_roles[i] in ("assistant", "tool") else []
+                       for i, seg in enumerate(segs)]
+            per_segment = [_outside([sp for sp in detected[i]
+                                     if sp.source not in _STATISTICAL or not authored(seg.text[sp.start:sp.end])]
+                                    + find_terms(seg.text, llm_dict, "llm", 0.9), regions[i])
+                           for i, seg in enumerate(segs)]
             # Every value found anywhere in this request, or already in the session vault, is
             # masked in every segment. NER is context-dependent: in the 2026-11-08 load test a name
             # it found in one message was missed in another, and the guard caught it.
@@ -229,9 +304,9 @@ class Sanitizer:
             for i, seg in enumerate(segs):
                 if seg_roles[i] not in mask_roles:
                     continue
-                spans = per_segment[i] + find_terms(seg.text, terms, "session", 1.0)
+                spans = per_segment[i] + _outside(find_terms(seg.text, terms, "session", 1.0), regions[i])
                 merged[i] = merge(spans)
-                seg.masked = mask_text(seg.text, merged[i], vault)
+                seg.masked = _mask_with_echoes(seg.text, merged[i], regions[i], vault)
                 for sp in merged[i]:
                     entry = stats.setdefault((sp.type, sp.source), [0, 0.0])
                     entry[0] += 1

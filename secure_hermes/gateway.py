@@ -101,6 +101,7 @@ class PreparedTurn:
     tools: list[dict] | None
     max_tokens: int
     outbound: list[dict] | None = None
+    final: bool = False  # last call of a turn at the tool limit: answer now, no more tool calls
     stats: RestoreStats = field(default_factory=RestoreStats)
     started: float = field(default_factory=time.perf_counter)
 
@@ -144,9 +145,17 @@ class Gateway:
         self.audit.open_request(request_id, session_id, turn_id, self.settings.release_id, doc.version)
         self.audit.checkpoint(request_id, "RECEIVED")
 
-        if _tool_iterations(messages or []) > doc.max_tool_iterations:
+        # At the limit the turn gets one last call without tools, so it ends with an answer rather
+        # than an error the user never sees: Hermes's streaming API drops agent errors, and in the
+        # portal on 2026-11-09 a looping turn ended as an empty answer. A client that still sends
+        # another round after that is refused.
+        iterations = _tool_iterations(messages or [])
+        if iterations > doc.max_tool_iterations:
             raise self._block(request_id, 422, "SH_TOOL_LIMIT",
                               f"This turn reached the limit of {doc.max_tool_iterations} tool calls. Nothing was sent outside.")
+        final = bool(tools) and iterations >= doc.max_tool_iterations
+        if final:
+            self.audit.event("policy", "tool.limit_final_call", request_id, {"iterations": iterations})
 
         if self.documents is not None and _has_attachments(messages):
             # Images and files sent inside the messages become text here, before anything else.
@@ -178,7 +187,7 @@ class Gateway:
                               decision=result.decision.value, reason=result.reason)
         self.audit.span_stats(request_id, result.span_stats)
 
-        allowed_tools = self._allowed_tools(tools, result.level)
+        allowed_tools = None if final else self._allowed_tools(tools, result.level)
         if result.decision == Decision.LOCAL_ONLY:
             return self._local_turn(request_id, session_id, vault, result.level, messages, allowed_tools,
                                     max_tokens, result.reason)
@@ -195,9 +204,13 @@ class Gateway:
                               f"The request is about {size} tokens; the limit per model call is {doc.max_input_tokens}. "
                               "Nothing was sent outside.")
         self.audit.checkpoint(request_id, "EGRESS_CHECKED")
+        if final:
+            # The tools stay declared (the history refers to them) but tool_choice forbids new calls.
+            allowed_tools = self._allowed_tools(tools, result.level)
+            outbound = [*outbound, {"role": "system", "content": _FINAL_CALL_NOTE.format(n=doc.max_tool_iterations)}]
         self._remember_sent(session_id, request_id, outbound)
         return PreparedTurn(request_id, session_id, vault, result.level, "cloud", reason, messages, allowed_tools,
-                            max_tokens, outbound=outbound)
+                            max_tokens, outbound=outbound, final=final)
 
     def _guarded_payload(self, request_id: str, result: SanitizeResult, vault: SessionVault) -> tuple[list[dict] | None, str]:
         """Run the egress guard; re-mask once; return the final payload or (None, reason)."""
@@ -258,8 +271,16 @@ class Gateway:
     def _remember_sent(self, session_id: str, request_id: str, outbound: list[dict]) -> None:
         """Keep the masked new content of this turn (what the cloud model sees of it)."""
         start = new_content_start(outbound)
-        shown = [{"role": m["role"], "text": _text_of(m.get("content"))} for m in outbound[start:]
-                 if _text_of(m.get("content"))]
+        shown = []
+        if start > 0 and outbound[start - 1].get("role") == "assistant":
+            # The model's previous step as it goes back out (re-masked): its text and tool calls.
+            prev = outbound[start - 1]
+            calls = [f"{c['function']['name']}({c['function']['arguments']})" for c in prev.get("tool_calls") or []]
+            text = "\n".join(x for x in (_text_of(prev.get("content")), *calls) if x)
+            if text:
+                shown.append({"role": "assistant", "text": text})
+        shown += [{"role": m["role"], "text": _text_of(m.get("content"))} for m in outbound[start:]
+                  if _text_of(m.get("content"))]
         self._sent.setdefault(session_id, deque(maxlen=50)).append((request_id, shown))
 
     def session_receipts(self, session_id: str, since: float = 0.0) -> list[dict]:
@@ -345,8 +366,13 @@ class Gateway:
         thinker = StreamRestorer(turn.vault)  # reasoning refers to [TYPE_n] tokens too
         model_name, attempts, started = "", 0, False
         route = self.egress.models[0]
+        authored_text: list[str] = []  # what the model wrote, masked (ADR-23): streamed text...
+        authored_args: list[str] = []  # ...and its tool arguments' string values
+        restored_text: list[str] = []  # the answer text as restored, paired with authored_text
+        said = False
         try:
-            async for ev in self.egress.stream(turn.outbound, turn.tools, turn.max_tokens):
+            async for ev in self.egress.stream(turn.outbound, turn.tools, turn.max_tokens,
+                                               tool_choice="none" if turn.final else None):
                 if isinstance(ev, RouteSelected):
                     model_name, attempts, started = ev.model.name, ev.attempts, True
                     self.audit.checkpoint(turn.request_id, "STREAMING", model_id=ev.model.name)
@@ -361,8 +387,11 @@ class Gateway:
                     if tail:
                         self._think(turn, tail)
                         yield ReasonOut(tail)
+                    authored_text.append(ev.text)
+                    said = said or bool(ev.text.strip())
                     out = restorer.feed(ev.text)
                     if out:
+                        restored_text.append(out)
                         yield TextOut(out)
                 elif isinstance(ev, ToolCall):
                     tail = thinker.flush()
@@ -371,12 +400,29 @@ class Gateway:
                         yield ReasonOut(tail)
                     tail = restorer.flush()
                     if tail:
+                        restored_text.append(tail)
                         yield TextOut(tail)
-                    yield self._authorise_tool(turn, ev.id, ev.name, restore_tool_arguments(ev.arguments, turn.vault, restorer.stats))
+                    if turn.final:  # the provider ignored tool_choice=none: drop the call
+                        self.audit.event("policy", "tool.dropped_at_limit", turn.request_id, {"tool": ev.name})
+                        continue
+                    authored_args.extend(_string_leaves(ev.arguments))
+                    pairs: list[tuple[str, str]] = []
+                    restored = restore_tool_arguments(ev.arguments, turn.vault, restorer.stats, pairs)
+                    for r, m in pairs:  # so the call comes back to the model exactly as it wrote it
+                        turn.vault.note_echo(r, m)
+                    yield self._authorise_tool(turn, ev.id, ev.name, restored)
                 elif isinstance(ev, Finished):
                     tail = restorer.flush()
                     if tail:
+                        restored_text.append(tail)
                         yield TextOut(tail)
+                    turn.vault.note_authored("\n".join(["".join(authored_text), *authored_args]))
+                    turn.vault.note_echo("".join(restored_text), "".join(authored_text))
+                    finish = ev.finish_reason
+                    if turn.final:
+                        finish = "stop"
+                        if not said:
+                            yield TextOut(_FINAL_CALL_FALLBACK.format(n=self.policy.current().max_tool_iterations))
                     tail = thinker.flush()
                     if tail:
                         yield ReasonOut(tail)
@@ -390,7 +436,7 @@ class Gateway:
                     self.audit.event("restore", "restore.stats", turn.request_id,
                                      {"exact": restorer.stats.exact, "repaired": restorer.stats.repaired,
                                       "withheld": restorer.stats.withheld, "calcs": restorer.stats.calcs})
-                    yield Done(ev.finish_reason, f"secure-hermes/cloud:{model_name}", "cloud",
+                    yield Done(finish, f"secure-hermes/cloud:{model_name}", "cloud",
                                ev.input_tokens, ev.output_tokens)
         except ProviderError as exc:
             if not started:
@@ -429,6 +475,31 @@ class Gateway:
 
 
 # ---------------------------------------------------------------- helpers
+
+_FINAL_CALL_NOTE = ("Secure Hermes: this turn has used its {n} tool calls, so no more tools can run. Do not call "
+                    "a tool. Answer the user now from the results above, and say briefly if anything is left "
+                    "undone.")
+_FINAL_CALL_FALLBACK = ("[Secure Hermes: this turn used its {n} tool calls before the model finished. The steps above "
+                        "have run; ask again to continue.]")
+
+
+def _string_leaves(arguments: str) -> list[str]:
+    """The string values of a tool call's JSON arguments (unescaped), or the raw text."""
+    try:
+        parsed = json.loads(arguments)
+    except (json.JSONDecodeError, TypeError):
+        return [str(arguments)]
+    out, stack = [], [parsed]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            out.append(node)
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, dict):
+            stack.extend(node.values())
+    return out
+
 
 def _validate_tools(tools, request_id: str) -> list[dict] | None:
     if tools is None:

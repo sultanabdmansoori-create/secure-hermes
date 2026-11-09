@@ -13,6 +13,7 @@ from .sanitizer.spans import Span
 from .textnorm import fold
 from .vault import SessionVault
 
+_CALC_SPAN = re.compile(r"<calc:[^<>]{1,300}>")
 TOKEN_RE = re.compile(r"\[(PERSON|ORG|LOC|CODENAME|ID|IBAN|TRN|CONTACT|AMOUNT|DATE|ENCODED)_(\d{1,4})\]")
 
 
@@ -130,7 +131,18 @@ def apply_rank_tags(text: str, tags: dict[str, str]) -> str:
     """Insert ``(tag)`` after each tagged token."""
     if not tags:
         return text
-    return TOKEN_RE.sub(lambda m: f"{m.group(0)} ({tags[m.group(0)]})" if m.group(0) in tags else m.group(0), text)
+
+    formulas = [(f.start(), f.end()) for f in _CALC_SPAN.finditer(text)]
+
+    def tag(m: re.Match) -> str:
+        token = m.group(0)
+        if token not in tags or RANK_TAG_RE.match(m.string, m.end()):  # the model wrote a tag already
+            return token
+        if any(a < m.start() < b for a, b in formulas):  # inside the model's own <calc:> formula
+            return token
+        return f"{token} ({tags[token]})"
+
+    return TOKEN_RE.sub(tag, text)
 
 
 RANK_TAG_RE = re.compile(

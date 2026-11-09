@@ -251,6 +251,7 @@ const I18N = {
     howBuilt: "How was this built?", sawCloud: "What the cloud model saw", sysPrompt: "Agent system prompt, as sent",
     copy: "Copy", download: "Download", copied: "Copied", libraryEmpty: "No files yet. Ask Hermes for a file (a memo, a table, a report) and it appears here.",
     all: "All", documents: "Documents", sheets: "Sheets", pdf: "PDF", files_: "files", reading: "Reading locally…",
+    noAnswer: "No answer was produced for this turn. Please ask again.",
     masked: "masked", noMask: "nothing masked", localLane: "Local", cloudLane: "Cloud", ready: "Secure", notReady: "Check services",
     del: "Delete", noChats: "No chats yet", calls: "call(s)", restored: "Restored locally",
     restoredD: "Tokens in the answer were replaced with the original values on this machine; any calculations were done locally.",
@@ -267,6 +268,7 @@ const I18N = {
     howBuilt: "كيف أُعدّت هذه الإجابة؟", sawCloud: "ما رآه النموذج السحابي", sysPrompt: "تعليمات النظام كما أُرسلت",
     copy: "نسخ", download: "تنزيل", copied: "تم النسخ", libraryEmpty: "لا توجد ملفات بعد. اطلب من Hermes إعداد ملف (مذكرة أو جدول أو تقرير) ليظهر هنا.",
     all: "الكل", documents: "مستندات", sheets: "جداول", pdf: "PDF", files_: "ملفات", reading: "تُقرأ محلياً…",
+    noAnswer: "لم تُنتَج إجابة لهذا الطلب. يُرجى السؤال مرة أخرى.",
     masked: "مُخفاة", noMask: "لا شيء مُخفى", localLane: "محلي", cloudLane: "سحابي", ready: "آمن", notReady: "تحقق من الخدمات",
     del: "حذف", noChats: "لا توجد محادثات", calls: "استدعاء", restored: "استُعيدت محلياً",
     restoredD: "استُبدلت الرموز في الإجابة بالقيم الأصلية على هذا الجهاز، وأُجريت أي حسابات محلياً.",
@@ -462,7 +464,7 @@ function asstHTML(m, i) {
       <span class="tag ${r.lane}">${r.lane === "local" ? t("localLane") : t("cloudLane")} · ${esc(r.model || "")}</span>
       <span class="tag">${r.masked ? r.masked + " " + t("masked") : t("noMask")}</span>
       ${r.cost ? `<span class="tag">US$${r.cost.toFixed(4)}</span>` : ""}${r.secs ? `<span class="tag">${r.secs.toFixed(1)} s</span>` : ""}</div>` : "";
-  const body = m.error ? `<div class="err">${esc(m.error)}</div>` : m.content ? `<div class="body" dir="auto">${md(m.content)}</div>` : m.streaming ? "" : `<div class="typing"><i></i><i></i><i></i></div>`;
+  const body = m.error ? `<div class="err">${esc(m.error)}</div>` : m.content ? `<div class="body" dir="auto">${md(m.content)}</div>` : m.streaming ? "" : `<div class="err">${esc(t("noAnswer"))}</div>`;
   const actions = m.content && !m.streaming ? `<div class="actions"><button class="pillbtn" data-copy="${i}">${ICON.copy}<span>${t("copy")}</span></button>
       ${(m.meta || {}).newFiles ? m.meta.newFiles.map(f => `<a class="pillbtn" href="${f.url}" download="${esc(f.name)}">${ICON.down}<span dir="auto">${esc(f.name)}</span></a>`).join("") : ""}</div>` : "";
   return `<div class="a" data-i="${i}">${chips}${thinkHTML(m)}${body}${actions}${traceHTML(m)}</div>`;
@@ -593,10 +595,15 @@ async function submit() {
 function summarise(calls, attachments) {
   if (!calls.length) return { attachments };
   const level = LV[Math.max(0, ...calls.map(c => LV.indexOf(c.level)))];
-  const last = calls[calls.length - 1]; const local = (last.decision || "").startsWith("LOCAL") || (last.model || "").startsWith("local:");
+  const ran = calls.filter(c => c.decision), last = ran[ran.length - 1] || calls[calls.length - 1];
+  const local = (last.decision || "").startsWith("LOCAL") || (last.model || "").startsWith("local:");
+  // Each call re-masks the whole history, so summing per-call span counts counted the same values
+  // again and again ("491 masked" for nine values). Count the distinct tokens that left instead.
+  const seen = new Set(calls.flatMap(c => (c.sent_to_cloud || []).flatMap(x => x.text.match(/\[(?:PERSON|ORG|LOC|CODENAME|ID|IBAN|TRN|CONTACT|AMOUNT|DATE|ENCODED)_\d+\]/g) || [])));
+  const perCall = Math.max(0, ...calls.map(c => Object.values(c.masked_spans || {}).reduce((a, b) => a + b, 0)));
   const model = local ? (last.model || "").replace(/^local:/, "").replace(/-\d{4}-\d{2}-\d{2}$/, "") + " (Core42)" : last.model;
   return { level, lane: local ? "local" : "cloud", model, calls, attachments,
-           masked: calls.reduce((s, c) => s + Object.values(c.masked_spans || {}).reduce((a, b) => a + b, 0), 0),
+           masked: seen.size || (local ? 0 : perCall),
            cost: calls.reduce((s, c) => s + (c.cost_usd || 0), 0), secs: calls.reduce((s, c) => s + (c.duration_ms || 0), 0) / 1000 };
 }
 

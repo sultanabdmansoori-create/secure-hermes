@@ -30,9 +30,9 @@ async def live(tmp_path):
     sent: list = []
     real_stream = gw.egress.stream
 
-    async def recording_stream(messages, tools, max_tokens):
+    async def recording_stream(messages, tools, max_tokens, **kwargs):
         sent.append(messages)
-        async for ev in real_stream(messages, tools, max_tokens):
+        async for ev in real_stream(messages, tools, max_tokens, **kwargs):
             yield ev
 
     gw.egress.stream = recording_stream

@@ -15,15 +15,16 @@ Environment (2026-11-08):
 
 | Suite | Command | What it covers | Result |
 |---|---|---|---|
-| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **179 passed** (offline, about 40 s incl. LibreOffice and Whisper tests) |
+| Unit | `make test` | Rules and checksums, Arabic normalisation, vault crypto and TTL, rank tags, value parsers, policy decisions and hot reload, labels, segmentation, audit hash chain and schema, egress transports (mocked HTTP), portal backend (mocked Hermes) | **216 passed** (offline, about 40 s incl. LibreOffice and Whisper tests) |
 | Integration | (same run) | Full HTTP turn in-process with scripted Core42/Foundry fakes: masking, restore, streaming, tools, history, sessions | (included above) |
 | Property | (same run) | Restore is identical for any chunking of any stream: 400 generated cases per run (30,000 once, after it found two edge cases, §2) | (included above) |
 | Negative / failure | (same run) | Classifier down or invalid JSON, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leak, image input, tool limit, input cap, bad auth, bad session, malformed messages and tools, non-JSON | (included above) |
 | Live | `make test-live` | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local | **3 passed** (36 s) |
 | End-to-end, HTTP | `make smoke` (gateway running) | One English streamed and one Arabic non-streamed request through the HTTP server | **PASS / PASS** |
+| End-to-end, stress | `make stress` (stack running) | Browser path without the browser: portal → Hermes agent (file tools) → gateway → cloud. 10 conversations (12 turns): tables, a CSV written then edited, Arabic, calculations, follow-ups, a 25-row register, prompt injection, Open, Secret, Sovereign. Checks completion, restored facts, leaks in every receipt, call count, lane, readable instructions | **12/12** sequential, **36/36** at concurrency 4, **0 leaks** (§5) |
 | End-to-end, real Hermes | `make hermes-demo` | Hermes Agent v0.14 → gateway → GPT-6.1 Sol → restored answer in Hermes | **PASS** (see §4) |
 | End-to-end, browser | `make up`, then http://127.0.0.1:8080 | Browser → portal → Hermes API server → gateway → GPT-6.1 Sol; English and Arabic examples; privacy receipt | **PASS** (screenshots in `docs/images/`) |
-| Attachments | `make test` (`tests/test_attachments.py`) | Every file type, labels, limits, refused types, zip bombs, entity expansion, EXIF stripping, MCP path confinement, LibreOffice and Whisper | **54 of the 179** |
+| Attachments | `make test` (`tests/test_attachments.py`) | Every file type, labels, limits, refused types, zip bombs, entity expansion, EXIF stripping, MCP path confinement, LibreOffice and Whisper | **54 of the 216** |
 | Container | `docker compose build`; `docker run`, then `smoke.py --url :8788` | Image builds from the lock file; non-root, read-only root FS, healthy; EN and AR smoke tests | **PASS** (1.7 GiB RAM with GLiNER loaded) |
 
 ## 2. Quantitative evaluation on the EXP-1 set
@@ -218,3 +219,51 @@ request_id              level      level_source  decision       model_id     tok
 ```
 
 GPT-6.1 Sol never saw a name, amount, date or IBAN. The "AED 2,795,000" difference was computed locally from a `<calc: [AMOUNT_2] - [AMOUNT_1]>` formula the model wrote.
+
+## 5. End-to-end stress test through the portal and the Hermes agent (2026-11-09)
+
+The portal showed a failure the gateway-only evaluations cannot see. In Agent mode, "put the comparison in a table" ended with no answer after 37 s, 10 model calls and "491 masked". `scripts/stress.py` (`make stress`) drives the whole stack as the browser does: portal `/api/chat` → Hermes API server, with its file tools → gateway → GPT-6.1 Sol. Each turn is checked from the portal's stream and the gateway's receipts. The receipts now also carry the model's previous step as it went back out, so every outbound text is covered.
+
+| Check | Meaning |
+|---|---|
+| completed | non-empty answer, no error |
+| clean | no `[TYPE_n]` or `[withheld]` left in the answer |
+| correct | the answer contains the expected restored facts and computed numbers |
+| private | no sensitive value of the case appears in any text that left |
+| bounded | at most N model calls for the turn, none refused by the gateway |
+| lane | the expected lane. Local when cloud was expected counts as a safe fallback, not a failure |
+| prompt | the agent's instructions reached the model readable (no "the [PERSON_1]") |
+
+| Run | Build | Turns passed | Leaks | Model calls | p50 / p95 | Cost | File |
+|---|---|---|---|---|---|---|---|
+| Baseline | before ADR-23 | **4 / 12** | 0 | 26 | 4.9 s / 11.6 s | US$0.109 | `results/stress/20261109-185855.json` |
+| Final, sequential | ADR-23 | **12 / 12** | **0** | 15 | 3.6 s / 7.6 s | US$0.061 | `results/stress/20261109-192432.json` |
+| Final, concurrency 4 × 3 rounds | ADR-23 | **36 / 36** | **0** | 45 | 3.7 s / 12.2 s | US$0.182 | `results/stress/20261109-192521.json` |
+
+The intermediate runs (`20261109-190749`, `-190925`, `-191250`, `-191419`) are the ones that found the last two defects in the table below.
+
+What the stress test found, in order:
+
+| Finding | Root cause | Fix (ADR-23) and test |
+|---|---|---|
+| Agent turn wrote a CSV, rewrote it 8 times, was refused on call 10, and showed an empty answer (the portal incident; baseline `coastal-file` turn 2) | The model's header came back masked as `[ORG_5],[AMOUNT_4],[ORG_6],[ORG_7]`, and "Winner" as `[PERSON_4]`. The model "fixed" it with new header words, which were masked again | Plausibility filter for statistical spans (generic nouns, lower-case phrases, amounts without numbers). Words the model wrote are not masked again. `test_model_own_words_are_not_masked_when_they_come_back`, `test_plausible_span_drops_generic_words_and_headers` |
+| The agent's instructions reached the model as "restored for the [PERSON_1]", "If the [PERSON_1] asks" (seen in the portal's receipts) | "User home directory" in Hermes's system prompt was detected as a PERSON, and session-consistency masking then replaced every "user" | Same filter. `test_generic_words_keep_the_agent_instructions_readable` |
+| A refused turn was an empty answer with spinning dots | The gateway answered 422 at the tool limit, and Hermes's streaming API reports agent errors as an empty `stop` | Last call at the limit runs with `tool_choice: none`. The portal explains an empty answer from the gateway's error code; the page no longer spins. `test_tool_limit_ends_with_an_answer_not_an_error`, `test_portal_explains_an_empty_answer` |
+| "491 masked" for nine values | The page summed per-call span counts, and every call re-masks the whole history | Count distinct tokens that left |
+| "Put … in a table" wrote a file at all | The portal's Agent prompt listed "table" among things to save as a file | Answer in chat (Markdown tables); write files only when asked |
+| The injection refusal was shown three times, at US$0 | Foundry ends a filtered answer as `incomplete/content_filter`, which the gateway reported as `length`, so Hermes asked to continue twice | Report `content_filter`. `test_content_filter_is_not_reported_as_truncation` |
+| "The winner bid **AED** 95.43% of the higher bid" | `<calc:>` prefixed a currency to any result over amounts | Money dimensions in the calculator: amount ÷ amount is a ratio. `test_calc_ratio_of_amounts_has_no_currency` |
+| After the fixes above, the CSV edit still looped (9 calls, `patch` `[AMOUNT_6]` → `[AMOUNT_6]` 5 times) | Restored text was detected again: "AED 2,795,000" next to a "100" column read as one amount "AED 2,795,000,100", a token the model never wrote, which also shifted the rank tags to "rank 3 of 3" | **Echo memory:** each restored line is kept with the model's masked line and put back exactly when it returns, in the model's own call or in a tool result. `test_restored_csv_line_goes_back_exactly_as_the_model_wrote_it`. Same turn afterwards: **3 calls, 12 s**, every run |
+| **Privacy:** a name, IBAN or Emirates ID at the start of a line in a JSON tool result left unmasked | Hermes returns tool results as JSON. In `…\nAisha Al Suwaidi` the escape's "n" is glued to the name, so word boundaries (session terms, `\b` rules, the guard's vault match) never matched. Hermes's file tools prefix lines (`     2|`, `+`), so the stress cases did not trip it, but the document reader's MCP result (`{"result": "…\n…"}`) can | Detectors and the guard read an offset-preserving view with JSON escapes blanked. The guard also decodes `\uXXXX` for its vault match. `test_values_after_a_json_newline_are_masked`, `test_a_value_hidden_in_unicode_escapes_keeps_the_turn_local` |
+
+Other observations:
+- Two concurrent conversations that write files **with the same name** overwrite each other, because one Hermes runtime has one workspace (intermediate run `20261109-190925`: 9 calls on 2 of 3 runs). The stress test now names each run's file. Per-conversation workspaces are not built (ADR-16 trade-off).
+- The Arabic memo (with an Emirates ID) was rated Secret by the classifier and answered locally in 3 of 3 concurrent runs and 0 of 1 sequential runs. That is safe, but it costs the cloud model's quality on such turns (§3, run-to-run variance).
+- The model's CSV leaves amounts with thousands separators unquoted (`AED 61,200,000` splits into columns). That is output quality, not masking.
+
+After the fixes, the gateway-only evaluation was re-run on 16 EXP-1 items to check that the new span filters cost no recall (`results/eval-2026-11-09-quick16-adr23/`). Result: **0 / 176** gold spans leaked, recall 100%, tokens 49 / 49 exact, answers 100% (baseline 100%), p50 / p95 2.7 s / 3.8 s. The live tests (real GLiNER, Core42 and Foundry) pass 3 / 3.
+
+```bash
+make up
+make stress        # sequential, then concurrency 4 × 3 rounds; about 3 minutes, about US$0.25
+```

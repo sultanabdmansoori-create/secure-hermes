@@ -105,8 +105,8 @@ class FakeEgress:
         self.error_before_first: Exception | None = None
         self.error_after_first: Exception | None = None
 
-    async def stream(self, messages, tools, max_tokens):
-        self.calls.append({"messages": messages, "tools": tools, "max_tokens": max_tokens})
+    async def stream(self, messages, tools, max_tokens, tool_choice=None):
+        self.calls.append({"messages": messages, "tools": tools, "max_tokens": max_tokens, "tool_choice": tool_choice})
         if self.error_before_first:
             raise self.error_before_first
         events = self.script(messages) if callable(self.script) else (self.script or [TextDelta("ok")])

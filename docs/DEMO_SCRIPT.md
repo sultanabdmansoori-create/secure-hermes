@@ -18,7 +18,7 @@ Wait for "Secure Hermes is up", then open http://127.0.0.1:8080. Keep a terminal
 | 3:30 | Send **مذكرة (AR)** | Arabic works the same way: right-to-left, Arabic-Indic digits, Arabic names. |
 | 4:15 | Send **Secret label** | Level Secret, **LOCAL** lane: nothing left. Policy keeps Secret local unless the data owner approves the task type. |
 | 4:45 | Terminal: `curl -s localhost:8787/readyz` | Edit `config/policy.json`, set `"egress_enabled": false`, then send the EN memo again. It is answered locally: that is the kill switch. Set it back to `true`. |
-| 5:45 | Terminal: `make test` | 179 offline tests in about 40 s. Mention the failure tests: classifier down, NER down, provider down, guard leak. |
+| 5:45 | Terminal: `make test` | 216 offline tests in about 40 s. Mention the failure tests: classifier down, NER down, provider down, guard leak. |
 | 6:15 | `docs/EVALUATION.md` table | 0 of 840 spans leaked; 100% restoration; utility ratio 1.00; p95 3.2 s; the load-test result. Describe the defects the evaluation found and how they were fixed. |
 | 7:15 | `docs/DECISIONS.md` top table | Core42 and Foundry are stand-ins, and what that costs (third-party plaintext in the local lane). What isn't built yet. |
 | 7:45 | close | Recap and next steps: on-prem local model, document pipeline, second vendor. |

@@ -36,7 +36,7 @@ Every failure fails closed: the turn is answered by the local model or blocked, 
 | Sustained load: 20 sessions, 1 req/s, 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s |
 | Attachments: values leaked across 288 files in 6 formats | **0 / 2,464**; extraction recall 100% for Office, EN PDF and images | 0 |
 | Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | 179 offline + 3 live, all passing | |
+| Automated tests | 216 offline + 3 live, all passing | |
 
 **The two main deviations,** both decided by the team for this deliverable:
 - **Local lane:** Core42 (UAE sovereign cloud) stands in for the on-prem GPU model.
@@ -170,8 +170,8 @@ A hit with known offsets is re-masked everywhere once. A hit that can't be locat
 
 | Category | What | Count / result |
 |---|---|---|
-| Unit | Rules, checksums, folding, vault crypto/TTL, rank tags, parsers, policy, labels, segmentation, audit chain, egress transports (mocked HTTP) | part of 179 offline |
-| Integration | Full HTTP turn in-process, with scripted fakes for Core42/Foundry so every branch is deterministic | part of 179 |
+| Unit | Rules, checksums, folding, vault crypto/TTL, rank tags, parsers, policy, labels, segmentation, audit chain, egress transports (mocked HTTP) | part of 216 offline |
+| Integration | Full HTTP turn in-process, with scripted fakes for Core42/Foundry so every branch is deterministic | part of 216 |
 | Property | Streaming restore equals whole-text restore for 400 random chunkings | passes |
 | Negative / failure | Classifier down or invalid, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leaks, images, tool limit, input cap, bad auth/session/messages/tools | part of 157 |
 | Live | Real GLiNER + Core42 + Foundry | 3 / 3 |
