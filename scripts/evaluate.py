@@ -122,7 +122,7 @@ def pct(xs: list[float], q: float) -> float | None:
     if not xs:
         return None
     xs = sorted(xs)
-    return round(xs[min(len(xs) - 1, int(round(q * (len(xs) - 1))))], 1)
+    return round(xs[min(len(xs) - 1, round(q * (len(xs) - 1)))], 1)
 
 
 def summarise(rows: list[dict], base: list[dict]) -> dict:

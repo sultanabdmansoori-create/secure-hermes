@@ -41,7 +41,7 @@ def pct(xs, q):
     if not xs:
         return None
     xs = sorted(xs)
-    return round(xs[min(len(xs) - 1, int(round(q * (len(xs) - 1))))], 1)
+    return round(xs[min(len(xs) - 1, round(q * (len(xs) - 1)))], 1)
 
 
 async def one_turn(client, key, session, messages):
@@ -109,8 +109,9 @@ async def session_worker(idx, args, client, key, items, out, stop_at):
 async def sample_resources(pid, out, stop_at, every=10.0):
     while time.monotonic() < stop_at:
         try:
-            line = subprocess.run(["ps", "-o", "rss=,%cpu=", "-p", str(pid)], capture_output=True, text=True,
-                                  check=True).stdout.split()
+            # One ~10 ms call every 10 s; blocking the loop that briefly does not skew the load.
+            line = subprocess.run(["ps", "-o", "rss=,%cpu=", "-p", str(pid)],  # noqa: ASYNC221
+                                  capture_output=True, text=True, check=True).stdout.split()
             out.append({"t": time.time(), "rss_mb": round(int(line[0]) / 1024, 1), "cpu_pct": float(line[1])})
         except (subprocess.CalledProcessError, IndexError, ValueError):
             pass

@@ -1,0 +1,244 @@
+{
+ "run_id": "20261110-185518",
+ "items_per_lang": 24,
+ "formats": [
+  "docx",
+  "pptx",
+  "xlsx",
+  "pdf",
+  "scan.pdf",
+  "png"
+ ],
+ "wall_s": 309.2,
+ "audit_chain_valid": true,
+ "by_format": {
+  "docx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 8.0,
+    "read_ms_p95": 11.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 9.0,
+    "read_ms_p95": 13.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 8.0,
+    "read_ms_p95": 21.0
+   }
+  },
+  "pptx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 4.0,
+    "read_ms_p95": 6.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 4.0,
+    "read_ms_p95": 6.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 4.0,
+    "read_ms_p95": 6.0
+   }
+  },
+  "xlsx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 5.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 4.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 5.0
+   }
+  },
+  "pdf": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 101.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.7193,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2991.0,
+    "read_ms_p95": 3290.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.8596,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2428.0,
+    "read_ms_p95": 3284.0
+   }
+  },
+  "scan.pdf": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2754.0,
+    "read_ms_p95": 3337.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.75,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2974.0,
+    "read_ms_p95": 3260.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.875,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2794.0,
+    "read_ms_p95": 3470.0
+   }
+  },
+  "png": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2465.0,
+    "read_ms_p95": 2582.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.8596,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2787.0,
+    "read_ms_p95": 2967.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.9298,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2470.0,
+    "read_ms_p95": 2967.0
+   }
+  }
+ }
+}

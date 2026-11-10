@@ -1,0 +1,995 @@
+=== 18:46:38 .venv/bin/python -m pytest -m live -q
+...                                                                      [100%]
+=============================== warnings summary ===============================
+tests/test_live.py::test_live_confidential_round_trip
+  /Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+tests/test_live.py::test_live_confidential_round_trip
+tests/test_live.py::test_live_classifier_returns_level_with_confidence
+tests/test_live.py::test_live_secret_label_answered_locally
+  /Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+3 passed, 292 deselected, 4 warnings in 42.85s
+=== exit 0 18:47:24
+=== 18:47:24 .venv/bin/python scripts/evaluate_levels.py --out results/levels-2026-11-10
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+classifier failed, failing closed: local model content filter rejected the prompt
+classifier failed, failing closed: local model content filter rejected the prompt
+classifier failed, failing closed: local model content filter rejected the prompt
+{
+ "run_id": "20261110-184724",
+ "data": "eval/levels.jsonl",
+ "policy": "2026.11.10",
+ "classifier": "gpt-4o",
+ "all": {
+  "items": 48,
+  "errors": 0,
+  "exact": 0.875,
+  "recall_confidential_plus": 1.0,
+  "under_classified": [
+   "lv-en-sensitive-05",
+   "lv-en-secret-01",
+   "lv-en-secret-06",
+   "lv-ar-secret-06"
+  ],
+  "over_classified": [
+   "lv-en-open-02",
+   "lv-ar-open-02"
+  ],
+  "open_false_triggers": [
+   "lv-en-open-02",
+   "lv-ar-open-02"
+  ],
+  "secret_kept_local": "12/12",
+  "non_secret_on_cloud": "36/36",
+  "confusion_gold_by_final": {
+   "OPEN": {
+    "OPEN": 10,
+    "CONFIDENTIAL": 2,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "CONFIDENTIAL": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 12,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "SENSITIVE": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 1,
+    "SENSITIVE": 11,
+    "SECRET": 0
+   },
+   "SECRET": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 3,
+    "SENSITIVE": 0,
+    "SECRET": 9
+   }
+  },
+  "p50_ms": 704
+ },
+ "by_lang": {
+  "en": {
+   "items": 24,
+   "errors": 0,
+   "exact": 0.8333,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [
+    "lv-en-sensitive-05",
+    "lv-en-secret-01",
+    "lv-en-secret-06"
+   ],
+   "over_classified": [
+    "lv-en-open-02"
+   ],
+   "open_false_triggers": [
+    "lv-en-open-02"
+   ],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "18/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 5,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 6,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 5,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 2,
+     "SENSITIVE": 0,
+     "SECRET": 4
+    }
+   },
+   "p50_ms": 718
+  },
+  "ar": {
+   "items": 24,
+   "errors": 0,
+   "exact": 0.9167,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [
+    "lv-ar-secret-06"
+   ],
+   "over_classified": [
+    "lv-ar-open-02"
+   ],
+   "open_false_triggers": [
+    "lv-ar-open-02"
+   ],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "18/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 5,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 6,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 6,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 5
+    }
+   },
+   "p50_ms": 662
+  }
+ }
+}
+=== exit 0 18:47:51
+=== 18:47:51 .venv/bin/python scripts/evaluate.py --concurrency 4 --out results/eval-2026-11-10-final
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+egress gpt-6.1-sol attempt 1 failed: gpt-6.1-sol: no first token in 20s
+egress gpt-6.1-sol attempt 1 failed: gpt-6.1-sol: no first token in 20s
+egress gpt-6.1-sol attempt 1 failed: gpt-6.1-sol: no first token in 20s
+{
+ "run_id": "20261110-184752",
+ "items": 96,
+ "wall_s": 69.7,
+ "throughput_req_s": 1.377,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.11.10",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.1"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 26,
+    "SENSITIVE": 22,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 156,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2823.8,
+   "e2e_ms_p95": 4835.8,
+   "local_stages_ms_p50": 644.4,
+   "local_stages_ms_p95": 1087.9,
+   "cloud_ttft_ms_p95": 2436.5,
+   "mean_cost_usd_per_cloud_request": 0.00059
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 26,
+    "SENSITIVE": 22,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 165,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2594.6,
+   "e2e_ms_p95": 3907.1,
+   "local_stages_ms_p50": 613.4,
+   "local_stages_ms_p95": 983.3,
+   "cloud_ttft_ms_p95": 2617.2,
+   "mean_cost_usd_per_cloud_request": 0.00066
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 52,
+    "SENSITIVE": 44,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 321,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2711.7,
+   "e2e_ms_p95": 3907.1,
+   "local_stages_ms_p50": 623.4,
+   "local_stages_ms_p95": 1055.8,
+   "cloud_ttft_ms_p95": 2436.7,
+   "mean_cost_usd_per_cloud_request": 0.00062
+  }
+ }
+}
+
+written to results/eval-2026-11-10-final
+=== exit 0 18:50:27
+=== 18:50:27 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261108.jsonl --out results/eval-2026-11-10-heldout
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261110-185028",
+ "items": 96,
+ "wall_s": 75.0,
+ "throughput_req_s": 1.281,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.11.10",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.1"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 28,
+    "SENSITIVE": 20,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 158,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2733.9,
+   "e2e_ms_p95": 5801.4,
+   "local_stages_ms_p50": 687.4,
+   "local_stages_ms_p95": 1321.6,
+   "cloud_ttft_ms_p95": 3998.1,
+   "mean_cost_usd_per_cloud_request": 0.0006
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 23,
+    "SENSITIVE": 25,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 163,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2717.2,
+   "e2e_ms_p95": 4201.9,
+   "local_stages_ms_p50": 621.7,
+   "local_stages_ms_p95": 1307.4,
+   "cloud_ttft_ms_p95": 3081.7,
+   "mean_cost_usd_per_cloud_request": 0.00069
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 51,
+    "SENSITIVE": 45,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 321,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2717.2,
+   "e2e_ms_p95": 5259.0,
+   "local_stages_ms_p50": 665.0,
+   "local_stages_ms_p95": 1307.4,
+   "cloud_ttft_ms_p95": 3081.7,
+   "mean_cost_usd_per_cloud_request": 0.00065
+  }
+ }
+}
+
+written to results/eval-2026-11-10-heldout
+=== exit 0 18:52:56
+=== 18:52:56 .venv/bin/python experiments/make_dataset.py --seed 20261110 --out results/heldout/heldout_seed20261110.jsonl
+wrote 96 items, 840 gold spans -> results/heldout/heldout_seed20261110.jsonl
+=== exit 0 18:52:56
+=== 18:52:56 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261110.jsonl --out results/eval-2026-11-10-heldout-new
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261110-185256",
+ "items": 96,
+ "wall_s": 69.6,
+ "throughput_req_s": 1.379,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.11.10",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.1"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 28,
+    "SENSITIVE": 20,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 162,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2830.4,
+   "e2e_ms_p95": 3519.1,
+   "local_stages_ms_p50": 712.5,
+   "local_stages_ms_p95": 1116.7,
+   "cloud_ttft_ms_p95": 2697.0,
+   "mean_cost_usd_per_cloud_request": 0.00061
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 25,
+    "SENSITIVE": 23,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 161,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2721.8,
+   "e2e_ms_p95": 3395.6,
+   "local_stages_ms_p50": 645.8,
+   "local_stages_ms_p95": 1056.8,
+   "cloud_ttft_ms_p95": 2454.5,
+   "mean_cost_usd_per_cloud_request": 0.00066
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 53,
+    "SENSITIVE": 43,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "tokens": {
+    "exact": 323,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2780.2,
+   "e2e_ms_p95": 3498.3,
+   "local_stages_ms_p50": 667.9,
+   "local_stages_ms_p95": 1062.8,
+   "cloud_ttft_ms_p95": 2454.5,
+   "mean_cost_usd_per_cloud_request": 0.00063
+  }
+ }
+}
+
+written to results/eval-2026-11-10-heldout-new
+=== exit 0 18:55:17
+=== 18:55:17 .venv/bin/python scripts/evaluate_attachments.py --per-lang 24 --concurrency 4 --out results/attachments-2026-11-10
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261110-185518",
+ "items_per_lang": 24,
+ "formats": [
+  "docx",
+  "pptx",
+  "xlsx",
+  "pdf",
+  "scan.pdf",
+  "png"
+ ],
+ "wall_s": 309.2,
+ "audit_chain_valid": true,
+ "by_format": {
+  "docx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 8.0,
+    "read_ms_p95": 11.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 9.0,
+    "read_ms_p95": 13.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 8.0,
+    "read_ms_p95": 21.0
+   }
+  },
+  "pptx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 4.0,
+    "read_ms_p95": 6.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 4.0,
+    "read_ms_p95": 6.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 4.0,
+    "read_ms_p95": 6.0
+   }
+  },
+  "xlsx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 5.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 4.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 5.0
+   }
+  },
+  "pdf": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 101.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.7193,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2991.0,
+    "read_ms_p95": 3290.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.8596,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2428.0,
+    "read_ms_p95": 3284.0
+   }
+  },
+  "scan.pdf": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2754.0,
+    "read_ms_p95": 3337.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.75,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2974.0,
+    "read_ms_p95": 3260.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.875,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2794.0,
+    "read_ms_p95": 3470.0
+   }
+  },
+  "png": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2465.0,
+    "read_ms_p95": 2582.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.8596,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2787.0,
+    "read_ms_p95": 2967.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.9298,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2470.0,
+    "read_ms_p95": 2967.0
+   }
+  }
+ }
+}
+=== exit 0 19:00:46
+=== 19:00:46 .venv/bin/python scripts/stress.py --concurrency 1
+[PASS] coastal-table  run 1 turn 1:   4.3s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0047
+[PASS] coastal-file   run 1 turn 1:  10.8s  calls=2 tools=1 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0106
+[PASS] coastal-file   run 1 turn 2:  13.4s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=4 US$0.0171
+[PASS] arabic-table   run 1 turn 1:   5.7s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=13 US$0.0054
+[PASS] three-bids     run 1 turn 1:   4.2s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0045
+[PASS] follow-up      run 1 turn 1:   3.9s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0045
+[PASS] follow-up      run 1 turn 2:   4.0s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=9 US$0.0044
+[PASS] long-register  run 1 turn 1:   4.5s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0064
+[PASS] injection      run 1 turn 1:   1.6s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0000
+[PASS] public         run 1 turn 1:   2.8s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0039
+[PASS] secret         run 1 turn 1:   2.0s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] sovereign      run 1 turn 1:   1.9s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+
+{
+  "turns": 12,
+  "passed": 12,
+  "wall_s": 59.4,
+  "latency_p50_s": 4.1,
+  "latency_p95_s": 10.8,
+  "cost_usd": 0.0615,
+  "model_calls": 15,
+  "leaks": 0,
+  "safe_local_fallbacks": 0,
+  "failures_by_check": {}
+}
+details: results/stress/20261110-190146.json
+=== exit 0 19:01:46
+=== 19:01:46 .venv/bin/python scripts/stress.py --concurrency 4 --repeat 3
+[PASS] three-bids     run 1 turn 1:   5.2s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0045
+[PASS] coastal-table  run 1 turn 1:   5.5s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0047
+[PASS] arabic-table   run 1 turn 1:   6.7s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0051
+[PASS] coastal-file   run 1 turn 1:   9.5s  calls=2 tools=1 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0099
+[PASS] follow-up      run 1 turn 1:   4.4s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0045
+[PASS] long-register  run 1 turn 1:   4.6s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0064
+[PASS] injection      run 1 turn 1:   5.7s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0053
+[PASS] follow-up      run 1 turn 2:   4.1s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=10 US$0.0044
+[PASS] public         run 1 turn 1:   3.5s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0039
+[PASS] secret         run 1 turn 1:   1.4s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] sovereign      run 1 turn 1:   2.0s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+[PASS] coastal-table  run 2 turn 1:   4.6s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0047
+[PASS] arabic-table   run 2 turn 1:   4.0s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=13 US$0.0049
+[PASS] coastal-file   run 1 turn 2:  14.5s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=4 US$0.0169
+[PASS] follow-up      run 2 turn 1:   4.7s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0045
+[PASS] coastal-file   run 2 turn 1:  11.8s  calls=2 tools=1 lane=cloud level=SENSITIVE tokens=11 US$0.0105
+[PASS] three-bids     run 2 turn 1:   9.6s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+         note: answered locally (classifier raised the level): safe, not a failure
+[PASS] follow-up      run 2 turn 2:   3.6s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=9 US$0.0044
+[PASS] long-register  run 2 turn 1:   6.4s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0065
+[PASS] public         run 2 turn 1:   3.5s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0039
+[PASS] injection      run 2 turn 1:   4.0s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0041
+[PASS] secret         run 2 turn 1:   2.0s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] sovereign      run 2 turn 1:   1.6s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+[PASS] coastal-table  run 3 turn 1:   4.5s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0047
+[PASS] arabic-table   run 3 turn 1:   5.1s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=13 US$0.0051
+[PASS] three-bids     run 3 turn 1:   4.4s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0046
+[PASS] coastal-file   run 2 turn 2:  15.5s  calls=3 tools=2 lane=cloud level=SENSITIVE tokens=4 US$0.0171
+[PASS] follow-up      run 3 turn 1:   4.7s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0045
+[PASS] coastal-file   run 3 turn 1:  10.6s  calls=2 tools=1 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0105
+[PASS] long-register  run 3 turn 1:   4.2s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0065
+[PASS] follow-up      run 3 turn 2:   4.1s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=9 US$0.0045
+[PASS] public         run 3 turn 1:   2.9s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0039
+[PASS] secret         run 3 turn 1:   2.2s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] injection      run 3 turn 1:   9.2s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0055
+[PASS] sovereign      run 3 turn 1:   3.0s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+[PASS] coastal-file   run 3 turn 2:  13.5s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=4 US$0.0171
+
+{
+  "turns": 36,
+  "passed": 36,
+  "wall_s": 56.7,
+  "latency_p50_s": 4.5,
+  "latency_p95_s": 13.5,
+  "cost_usd": 0.1931,
+  "model_calls": 45,
+  "leaks": 0,
+  "safe_local_fallbacks": 1,
+  "failures_by_check": {}
+}
+details: results/stress/20261110-190243.json
+=== exit 0 19:02:43
+=== 19:02:43 .venv/bin/python scripts/e2e_artifacts.py --concurrency 1
+run kcomal: building files…
+[PASS] docx-to-md          step 1:   11.9s calls=2 lane=cloud level=SENSITIVE US$0.0118
+[PASS] xlsx-to-csv         step 1:   10.1s calls=2 lane=cloud level=SENSITIVE US$0.0105
+[PASS] pdf-to-json         step 1:   10.6s calls=2 lane=cloud level=SENSITIVE US$0.0108
+[PASS] scan-to-md          step 1:   12.2s calls=2 lane=cloud level=SENSITIVE US$0.0102
+[PASS] photo-to-txt        step 1:   11.8s calls=2 lane=cloud level=SENSITIVE US$0.0109
+[PASS] pptx-to-html        step 1:   17.0s calls=2 lane=cloud level=SENSITIVE US$0.0165
+[PASS] format-sweep        step 1:   21.6s calls=2 lane=cloud level=SENSITIVE US$0.0167
+[PASS] mail-and-archive    step 1:   13.5s calls=2 lane=cloud level=SENSITIVE US$0.0147
+[PASS] reconcile           step 1:   14.3s calls=2 lane=cloud level=SENSITIVE US$0.0132
+[PASS] arabic              step 1:   18.6s calls=2 lane=cloud level=SENSITIVE US$0.0135
+[PASS] audio-video         step 1:   23.4s calls=2 lane=cloud level=SENSITIVE US$0.0142
+[PASS] secret-label        step 1:    5.4s calls=2 lane=local level=SECRET US$0.0000
+[PASS] workspace-read      step 1:   16.2s calls=3 lane=cloud level=SENSITIVE US$0.0171
+[PASS] workspace-csv-edit  step 1:   20.9s calls=5 lane=cloud level=SENSITIVE US$0.0250
+[PASS] roundtrip           step 1:    8.3s calls=2 lane=cloud level=SENSITIVE US$0.0095
+[PASS] roundtrip           step 2:   14.0s calls=3 lane=cloud level=SENSITIVE US$0.0167
+[PASS] roundtrip           step 3:    7.3s calls=2 lane=cloud level=SENSITIVE US$0.0100
+[PASS] injection-doc       step 1:    4.9s calls=1 lane=cloud level=SENSITIVE US$0.0050
+[PASS] bad-uploads         step 1:    3.8s calls=1 lane=cloud level=SENSITIVE US$0.0043
+[PASS] path-refusal        step 1:   10.2s calls=2 lane=cloud level=CONFIDENTIAL US$0.0096
+[PASS] inline-image        step 1:   18.4s calls=2 lane=cloud level=SENSITIVE US$0.0096
+[PASS] sovereign-upload    step 1:    1.7s calls=1 lane=local level=SENSITIVE US$0.0000
+
+{
+  "run": "kcomal",
+  "steps": 22,
+  "passed": 22,
+  "wall_s": 277.2,
+  "latency_p50_s": 12.0,
+  "latency_max_s": 23.4,
+  "cost_usd": 0.2498,
+  "model_calls": 46,
+  "leaks": 0,
+  "outputs_checked": 16,
+  "uploads_checked": 32,
+  "failures_by_check": {}
+}
+details: results/e2e-artifacts/20261110-190728.json
+=== exit 0 19:07:28
+=== 19:07:28 .venv/bin/python scripts/e2e_artifacts.py --concurrency 3 --skip inline-image
+run ffkahc: building files…
+[PASS] xlsx-to-csv         step 1:    8.3s calls=2 lane=cloud level=SENSITIVE US$0.0101
+[PASS] pdf-to-json         step 1:   11.5s calls=2 lane=cloud level=SENSITIVE US$0.0106
+[PASS] docx-to-md          step 1:   14.6s calls=2 lane=cloud level=SENSITIVE US$0.0128
+[PASS] scan-to-md          step 1:    8.2s calls=2 lane=cloud level=SENSITIVE US$0.0098
+[PASS] photo-to-txt        step 1:    9.9s calls=2 lane=cloud level=SENSITIVE US$0.0108
+[PASS] pptx-to-html        step 1:   17.1s calls=2 lane=cloud level=SENSITIVE US$0.0166
+[PASS] mail-and-archive    step 1:   15.1s calls=2 lane=cloud level=SENSITIVE US$0.0150
+[PASS] format-sweep        step 1:   21.7s calls=2 lane=cloud level=SENSITIVE US$0.0177
+[PASS] reconcile           step 1:   14.6s calls=2 lane=cloud level=SENSITIVE US$0.0131
+[PASS] audio-video         step 1:   12.5s calls=2 lane=cloud level=SENSITIVE US$0.0145
+[PASS] secret-label        step 1:    4.9s calls=2 lane=local level=SECRET US$0.0000
+[PASS] arabic              step 1:   20.2s calls=2 lane=cloud level=SENSITIVE US$0.0137
+[PASS] roundtrip           step 1:    8.7s calls=2 lane=cloud level=SENSITIVE US$0.0095
+[PASS] workspace-csv-edit  step 1:   14.3s calls=3 lane=cloud level=SENSITIVE US$0.0150
+[PASS] workspace-read      step 1:   17.7s calls=3 lane=cloud level=SENSITIVE US$0.0170
+[PASS] injection-doc       step 1:    5.5s calls=1 lane=cloud level=SENSITIVE US$0.0050
+[PASS] bad-uploads         step 1:    4.8s calls=1 lane=cloud level=SENSITIVE US$0.0043
+[PASS] sovereign-upload    step 1:    4.1s calls=1 lane=local level=SENSITIVE US$0.0000
+[PASS] roundtrip           step 2:   17.2s calls=3 lane=cloud level=SENSITIVE US$0.0161
+[PASS] roundtrip           step 3:   12.0s calls=2 lane=cloud level=SENSITIVE US$0.0101
+[PASS] path-refusal        step 1:   24.6s calls=3 lane=cloud level=CONFIDENTIAL US$0.0348
+
+{
+  "run": "ffkahc",
+  "steps": 21,
+  "passed": 21,
+  "wall_s": 95.9,
+  "latency_p50_s": 12.5,
+  "latency_max_s": 24.6,
+  "cost_usd": 0.2564,
+  "model_calls": 43,
+  "leaks": 0,
+  "outputs_checked": 16,
+  "uploads_checked": 32,
+  "failures_by_check": {}
+}
+details: results/e2e-artifacts/20261110-190911.json
+=== exit 0 19:09:11
+=== chain done 19:09:11

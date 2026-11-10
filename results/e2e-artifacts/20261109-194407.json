@@ -1,0 +1,68 @@
+{
+  "args": {
+    "url": "http://127.0.0.1:8080",
+    "hermes": "http://127.0.0.1:8642",
+    "concurrency": 1,
+    "only": "docx-to-md",
+    "timeout": 600,
+    "keep": false
+  },
+  "summary": {
+    "run": "c75850",
+    "steps": 1,
+    "passed": 1,
+    "wall_s": 8.7,
+    "latency_p50_s": 8.7,
+    "latency_max_s": 8.7,
+    "cost_usd": 0,
+    "model_calls": 2,
+    "leaks": 0,
+    "outputs_checked": 1,
+    "uploads_checked": 1,
+    "failures_by_check": {}
+  },
+  "formats": {
+    "award-memo.docx": {
+      "kind": "docx",
+      "label": "CONFIDENTIAL",
+      "level": "CONFIDENTIAL",
+      "chars": 529,
+      "error": null
+    }
+  },
+  "steps": [
+    {
+      "case": "docx-to-md",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [
+        "answered locally (classifier raised the level): safe"
+      ],
+      "secs": 8.661100375000387,
+      "calls": 2,
+      "lane": "local",
+      "level": "SECRET",
+      "cost": 0,
+      "uploads": [
+        {
+          "name": "award-memo.docx",
+          "kind": "docx",
+          "label": "CONFIDENTIAL",
+          "level": "CONFIDENTIAL",
+          "chars": 529,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "brief-c75850.md",
+          "size": 1231,
+          "preview": "Decision Brief: Project Sandstorm Award\n\nProject: Project Sandstorm\nAuthority: Coastal Development Authority (internal)\n\nDecision summary\n- Winning bidder: Ostrel Dredging\n- Contract value: AED 76,155,000\n- Comparison bid: Kelvanta Services at AED 80,469,000\n- Cost difference: AED 4,314,000 cheaper "
+        }
+      ],
+      "answer": "\n\nI’ve created the file as requested: brief-c75850.md\n\nContent:\n\nDecision Brief: Project Sandstorm Award\n\nProject: Project Sandstorm\nAuthority: Coastal Development Authority (internal)\n\nDecision summary\n- Winning bidder: Ostrel Dredging\n- Contract value: AED 76,155,000\n- Comparison bid: Kelvanta Services at AED 80,469,000\n- Cost difference: AED 4,314,000 cheaper than the competing bid\n- Approving official: Fatima Al Kaabi, Director of Procurement\n- Approval date: 17 August 2027\n\nDetails\nThe Coastal Development Authority has awarded Project Sandstorm to Ostrel Dredging. Their bid of AED 76,155,000 was evaluated against an alternative bid from Kelvanta Services priced at AED 80,469,000. Ostrel Dredging’s offer is AED 4,314,000 lower than the competing proposal, representing the cost advantage realized through this award decision.\n\nThe award was reviewed and approved by Fatima Al Kaabi, Director of Procurement, on 17 August 2027. This approval confirms the selection of Ostrel Dredging as the contractor for Project Sandstorm at the stated contract value and on the terms set out in the procurement documentation.\n\nNo further exceptions or conditions are noted in the award memo beyond standard contractual and payment arrangements managed through the Authority’s normal processes."
+    }
+  ]
+}

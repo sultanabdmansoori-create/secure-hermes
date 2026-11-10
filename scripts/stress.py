@@ -181,7 +181,9 @@ async def run_turn(http: httpx.AsyncClient, base: str, runtime: str, case: Case,
     t0 = time.perf_counter()
     answer, errors, tool_ids, started = [], [], set(), time.time()
     lib_before = {x["path"] for x in (await http.get(f"{base}/api/library")).json()["items"]}
-    body = {"messages": history, "mode": case.mode, "sovereign": case.sovereign}
+    # One chat id per conversation, as the browser sends it (ADR-26).
+    conv = "st-" + hashlib.sha256(f"{case.name}|{run}|{first_user}".encode()).hexdigest()[:20]
+    body = {"messages": history, "mode": case.mode, "sovereign": case.sovereign, "conversation": conv}
     try:
         async with http.stream("POST", f"{base}/api/chat", json=body) as r:
             if r.status_code != 200:
@@ -206,7 +208,7 @@ async def run_turn(http: httpx.AsyncClient, base: str, runtime: str, case: Case,
     # The gateway's receipts for this conversation's sub-session (or, without session ids in the
     # receipts, everything since the turn started: valid at concurrency 1 only).
     recs = (await http.get(f"{base}/api/receipts", params={"since": started - 1})).json().get("requests", [])
-    sub = f"{runtime}.{hashlib.sha256(first_user.encode('utf-8')).hexdigest()[:12]}"
+    sub = f"{runtime}.c{hashlib.sha256(conv.encode('utf-8')).hexdigest()[:12]}"  # sessions.conversation_session
     if recs and "session_id" in recs[0]:
         recs = [r for r in recs if r.get("session_id") == sub]
     sent = [m["text"] for r in recs for m in (r.get("sent_to_cloud") or [])]

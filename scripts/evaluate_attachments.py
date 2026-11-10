@@ -30,6 +30,7 @@ sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "scripts"))
 
 from evaluate import present  # noqa: E402
+
 from secure_hermes.app import build_gateway  # noqa: E402
 from secure_hermes.attachments.service import render  # noqa: E402
 from secure_hermes.config import load_settings  # noqa: E402
