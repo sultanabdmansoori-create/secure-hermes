@@ -1,29 +1,55 @@
-# Demo video script (about 8 minutes)
+# Demo video script (about 9 minutes)
 
-Before recording:
+The video shows the working system end to end: browser → portal → Hermes Agent → Secure Hermes
+gateway → cloud model, with files in and out, the local lane, failure handling, the tests and the
+measured results. Every value on screen is synthetic.
+
+## Before recording
 
 ```bash
-make up
+make up            # gateway :8787, Hermes API server :8642, portal :8080 (about 30 s)
 ```
 
-Wait for "Secure Hermes is up", then open http://127.0.0.1:8080. Keep a terminal and `docs/DECISIONS.md` open. Use only the synthetic examples.
+```bash
+make demo-files    # synthetic files in var/demo: labelled Word memo, bids.csv, scan, photo, Arabic memo, tool.exe
+```
 
-| Time | Show | Say |
+- Open http://127.0.0.1:8080 and check the status dot at the bottom left says **Secure**.
+- Start from an empty chat list (delete old chats in the sidebar).
+- Keep a terminal in the repository, and `docs/EVALUATION.md`, `docs/TRACEABILITY.md` and `docs/diagrams/components.png` open.
+- Use Agent mode unless a step says otherwise.
+
+## Shot list
+
+| Time | Show | Do and say |
 |---|---|---|
-| 0:00 | Architecture diagram (`docs/diagrams/components.png`) | The problem: staff want frontier models on confidential work, and the content must not leave. The idea: mask locally, reason globally, restore by code. Point out the trust boundary and the two lanes. |
-| 0:45 | Portal, header lights | Hermes Agent, the gateway, NER and the local model are all ready. Hermes's only model provider is the gateway. |
-| 1:15 | Send **Procurement memo (EN)** | The answer names the vendor, amount and approver. The "cheaper by" figure was computed **locally** from a `<calc:>` formula. |
-| 2:00 | Receipt → **What the cloud model saw** | Every name, amount, codename, date and the IBAN is a token. Rank tags "(lower amount)" let the model compare without seeing values. Level Sensitive, cloud lane, cost about US$0.002. |
-| 3:00 | Expand **Hermes system prompt, as sent** | Even the host name and home path in Hermes's own system prompt were masked. |
-| 3:30 | Send **مذكرة (AR)** | Arabic works the same way: right-to-left, Arabic-Indic digits, Arabic names. |
-| 4:15 | Send **Secret label** | Level Secret, **LOCAL** lane: nothing left. Policy keeps Secret local unless the data owner approves the task type. |
-| 4:45 | Terminal: `curl -s localhost:8787/readyz` | Edit `config/policy.json`, set `"egress_enabled": false`, then send the EN memo again. It is answered locally: that is the kill switch. Set it back to `true`. |
-| 5:45 | Terminal: `make test` | 216 offline tests in about 40 s. Mention the failure tests: classifier down, NER down, provider down, guard leak. |
-| 6:15 | `docs/EVALUATION.md` table | 0 of 840 spans leaked; 100% restoration; utility ratio 1.00; p95 3.2 s; the load-test result. Describe the defects the evaluation found and how they were fixed. |
-| 7:15 | `docs/DECISIONS.md` top table | Core42 and Foundry are stand-ins, and what that costs (third-party plaintext in the local lane). What isn't built yet. |
-| 7:45 | close | Recap and next steps: on-prem local model, document pipeline, second vendor. |
+| 0:00 | `docs/diagrams/components.png` | **The problem:** staff want a frontier model on confidential work, and the content must not leave. **The idea:** mask locally, reason globally, restore by code. Point out the trust boundary, the two lanes, and that Core42 and Azure Foundry are **stand-ins** for the on-prem model and the Anthropic/OpenAI APIs (ADR-6, ADR-7). |
+| 0:45 | Portal home | Hermes Agent's only model provider is the gateway; the portal never holds a provider key. |
+| 1:00 | Click **Award memo**, send | The answer is a table: winner, both amounts, and "cheaper by". Chips: **Confidential · Cloud · N masked · cost · time**. |
+| 1:30 | **How was this built?** | Show exactly what GPT-6.1 saw: `[ORG_2]`, `[AMOUNT_1] (lower amount)`, `[PERSON_1]`, the IBAN as a token. The difference was computed **locally** from the model's `<calc:>` formula. This is the turn that failed before the stress test (ADR-23); it now takes about 3 s. |
+| 2:15 | **+ Files & sources** → `var/demo/award-memo.docx` and `var/demo/bids.csv` | The chips show type, pages and the **Purview label** read from the file. Ask: *"Compare the bids and save a one-page decision brief as brief.md."* |
+| 2:45 | Thinking panel | The model's reasoning, restored on this machine (ADR-21), and Hermes's tool steps (write_file) with ticks. |
+| 3:15 | The file link under the answer, then **Library** | Open `brief.md`: it holds the **real** names and amounts. Hermes's tool wrote them; the cloud model only ever wrote tokens (ADR-20). |
+| 3:45 | Upload `var/demo/scanned-award.pdf` and ask who approved the award | The scan is read by the local lane's vision model; pixels never reach the cloud model (ADR-17). |
+| 4:15 | Click **مذكرة ترسية**, send | Arabic works the same way: right-to-left, Arabic names and Arabic-Indic digits. |
+| 4:45 | Click **Secret briefing**, send | Chip: **Secret · Local**. Nothing went to the cloud model; the policy keeps Secret local unless the data owner approves the task type (ADR-5). |
+| 5:10 | Turn on **Sovereign**, ask the **Personal record** example | Answered on the local lane. Say plainly: in this build the local lane is Core42, a third-party stand-in, so only synthetic data is used. |
+| 5:40 | Upload `var/demo/tool.exe` | Refused with a clear message, before anything is read or sent. |
+| 6:00 | Terminal: `make check` | Lint, then 292 offline tests in about 40 s. Name the failure tests: classifier down or refused, NER down, provider down, guard leak, foreign session, kill-switch reset with a runtime key. |
+| 6:45 | Terminal: open `tests/test_sessions.py`, the cross-runtime test | Explain one defence end to end: a session is scoped by the key that made it, so another runtime cannot restore its tokens (ADR-26). |
+| 7:15 | `docs/EVALUATION.md` §0 | The final-build table: 0 leaked values in every run; utility ratio 1.00; p95 latency; 30-minute load at 1 req/s; the level confusion matrix. Then one finding: the level evaluation found Core42's filter refusing defence requests, which led to ADR-27. |
+| 8:15 | `docs/TRACEABILITY.md` summary | What is Completed, Partial, Modified, Simulated and Not implemented, and the biggest gaps: no pixel redaction, no egress firewall, no OIDC, stand-in models. |
+| 8:45 | Close | Recap, then next steps: an on-prem model to restore "content never leaves", image redaction, the network-level egress pin. |
 
-After recording:
+## If something goes wrong during recording
+
+| Symptom | What to do |
+|---|---|
+| Status dot red | `make down && make up`; logs in `var/gateway.log`, `var/hermes-api.log` |
+| Every answer is local | Check `config/policy.json` (`egress_enabled`). A tripped kill switch resets with the operator key: `curl -X POST -H "Authorization: Bearer $(grep ^SH_ADMIN_KEYS= .env \| cut -d= -f2)" http://127.0.0.1:8787/admin/kill-switch/reset`, or a gateway restart |
+| A turn says Core42 is unavailable | Wait and retry; nothing was sent anywhere (fail closed) |
+
+## After recording
 
 ```bash
 make down

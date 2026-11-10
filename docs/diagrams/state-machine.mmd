@@ -1,9 +1,10 @@
 stateDiagram-v2
-    [*] --> RECEIVED: auth, session, schema checks
+    [*] --> RECEIVED: auth (runtime key), session = owner + runtime + chat, JSON checks
+    RECEIVED --> BLOCKED: tool limit reached, bad messages, workspace path outside
     RECEIVED --> ATTACHMENTS_READ: image/file parts read locally into text
     ATTACHMENTS_READ --> SANITIZED
-    RECEIVED --> BLOCKED: tool limit, bad input
     RECEIVED --> SANITIZED: detect → label/rule floors → classify (Core42) → decide
+    RECEIVED --> LOCAL_ANSWERING: sanitize timeout or vault error (next turn re-classifies all, ADR-27)
     SANITIZED --> LOCAL_ANSWERING: Secret · Sovereign · classifier/NER down · kill switch
     SANITIZED --> EGRESS_CHECKED: guard clean (or re-masked once)
     SANITIZED --> LOCAL_ANSWERING: guard hit twice or unlocatable

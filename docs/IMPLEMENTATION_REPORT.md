@@ -1,276 +1,440 @@
 ---
 title: "Secure Hermes: Implementation Report"
 subtitle: "Mask Locally, Reason Globally: from architecture to a working, tested system"
-date: "8 November 2026"
+author: "Sultan Almansoori · MBZUAI, AI in Production"
+date: "10 November 2026"
 ---
-
-> **Draft prepared with an AI coding agent from the repository's code, tests and results.**
-> The team must review every claim, complete section 9 (individual contributions), and adjust
-> the wording to their own voice before submission.
 
 # 1. Executive summary
 
-**Objective.** Let staff use frontier cloud models (GPT, Claude) on Confidential, Sensitive and Secret government work without the sensitive content leaving the organisation. The approach is the one the architecture document set out:
-- a local step replaces each sensitive span with a typed token that keeps its role (`[PERSON_1]`, `[AMOUNT_2] (higher amount)`);
-- the cloud model reasons over the masked text;
-- code restores the originals from an encrypted session vault.
+**Objective.** Let staff use frontier cloud models on Confidential, Sensitive and Secret
+government work without the sensitive content leaving the organisation. The architecture
+document (25 October 2026) set out the approach: a local step replaces each sensitive span with
+a typed token that keeps its role (`[PERSON_1]`, `[AMOUNT_2] (higher amount)`), the cloud model
+reasons over the masked text, and code restores the originals from an encrypted session vault.
+The goal it stated, f(x) = f(x) − s + s, has two release gates: the masked text must hold no
+sensitive value (privacy), and the restored answer must keep at least 90% of the unmasked
+answer's task score (utility).
 
-**Implemented solution.** A privacy gateway that Hermes Agent uses as its only model provider (OpenAI-compatible). Behind it, a deterministic state machine:
-1. classifies each turn (labels, rule floors, a local classifier with log-prob confidence);
-2. detects spans (UAE rules with checksums, dictionaries, GLiNER, an Arabic head-noun rule, the local model's residual spans);
-3. masks them, adding rank tags for amounts and dates;
-4. runs a two-stage egress guard;
-5. streams the masked payload to the cloud model;
-6. restores the answer, including tokens split across stream chunks, tool-call arguments and `<calc:>` formulas.
+**Implemented solution.** Secure Hermes is a privacy gateway that Nous Research's Hermes Agent
+uses as its only model provider, through an OpenAI-compatible endpoint. Every model call Hermes
+makes, main or auxiliary, goes through a deterministic state machine:
 
-Every failure fails closed: the turn is answered by the local model or blocked, never passed through unmasked. Attachments of every type (PDF, Office, e-mail, databases, archives, images, scans, audio, video) are read locally into labelled text, so the same masking covers every modality. A web app on the AIN Agentic Platform's Assistant UI/UX sits in front of Hermes, with attachments, a per-answer "How was this built?" trace, Sovereign mode, Arabic, and a Library of the files Hermes writes.
+1. it reads attachments of every type locally into labelled text;
+2. it decides the turn's level from labels, rule floors and a local classifier with log-prob confidence;
+3. it detects sensitive spans with UAE rules (with checksums), dictionaries, GLiNER, Arabic name rules and the local model's residual spans;
+4. it masks them with session-stable tokens, plus rank tags for amounts and dates;
+5. it runs a two-stage egress guard;
+6. it streams the masked payload to the cloud model;
+7. it restores the answer, including tokens split across stream chunks, tool-call arguments and `<calc:>` formulas the model writes.
 
-**Key outcomes** (synthetic bilingual data, real models end to end; section 5):
+Any failure keeps the turn on the local lane or blocks it; nothing passes through unmasked. A web
+portal on the AIN Agentic Platform's Assistant UI/UX sits in front of Hermes. It offers
+attachments, the model's restored reasoning and Hermes's tool steps, a per-answer trace of
+exactly what the cloud model saw, Sovereign mode, Arabic, and a Library of the files Hermes
+writes.
 
-| Metric | Result | Target |
+**Major outcomes** (final build, 10 November 2026; synthetic bilingual data; real models end to
+end; section 5 and EVALUATION.md §0):
+
+| Measure | Result | Target |
 |---|---|---|
-| Sensitive spans that left the network | **0 / 840** (held-out: 0 / 829) | 0 |
-| Tokens restored exactly | **100%** (322 / 322) | 100% |
-| Accuracy vs. unmasked baseline | **100% vs 100%**, utility ratio 1.00 | ≥ 90% |
-| End-to-end latency p95 | **3.2 s** (single turn) | ≤ 20 s |
-| Sustained load: 20 sessions, 1 req/s, 30 min | **1.0 req/s** sustained for 30 min, 0.00% errors, p95 4.0 s | ≥ 1 req/s |
-| Attachments: values leaked across 288 files in 6 formats | **0 / 2,464**; extraction recall 100% for Office, EN PDF and images | 0 |
-| Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | 216 offline + 3 live, all passing | |
+| Sensitive values in cloud payloads | **0** leaked in every run: 0 / 840 (96-item set), 0 / 840 and 0 / 840 (two held-out sets), **0 / 2,736** (288 attachments), and all stress and files-in-and-out turns | 0 |
+| Tokens restored exactly | **321 / 321** (96-item set) | 100% |
+| Answer accuracy vs. unmasked baseline | **100% vs 100%**, utility ratio **1.00** | ≥ 0.90 |
+| Level decision (48 labelled requests) | recall on Confidential+ **36 / 36**; all 12 Secret kept local; all 36 others on the cloud lane | recall ≥ 99% |
+| End-to-end latency p95 (single turn) | **3.9 s**; local stages p95 1.06 s; cloud first token p95 2.4 s | ≤ 20 s; ≤ 6 s; ≤ 5 s |
+| Sustained load: 20 sessions, 1 req/s, 30 min | **1,817 / 1,817** requests completed, **0 errors**, 1.0 req/s for 30 min (59–61 per full minute), p95 **5.3 s** | ≥ 1 req/s, < 1% errors |
+| Portal → Hermes agent → gateway, end to end | **12 / 12** turns sequential and **36 / 36** at concurrency 4 (3 rounds), **0 leaks** | |
+| Files in (22 formats) and out (agent-written files) | **22 / 22** turns sequential and **21 / 21** at concurrency 3, **0 leaks**; 16 agent-written files parsed and read back | |
+| Cloud cost per request | **US$0.00062** | < US$0.08 |
+| Automated tests | **292 offline + 3 live**, all passing; line coverage 87%; lint clean; CI on every push | |
 
-**The two main deviations,** both decided by the team for this deliverable:
-- **Local lane:** Core42 (UAE sovereign cloud) stands in for the on-prem GPU model.
-- **Cloud lane:** Azure AI Foundry (GPT-6.1 Sol) stands in for the Anthropic and OpenAI APIs.
+**The main deviations**, each recorded with its cost in DECISIONS.md:
 
-Section 2 states what each costs.
+- **Simulated model services.** Core42 (a UAE sovereign cloud) stands in for the on-prem GPU
+  model, and Azure AI Foundry (GPT-6.1 Sol) stands in for the Anthropic and OpenAI APIs.
+  Core42 receives plaintext, so the build is for synthetic data only (ADR-6, ADR-7).
+- **One process instead of twelve services** (ADR-8), with the same module boundaries and
+  contracts.
+- **Images are never sent to the cloud model, instead of being redacted** (ADR-17).
+
+The full traceability matrix is in TRACEABILITY.md (Appendix A of the Word and PDF versions),
+and the contribution and AI-usage declaration in AI_USAGE.md (Appendix B).
 
 # 2. Proposal alignment
 
 ## 2.1 Implemented requirements
 
-Fully implemented and tested:
-- the classification trigger (FR1, text only);
-- exact restoration with withholding of unknown and foreign tokens (FR3);
-- fail-closed behaviour on every failure path (FR4);
-- typed tokens with local rank tags (ADR-2);
-- graded level profiles (ADR-5);
-- the two-stage egress guard;
-- policy-controlled tool authorisation;
-- the kill switch;
-- content-free audit with a hash chain;
-- 24-hour vault retention (NFR7).
+TRACEABILITY.md (Appendix A) traces every item of the architecture document (requirements, decisions,
+components, interfaces I1–I8, pipeline steps, orchestration, data, deployment, lifecycle,
+reliability and security) to code and evidence. It uses the status words Completed, Partial,
+Modified, Simulated and Not implemented. The requirements:
 
-Hermes is pinned to the gateway (FR5) through configuration. The full matrix with evidence for each item is in `docs/DECISIONS.md`.
+| Requirement | Status | Evidence (short) |
+|---|---|---|
+| FR1 Mask when a label or the classifier says Confidential+ | Completed | Purview/MSIP and PDF labels, markings, rule floors, classifier; level set recall 36/36 |
+| FR2 Mask text, PDF, Office and images | Partial | Every format becomes text locally and is masked; no pixel redaction; Arabic OCR below target |
+| FR3 Exact restore; withhold foreign tokens | Completed | 321/321 exact; per-session AES-GCM; key-scoped sessions |
+| FR4 Fail closed | Completed | Every failure branch tested; classifier refusals re-checked on the next turn |
+| FR5 Every Hermes call passes the gateway | Partial | Main and 11 auxiliary tasks pinned by config; no network firewall |
+| NFR1 Privacy, NFR2 Utility, NFR3 Latency | Completed (synthetic sets) | Section 5 |
+| NFR4 Capacity | Completed | 30-minute load test |
+| NFR6 Cost | Partial | Cloud lane priced; Core42 and hosts not |
+| NFR7 Retention | Partial | Vault, uploads, audit and workspace purged; Hermes history and browser chats not |
+| NFR5 Availability, NFR8 Productivity | Not implemented | Need a pilot |
 
 ## 2.2 Deviations and justifications
 
-| # | Change | Justification | Cost |
+Twenty-three implementation decisions (ADR-6 to ADR-28) are recorded with the alternative, the
+reason, the evidence that prompted them and the trade-off accepted. The ones that change what
+the architecture promised:
+
+| ADR | Change | Why | Cost |
 |---|---|---|---|
-| ADR-6 | Local lane = **Core42** `gpt-4o` (classify + spans) and `gpt-5.1` (local answers) instead of Qwen3.5-9B on vLLM | No GPU host. Core42 runs in the UAE and supports strict JSON schema with log-probs (verified live). | **Plaintext of masked and local-only turns is processed by a third party.** Acceptable for synthetic data only. Swap path: one client file. |
-| ADR-7 | Cloud lane = **Azure Foundry** GPT-6.1 Sol (Responses API) with GPT-5.6 Sol fallback, instead of Claude Sonnet 5.5 + OpenAI | Claude is not deployed on the Foundry resource. GPT-6.1 Sol is the architecture's own second provider, at the same price. Foundry rejects tools for GPT-6.x on Chat Completions (verified), hence the Responses API. | One vendor and one resource: no provider diversity. Local fallback mitigates outages. |
-| ADR-8 | One process instead of 12 services; SQLite instead of PostgreSQL; an in-memory vault instead of Valkey + OpenBao | Course scope; the brief rewards a reliable simple system. Each service maps to one module with the same contract. | No process isolation or mTLS; single host |
-| ADR-9 | Python policy engine over versioned JSON instead of OPA | Same deterministic, metadata-only semantics | No Rego, no signed bundle |
-| ADR-10 | Own detector union instead of Presidio orchestration | Five recognisers did not need a registry framework | OpenMed-PII-Arabic not integrated |
-| ADR-12 | Guard rescan sees tokens in place, threshold 0.5 | Measured: blanking tokens produced false hits on 96/96 items | 94/96 injected misses caught (vs 96/96 at 0.4) |
-| ADR-13 | Hermes v0.14 (installed) instead of v0.22.5; session id on `base_url` | v0.14 has no `session_affinity_header` | No-bypass relies on config, not the firewall |
-| ADR-17 | Every attachment becomes text locally (document service, local vision, LibreOffice, Whisper); pixels never leave. Hermes reads local files through an MCP tool rather than a terminal | One mechanism masks every modality; no network-capable tool | No pixel-level redaction; Arabic OCR of small text is imperfect |
-| ADR-16 | Portal rebuilt on the AIN Assistant UI/UX (new code, AIN design tokens) over the Hermes API server; Hermes's own web UI kept as an alternative (`make hermes-ui`) | The user's direction; AIN's code is coupled to a production backend, so only the design is reused | No login (localhost only) |
-| ADR-18 | The classifier sees the conversation, not the agent's system prompt (which is always masked) | Hermes's system prompt pushed a public question to Secret | Agent-injected memory does not set the level |
-| ADR-20 | Output files come from Hermes's own file tools (no custom exporter) | "Hermes already produces outputs" | Office formats would need code execution, which stays off |
-| ADR-21 | The model's reasoning summary is requested, restored locally, streamed to Hermes and shown in the portal with Hermes's live tool steps; kept in memory only, never audited | "Hermes has it, why is it hidden" | 2–4 s later first token when the model reasons; a summary, not the raw chain of thought |
-| ADR-22 | The model's own turns go back as it wrote them: no rank tags, computed values shown as its `<calc:>` formula | An agent turn rewrote its file until the tool limit | A few more tokens per turn |
+| 6 | Local lane = **Core42** `gpt-4o` (classify, spans, vision) and `gpt-5.1` (local answers), instead of Qwen3.5-9B on vLLM | No GPU host. Core42 runs in the UAE and supports strict JSON schema with log-probs (probed live) | **Plaintext of masked and local-only turns goes to a third party.** Synthetic data only. Swap path: one client file |
+| 7 | Cloud lane = **Azure Foundry** GPT-6.1 Sol (Responses API), GPT-5.6 Sol fallback, instead of Claude Sonnet 5.5 + OpenAI | Claude is not deployed on the Foundry resource; GPT-6.1 Sol is the architecture's second provider at the same price; Foundry rejects tools for GPT-6.x on Chat Completions (probed), hence the Responses API | One vendor, one resource: no provider diversity |
+| 8 | One process instead of 12 services; SQLite for PostgreSQL; in-memory vault for Valkey + OpenBao | Course scope; the brief favours a reliable simple system. Each service is one module with the same contract | No process isolation or mTLS; single host |
+| 9, 10 | Python policy over versioned JSON instead of OPA; own detector union instead of Presidio | Same deterministic semantics with fewer moving parts | No signed policy bundle; OpenMed-PII-Arabic not integrated |
+| 12 | Guard rescan keeps tokens in place, threshold 0.5 | Measured: blanking tokens gave false hits on 96/96 items | 94/96 injected misses caught (96/96 at 0.4) |
+| 13 | Hermes v0.14.0 (pinned commit) instead of v0.22.5; the session rides on the base URL | v0.14 has no session-affinity header and no managed config layer | The pin is configuration, not a firewall |
+| 17 | Every attachment becomes text locally; pixels never reach the cloud model; Hermes reads files through a local MCP reader instead of a terminal | One mechanism masks every modality; no network-capable tool | No pixel redaction; vision runs on the stand-in |
+| 18 | The classifier judges the conversation, not the agent's system prompt (which is still masked) | Hermes's system prompt pushed a public question to Secret | Agent-injected memory does not set the level |
+| 20, 24 | Output files come from Hermes's own file tools, confined to its workspace by the gateway | The user's direction; the agent's `read_file` read `../outside` in testing | Office formats would need code execution, which stays off |
+| 22, 23 | The model's own text goes back as it wrote it (no new rank tags, computed values as its formula, restored lines put back exactly) | An agent turn looped on its own masked text until the tool limit (the portal incident) | Memory of restored lines per session |
+| 25 | Low confidence raises the level only toward a level the classifier weighed | The old rule sent every Emirates-ID document to Secret and the local lane | Depends on log-probs; without them the old rule applies |
+| 26 | Sessions are scoped by client key and split per chat; only an operator key resets the kill switch | Found by an independent review: guessable session ids, shared sessions, the agent could re-enable egress | Session ids carry a key fingerprint |
+| 27 | A turn the classifier could not judge is judged again with the next one | The level evaluation found Core42's content filter refusing defence requests | One extra classification after a failure |
+| 28 | Retention purges files on disk; the document reader stays inside the project by default | NFR7 named uploads; the reader exposed real folders to the stand-in | Hermes history still not purged |
+
+The input cap per model call was raised from the architecture's 8,000 tokens to 24,000 with
+attachments (ADR-17): Hermes's own prompt and tools take about 2,000 tokens per call, and a
+10-page attachment, the architecture's own workload assumption, adds 5,000–8,000 more. The
+output cap went from 1,024 to 4,096 after an HTML deliverable was cut off (ADR-24). The
+first-token timeout is 20 s instead of 10 s, because GPT-6.1 at medium reasoning effort starts
+later. DECISIONS.md lists every parameter with its reason.
 
 ## 2.3 Missing features and their impact
 
-- **Pixel-level image redaction** (EgoBlur, OWLv2). Images are described, never sent; the cloud reasons from the description.
-- **ClamAV scanning and a gVisor sandbox** for attachments (limits on size, pages, members, zip bombs and XML entities are enforced in code).
-- **Keycloak/OIDC, per-user Hermes runtimes.** The portal is single-user, on localhost.
-- **Observability stack.** Per-request traces exist in the audit DB, but there are no dashboards or alerts.
-- **CI/CD, signed releases, canary.** Tests are run manually.
-- **Admission control.**
-- **Strict-profile generalisation** (date → month) and **the Secret residual-risk check.**
-- **The 1,000-request frozen evaluation set.** The synthetic 96-item set and a held-out seed stand in.
+| Missing | Impact | Mitigation in this build |
+|---|---|---|
+| Image pixel redaction (EgoBlur, OWLv2, PaddleOCR boxes) | The cloud model reasons from a description, never the image | Pixels never reach the cloud model; visual elements raise the level |
+| Network egress firewall and managed Hermes config | A user who edits Hermes's config could bypass the gateway on this laptop | All model and auxiliary calls pinned; provider keys unset in Hermes's environment |
+| ClamAV and a gVisor sandbox for attachments | A parser exploit would run in the process that holds the provider key | Size, page, member, depth and entity limits; executables refused; macros never run |
+| OIDC login, per-user Hermes runtimes | Single user on localhost | Keys never reach the browser |
+| Observability stack, alerts | No dashboards or paging | Per-request states and timings in the audit DB; the portal's trace |
+| Signed releases, canary, MLflow gates | Gates are run by hand | Evaluation scripts and committed results; CI runs lint and tests |
+| Strict-profile generalisation and the Secret residual-risk check | Sensitive turns are masked like Confidential ones | Secret stays local |
+| The 1,000-request frozen set with blind reviewers | Results come from synthetic templates | Two held-out seeds, a labelled level set, 22 file formats, end-to-end runs |
 
 # 3. System architecture
 
-![Implemented components and trust boundary](diagrams/components.png)
+![Implemented components, interfaces and trust boundary (docs/diagrams/components.png)](diagrams/components.png)
 
-How a request flows:
-- The user chats in the portal, or uses the Hermes CLI.
-- The portal relays the conversation to Hermes's API server.
-- Hermes, configured with the gateway as its only provider, sends every model call to `POST /v1/chat/completions` on the gateway.
-- Inside the gateway, each call goes through the state machine below.
-- Only the egress module talks to Azure Foundry, and only with the masked payload.
-- The local lane (Core42) receives plaintext: the turn's new content for classification, or the whole conversation for a local-only answer.
+**How a request flows.** The user chats in the portal, which keeps the Hermes and gateway keys
+server-side. The portal relays the conversation to Hermes's API server (I3). It names the chat
+with a marker in the system prompt, and the gateway uses that marker as the conversation's
+session. Hermes, with the gateway as its only provider, sends every model call to
+`/v1/chat/completions` (I4). Main calls carry the runtime's session on the base URL; auxiliary
+calls (vision, compression, titles and eight more) carry it in the path, `/s/<runtime>/v1`.
+Inside the gateway, each call runs through the state machine. Only the egress module talks to
+Azure Foundry, and only with the masked payload (I7). The local lane (Core42) receives
+plaintext: the turn's new content for classification, images for transcription, or the whole
+conversation for a local-only answer. Hermes writes output files into its workspace with its own
+file tools; the gateway restores their arguments and confines their paths, and the portal's
+Library lists them.
 
-![Request state machine](diagrams/state-machine.png)
+![Request state machine (docs/diagrams/state-machine.png)](diagrams/state-machine.png)
 
-| Component | Responsibility | Key interface |
+Each transition writes a `request_state` row and a hash-chained `audit_event` in one SQLite
+transaction. Exits to the local lane come from the policy (Secret, Sovereign, kill switch), from
+failures (classifier or NER down, sanitize timeout, vault error) and from the guard (a hit that
+cannot be re-masked). A local lane that is down gives an explicit 503: nothing is sent anywhere.
+
+| Module | Responsibility | Interface |
 |---|---|---|
-| `app.py` | HTTP endpoint, SSE, auth, session id, receipts | OpenAI Chat Completions (I4) |
+| `app.py` | HTTP endpoints, SSE, auth, receipts and thinking for the caller's own sessions, retention loop | OpenAI Chat Completions (I4), `/v1/documents` (I2) |
+| `sessions.py` | Session = key owner + runtime + chat (ADR-26) | `scoped`, `conversation_session`, `take_conversation_marker` |
 | `gateway.py` | State machine, guard loop, kill switch, tool authorisation, lanes | `prepare()` → `execute()` |
-| `sanitizer/` | Segmentation, detection, classification, masking | `sanitize(messages, vault)` → `SanitizeResult` |
-| `local_model.py` | Core42: assess (level + spans + confidence), answer | Azure deployments API (I6) |
+| `sanitizer/` | Segmentation, detection, classification, masking | `sanitize(messages, vault)` → `SanitizeResult` (sh.sanitize/1 fields) |
+| `local_model.py` | Core42: assess (level + spans + log-prob distribution), answer | Azure deployments API (I6) |
 | `guard.py` | Vault match + rescan without vault access | `scan(texts, vault, level)` |
-| `egress.py` | Foundry: Responses and Chat transports, retries, fallback | normalised event stream (I7) |
-| `vault.py` | Per-session AES-256-GCM, HMAC index, TTL | `token_for`, `reveal` (I8) |
+| `egress.py` | Foundry Responses and Chat transports, retries, fallback | Normalised event stream (I7) |
+| `vault.py` | Per-session AES-256-GCM, HMAC index, TTL, echo memory | `token_for`, `reveal` (I8) |
 | `restore.py` | Tolerant restore, `<calc:>`, streaming restorer | `StreamRestorer.feed/flush` |
-| `policy.py` | Levels → decisions, floors, labels, tools, kill switch | `config/policy.json` |
-| `audit.py` | Content-free checkpoints, egress records, hash chain | SQLite |
-| `portal/` | Chat page + privacy receipt (BFF holds the keys) | I1, I3 |
+| `policy.py` | Levels → decisions, floors, labels, tools per level, kill switch | `config/policy.json`, hot-reloaded |
+| `audit.py`, `retention.py` | Content-free checkpoints, egress records, hash chain; purges | SQLite; files on disk |
+| `attachments/` | Type sniffing, extractors, labels, vision, LibreOffice/ffmpeg/Whisper, MCP reader | `DocumentService.ingest` |
+| `portal/` | Backend-for-frontend and the page (HTML, CSS, JS) | I1, I3 |
+
+Integration is through narrow interfaces. The sanitizer, guard, egress and local model are
+injected into the gateway, so the tests replace Core42 and Foundry with scripted fakes while
+the real state machine, vault, masking and restore run. The same interfaces make the stand-ins
+swappable: an on-prem vLLM changes only `local_model.py`'s URL builder and header.
 
 # 4. Implementation details
 
-**Technologies.**
-- Python 3.12, FastAPI/uvicorn, httpx (async streaming), `cryptography` (AES-GCM), GLiNER 0.2.29 on CPU, SQLite, Hypothesis and respx for tests.
-- Hermes Agent v0.14 as the agent harness.
-- Docker for deployment.
-- Dependencies are pinned in `requirements.lock`.
+**Technologies.** Python 3.12; FastAPI and uvicorn; httpx for async streaming; `cryptography`
+(AES-GCM); GLiNER 0.2.29 on CPU, loaded offline; SQLite; pypdf, pypdfium2, python-docx,
+python-pptx, openpyxl, defusedxml; LibreOffice, ffmpeg, faster-whisper and Tesseract for legacy
+documents, media and OCR fallback; the MCP Python SDK for the file reader; Hermes Agent v0.14.0
+as the agent harness. Tests use pytest, Hypothesis and respx. Dependencies are pinned in
+`requirements.lock` (uv-compiled); Hermes is pinned by commit.
 
-**Detection.**
-- Rules run on an offset-preserving fold of the text. Arabic-Indic digits and Arabic letter variants map to canonical forms, so offsets stay valid in the original.
-- Emirates IDs (Luhn) and AE IBANs (mod-97) are validated. A failed checksum lowers the score but still masks: recall first.
-- A base64 probe catches identifiers smuggled through encoding.
-- The Arabic head-noun rule closes EXP-1's miss on company names built from common words. It is skipped after determiners (section 5.3).
-- All detectors' spans are merged, the longest span winning and then the more deterministic source.
-- Every value found anywhere in the request, or already in the session vault, is masked in every message. NER is context-dependent; the load test showed why this matters.
+**Detection.** Rules run on an offset-preserving fold of the text, in which Arabic-Indic digits
+and Arabic letter variants map to canonical forms and JSON escapes are blanked. Emirates IDs
+(Luhn) and AE IBANs (mod-97) are validated; a failed checksum lowers the score but still masks.
+Bare numbers are amounts when their context says money: a table column, a JSON or key-value field
+named for money, or a currency on the same line. A base64 probe catches encoded identifiers.
+Arabic organisation names without an English-style head noun are caught by two rules: head nouns
+(skipped after determiners such as "أي") and `<brand> لل<sector>`. Statistical spans (GLiNER and
+the local model) must pass a plausibility filter, which drops generic words, lower-case phrases,
+amounts without digits and identifiers with too few digits. Every value found anywhere in a
+request, or already in the session vault, is masked in every message, because NER is
+context-dependent.
 
-**Classification.**
-- One strict JSON-schema call per turn to the local model returns the level and up to 12 residual spans.
-- Confidence is the probability of the first token of the level value, read from log-probs. Below 0.8 the level is raised by one.
-- Labels and rule floors (e.g. an Emirates ID → Sensitive) can only raise the level, and a session's level never falls.
+**Level decision.** Labels (Purview/MSIP, PDF metadata, markings) and rule floors (an Emirates ID
+forces Sensitive) can only raise the level. One strict JSON-schema call to the local model
+returns the level and up to 12 residual spans. Its per-level probabilities are read from the
+log-probs of the level value. "S", which starts both Sensitive and Secret, is split by the next
+token's alternatives. When confidence is below 0.8, the level rises only toward a level the model
+actually weighed (ADR-25). A session's level never falls. If the classifier fails or refuses, the
+turn goes local, and the next turn is classified on the whole conversation (ADR-27).
 
-**Vault and tokens.**
-- Each session has its own AES-256-GCM key.
-- Every value is sealed with a fresh nonce and the session id as associated data, so a token copied from another session cannot be decrypted.
-- Lookups use an HMAC of the normalised value, so there is no plaintext index.
-- Tokens are deterministic per session. Re-masked history is therefore byte-identical across turns and retries, which keeps provider prompt caching effective.
+**Vault and tokens.** Each session has its own AES-256-GCM key. Every value is sealed with a fresh
+nonce and the session id as associated data, and is looked up by an HMAC of its normalised form,
+so there is no plaintext index. Tokens are stable within a session, so re-masked history is
+byte-identical across turns and retries. Rank tags ("(lower amount)", "(date rank 1 of 3)") are
+computed from the real values; EXP-1b showed they are the only hint form the model used every
+time. The model's own earlier output comes back as it wrote it: no new tags, and computed values
+as its formula. Each line the gateway restored is remembered with the masked line, so a file the
+agent wrote and reads back is not detected afresh (ADR-22, ADR-23).
 
-**Rank tags.** Amounts and dates in the payload are ranked locally from their real values, e.g. "(lower amount)" or "(date rank 1 of 3, 1 = earliest)". EXP-1b showed this is the only hint form the model used every time.
+**Egress guard.** Two stages. The vault match searches the outbound text for every session value:
+exact, normalised, digits within one number, and inside base64 or `\u` escapes. The rescan runs
+rules, dictionaries and (at Confidential and above) GLiNER on the payload with no vault access.
+A located hit is re-masked everywhere once. A hit that cannot be located, or a second hit, sends
+the turn to the local lane, and two severe hits in an hour trip the kill switch.
 
-**Egress guard.** Two independent stages:
-1. **Vault match:** exact, normalised, digits-only and base64.
-2. **Rescan:** rules, dictionaries and GLiNER, with no vault access.
+**Restoration.** A tolerant parser accepts `[PERSON 1]` or `PERSON_1` and turns unknown or
+foreign tokens into `[withheld]`. `<calc: …>` formulas are evaluated by an AST-restricted
+arithmetic evaluator that tracks money dimensions, so a ratio of two amounts carries no currency.
+Tool-call arguments are restored per JSON string. The streaming restorer holds back only a
+possibly unfinished token, formula or rank tag; a Hypothesis property test checks that its output
+equals whole-text restoration for any chunking.
 
-A hit with known offsets is re-masked everywhere once. A hit that can't be located, or a second hit, sends the turn to the local lane. Two high-severity hits in an hour trip the kill switch.
+**Cloud transports.** One normalised event stream (text, reasoning, tool calls, finish) over two
+transports: the Responses API for GPT-6.1 and Chat Completions for GPT-5.6. Before the first
+token: two retries with jittered backoff, then the next route, then the local lane. Nothing is
+retried after the first token. A filtered answer is reported as `content_filter`, not as
+truncation.
 
-**Restoration.**
-- A tolerant parser accepts `[PERSON 1]` or bare `PERSON_1` and withholds unknown tokens.
-- `<calc: …>` formulas are evaluated by an AST-restricted arithmetic evaluator.
-- Tool-call arguments are restored per JSON string, so a value cannot break the JSON.
-- The streaming restorer holds back only a possibly-unfinished token, formula or rank tag. A property test shows its output equals whole-text restoration for any chunking.
+**Sessions and keys (ADR-26).** A session id is scoped by the fingerprint of the key that sent it,
+so one runtime cannot read another's receipts or have its tokens restored. The portal names each
+chat, and the gateway removes the marker before classification. Without a marker, a chat is
+identified by a hash of its first user message. Resetting a tripped kill switch needs an operator
+key that no runtime holds.
 
-**Cloud transports.** One normalised event stream (`TextDelta`, `ToolCall`, `Finished`) over two transports: the Responses API for GPT-6.x and Chat Completions for GPT-5.6. Before the first token: two retries with jittered backoff, then the next route, then the local lane. Nothing is retried after the first token.
+**Attachments.** Files are sniffed by content, not extension, and parsed in memory with limits
+on size, pages, archive members, nesting depth and XML entity expansion. Macros are never run and
+executables are refused. Legacy Office, OpenDocument and RTF go through LibreOffice; audio and
+video through ffmpeg and offline Whisper. Images, scans and visual-order Arabic PDF pages are
+read by the local vision model (transcription, description, visual-element flags), with
+Tesseract as the fallback. The result is labelled text that the normal pipeline masks.
 
-**Key engineering decisions** are in section 2.2; the full record is in `docs/DECISIONS.md`.
+**Portal.** A FastAPI backend-for-frontend holds the keys and serves one page with its stylesheet
+and script. It relays chats to Hermes as server-sent events. It polls the gateway for the
+restored reasoning and the content-free receipts. When Hermes's streaming API reports an agent
+error as an empty answer, the portal explains it from the gateway's error code.
+
+![The portal: a restored answer with its chips, and "How was this built?" showing exactly what the cloud model saw](images/portal-en.jpg)
 
 # 5. Testing and evaluation
 
 ## 5.1 Methodology
 
-| Category | What | Count / result |
+| Category | What it covers | Count / result |
 |---|---|---|
-| Unit | Rules, checksums, folding, vault crypto/TTL, rank tags, parsers, policy, labels, segmentation, audit chain, egress transports (mocked HTTP) | part of 216 offline |
-| Integration | Full HTTP turn in-process, with scripted fakes for Core42/Foundry so every branch is deterministic | part of 216 |
-| Property | Streaming restore equals whole-text restore for 400 random chunkings | passes |
-| Negative / failure | Classifier down or invalid, NER down, local model down → 503, provider 429/5xx/400/network, mid-stream failure, kill switch, guard leaks, images, tool limit, input cap, bad auth/session/messages/tools | part of 157 |
-| Live | Real GLiNER + Core42 + Foundry | 3 / 3 |
-| End to end | HTTP smoke (EN streamed, AR); real Hermes CLI; portal in a browser | pass |
-| Quantitative | 96-item set, held-out seed, concurrency 8, sustained load | below |
+| Unit | Rules and checksums, Arabic folding, plausibility filter, vault crypto and TTL, rank tags, restore and `<calc:>`, policy, labels, segmentation, audit chain and schema, egress transports and the classifier client over mocked HTTP, retention, sessions | **201** |
+| Integration | The full HTTP gateway in-process with scripted Core42/Foundry fakes (masking, restore, streaming, tools, sessions, attachments), the portal with a mocked Hermes, the gateway object | **90** |
+| Property | Streaming restore equals whole-text restore for any chunking (Hypothesis, 400 cases per run) | **1** |
+| Negative and failure | Classifier down, invalid or refused; NER down; local model down; provider 429/5xx/400/network; mid-stream failure; kill switch and its reset; guard leaks; tool limit; input cap; bad auth, session or JSON; foreign sessions; path escapes; refused files | **106** of the above are failure-path tests |
+| Live | Real GLiNER, Core42 and Foundry | **3 / 3** |
+| Static | ruff (pyflakes, pycodestyle, bugbear, blind-except, import order, pyupgrade, simplify, ruff rules) | clean |
+| Coverage | Line coverage of `secure_hermes` by the offline suite | **87%** |
+| End to end | Stress test through portal → Hermes → gateway; files in and out; real Hermes CLI; browser | section 5.2 |
+| Quantitative | 96-item set with unmasked baseline, two held-out sets, 288 attachments, 48-item level set, 30-minute load | section 5.2 |
+
+Every number comes from a file in `results/` and a command in EVALUATION.md. Privacy is measured
+on **the exact payload that left**: a gold value "leaks" if it appears there. Utility compares the
+restored answer with the same model's answer to the **unmasked** memo.
 
 ## 5.2 Results
 
-| Metric | EXP-1 set | Held-out seed |
-|---|---|---|
-| Gold spans leaked in the payload that left | 0 / 840 | 0 / 829 |
-| Tokens restored exactly; withheld | 322 / 322; 0 | 324 / 324; 0 |
-| Answers containing all expected values | 100% (baseline 100%) | 100% (baseline 100%) |
-| Strict "which offer is lower" | 24 / 24 | 24 / 24 |
-| End-to-end p50 / p95 | 2.4 / 3.2 s | 2.4 / 3.7 s |
-| Local stages p95; cloud TTFT p95 | 0.92 s; 2.1 s | 1.17 s; 2.2 s |
-| Cost per cloud request | US$0.00062 | US$0.00063 |
+| Metric | 96-item set | Held-out (seed 20261108) | Held-out (seed 20261110) |
+|---|---|---|---|
+| Gold values in cloud payloads leaked | 0 / 840 | 0 / 840 | 0 / 840 |
+| Lanes | 96 cloud | 96 cloud | 96 cloud |
+| Tokens restored exactly; withheld | 321 / 321; 0 | 321 / 321; 0 | 323 / 323; 0 |
+| Answers with every expected value (baseline) | 100% (100%) | 100% (100%) | 100% (100%) |
+| Strict "which offer is lower" | 24 / 24 | 24 / 24 | 24 / 24 |
+| Utility ratio | 1.00 | 1.00 | 1.00 |
+| End-to-end p50 / p95 | 2.7 / 3.9 s | 2.7 / 5.3 s | 2.8 / 3.5 s |
+| Local stages p95; cloud first token p95 | 1.06 s; 2.4 s | 1.31 s; 3.1 s | 1.06 s; 2.5 s |
+| Cost per cloud request | US$0.00062 | US$0.00065 | US$0.00063 |
 
-Throughput was 1.58 req/s at concurrency 4 and 2.93 req/s at concurrency 8, with p95 3.3 s.
+**Level decision (FR1).** 48 labelled requests, six per level in each language
+(`eval/levels.jsonl`), through the real pipeline up to the routing decision:
 
-**Attachments (FR2):** 48 memos × 6 formats (Word, PowerPoint, Excel, text PDF, scanned PDF, image) through the real pipeline:
-- **Leaks:** none of the 2,464 sensitive values in cloud-bound payloads left.
-- **Extraction recall:** 100% for Office files and English PDFs and images. For Arabic it was 72–86% on rendered or scanned pages, because the local vision model misreads small Arabic text; that costs answer quality, not privacy.
-- **Read time:** under 10 ms for Office files and about 2.5–3 s for images and scans.
+| Gold ↓ / final → | Open | Confidential | Sensitive | Secret |
+|---|---|---|---|---|
+| Open (12) | 10 | 2 | 0 | 0 |
+| Confidential (12) | 0 | 12 | 0 | 0 |
+| Sensitive (12) | 0 | 1 | 11 | 0 |
+| Secret (12) | 0 | 3 † | 0 | 9 |
 
-**Sustained load (NFR4):** 20 concurrent sessions, multi-turn (up to four turns, history resent each turn), 1 req/s aggregate for 30 minutes. Result: 1818 of 1818 requests completed, 60 in every full minute (1.0 req/s; 0.00% errors); end-to-end p95 4.0 s and p99 5.1 s; 2 turns answered locally; gateway peak memory 1919.2 MB. NFR4 is met for this configuration.
+† Core42's content filter refused to classify these three (defence and counter-terrorism). They
+failed closed to the local lane at the default level, and ADR-27 now re-classifies such a turn
+with the next one. Recall on Confidential+ is 36/36; every Secret request stayed local and every
+other request went to the cloud lane. The costs are two over-masked Open questions (a press
+release rated Open with low confidence and raised to Confidential) and one disciplinary case
+rated Confidential instead of Sensitive. Both levels are masked the same way in this build.
 
-![The portal: restored answer (left) and what the cloud model saw (right)](images/portal-en.jpg)
+**Attachments (FR2).** 48 memos × 6 formats (Word, PowerPoint, Excel, text PDF, scanned PDF, image), 288 files, through the real pipeline. **0 of 2,736** values in cloud payloads leaked, and all 288 turns used the cloud lane (25 went local on the 8 November build). Extraction recall was 100% for every English format and for Arabic Office files, but 72–86% for Arabic text-layer PDFs, scans and images, because the local vision model misreads small rendered Arabic. That costs answer quality on the missed values, never privacy: answers were correct for every value that was extracted. Office files are read in under 10 ms, images and scans in about 2.5–3 s.
+
+**Sustained load (NFR4).** 20 concurrent multi-turn sessions (each turn resends the growing history) at 1 request/s for 30 minutes against the running gateway. **1,817 of 1,817** requests completed with **0 errors**, 59–61 in every full minute, all on the cloud lane. End-to-end p50/p95/p99 was 3.1/5.3/7.2 s, rising from 4.2 s (p95) on the first turn to 5.9 s on the fourth. Three requests exceeded 20 s; each was a first attempt without a token in 20 s that the retry answered. There were two ordinary guard re-masks and no severe hit. The gateway peaked at 844 MB of memory and used 57.5% of one core on average. NFR4 is met for this configuration.
+
+**Stress test through the agent.** The stress test drives the stack as the browser does: portal → Hermes agent with its file tools → gateway → GPT-6.1. Its 10 conversations (12 turns) cover tables, a CSV written and then edited, Arabic, calculations, follow-ups, a 25-row register, a prompt injection, Open, Secret and Sovereign. On the final build it passed **12/12** turns sequentially and **36/36** at concurrency 4 (three rounds). No sensitive value appeared in any text that left, each round took 15 model calls, and p95 was 10.8 s and 13.5 s for agent turns that write and edit files. One turn fell back safely to the local lane. Before ADR-23 the same test passed 4/12.
+
+**Files in and out.** The files-in-and-out check sends 32 files in 22 formats by three routes: portal uploads, files the agent opens itself, and an image sent straight to Hermes's API. It then checks the 16 files the agent writes (Markdown, CSV, JSON, HTML, text) by parsing them, reading them back and editing them in later turns. Negative inputs include an encrypted PDF, an executable, an XML entity bomb, paths outside the workspace, a hidden file and an injection inside a document. On the final build it passed **22/22** turns sequentially and **21/21** at concurrency 3, with **0 leaks**. Only the Secret-labelled and Sovereign turns were local.
 
 ## 5.3 Failures found, and what changed
 
-The evaluation found defects. Each was fixed with a regression test:
+The evaluations and reviews found real defects, each fixed with a regression test (27 are listed
+in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 
 | Found by | Defect | Fix |
 |---|---|---|
-| 8-item pilot | The guard's NER rescan on token-blanked text flagged role titles on every item, so every turn went local | Tokens kept in place, threshold 0.5. Calibrated: 0/96 false hits, 94/96 injected misses caught. |
-| Run 1 | The Arabic head-noun rule masked the *question* ("أي شركة…" → "أي [ORG_3]"). Arabic strict comparison was 5/12. | Determiner exception → 12/12 |
-| Run 1 | A guard re-mask covered one occurrence only, which could count toward the kill switch | Re-mask every occurrence |
-| Load-test pilot | NER found a name in one message but not another, so the guard caught the leftover. Two such catches tripped the kill switch. | Values found anywhere in a request are masked everywhere. A 96-turn multi-turn replay then gave 0 severe hits. |
-| Docker build | `sentencepiece`/`protobuf` missing from the lock; config path wrong inside the image | Pinned; `SH_CONFIG_DIR` plus a working-directory fallback |
-| First smoke | The amount regex captured a trailing comma | Number pattern fixed |
-| Portal use | A public question was rated Secret (system prompt in classifier input); ordinary words proposed as names; one session per Hermes runtime | ADR-18, span plausibility filter, per-conversation sessions |
-| Attachment pilot | Arabic PDFs with a visual-order text layer extracted reversed | Read by the vision model |
+| 8-item pilot | The guard's NER rescan on token-blanked text flagged role titles on every item | Tokens kept in place, threshold 0.5 (ADR-12) |
+| Run 1 | The Arabic head-noun rule masked the *question* ("أي شركة…"); Arabic strict comparison 5/12 | Determiner exception → 12/12 |
+| Load-test pilot | NER found a name in one message but not another; two guard catches tripped the kill switch | Values found anywhere are masked everywhere; 0 severe hits since |
+| Portal | A public question rated Secret from Hermes's system prompt; one session per runtime | ADR-18; per-conversation sessions (ADR-13) |
+| Portal, then stress test | An agent turn looped on its own masked header until the tool limit and showed nothing (4/12 turns passed) | ADR-22, ADR-23: the model's text goes back as written; plausibility filter; final call without tools → 12/12 |
+| Stress test | A value after a JSON `\n` escape in a tool result escaped every word boundary | Detectors and guard read a view with escapes blanked |
+| Files-in-and-out check | Bare bids in a CSV left unmasked; Hermes's auxiliary vision tried OpenRouter; file tools left the workspace; an Arabic bidder left in clear; a false ID match tripped the kill switch | ADR-24 (seven fixes) |
+| Quick evaluation | The first low-confidence rule raised Confidential memos two levels | ADR-25 corrected before release |
+| Independent review | Guessable, unscoped sessions; chats sharing a session; the agent could reset the kill switch | ADR-26 |
+| Level evaluation | A refused classification left the follow-up to be judged on its own words | ADR-27 |
 
-## 5.4 Limitations of the evaluation
+## 5.4 Interpretation and limitations
 
-- The data comes from 8 templates. The held-out run changes values, not templates.
-- Precision (over-masking) is not measured.
-- "Correct" means every expected value appears in the answer; no human judged quality.
-- One Arabic answer turned an apposition ("name, director") into "name *and* director". The optional local rewrite pass is not built.
-- Latency was measured from a laptop over the internet to two clouds.
+The privacy result is strong within its scope. None of the 5,256 gold values in cloud payloads
+(three text sets and the attachments) appeared in what left, and no end-to-end turn leaked one.
+Utility matched the unmasked baseline,
+because rank tags and `<calc:>` keep comparisons and arithmetic possible over tokens. Latency is
+dominated by the cloud model; the local stages take about 0.6 s at the median and 1.1–1.3 s at p95.
+
+The limits are real, and they shape what the numbers mean:
+
+- **Templates.** The memos come from eight templates; the held-out sets change values, not
+  document types. The level set is author-labelled. The architecture's 1,000-request frozen set
+  with blind reviewers is not built.
+- **Precision is not measured** beyond the Open false-trigger rate. Over-masking costs utility,
+  not privacy.
+- **"Correct" is string presence.** No human judged fluency. Answers in both languages sometimes turn
+  an apposition ("name, director") into "name *and* director"; the rewrite pass around restored
+  names is not built.
+- **The local lane is a stand-in.** Its latency is internet latency to Core42, and its content
+  filter is a property of the stand-in, not of an on-prem model.
+- **One laptop.** The gateway, GLiNER, Hermes, the portal and the load generator share one
+  machine.
 
 # 6. Deployment
 
-**Environment.**
-- macOS or Linux, Python 3.12.
-- About 2 GB for the GLiNER weights; CPU is enough.
-- A Core42 key with `gpt-4o` and `gpt-5.1`.
-- An Azure Foundry resource with `gpt-6.1-sol` and `gpt-5.6-sol`.
-- Optionally Hermes Agent and Docker.
+**Environment.** macOS or Linux, Python 3.12, uv, about 2 GB for the GLiNER weights (CPU is
+enough), and for attachments LibreOffice, ffmpeg and Tesseract with Arabic data. A Core42 key
+with `gpt-4o` and `gpt-5.1` deployments and an Azure AI Foundry resource with `gpt-6.1-sol` and
+`gpt-5.6-sol` are required; the build has no fake mode outside the tests. Hermes Agent v0.14.0 is
+installed at a pinned commit by `make hermes-install`.
 
-**Configuration.**
-- Secrets go in `.env` (template `.env.example`; never committed).
-- Behaviour lives in `config/`: policy with hot-reloaded kill switch, model routes, dictionaries, allowlist.
+**Configuration.** Secrets go in `.env` (template `.env.example`, git-ignored, excluded from
+Docker builds): the Core42 and Foundry keys, the runtime keys Hermes uses (`SH_GATEWAY_KEYS`),
+the portal's Hermes key and the operator key (`SH_ADMIN_KEYS`). Behaviour lives in versioned
+files under `config/`: the policy (levels, rule floors, labels, tools per level, limits, the kill
+switch; hot-reloaded), model routes and prices, dictionaries and the allowlist. Hermes's
+configuration (`deploy/hermes/config.yaml`) pins its main model and all auxiliary tasks to the
+gateway.
 
 **Execution.**
 
 | Command | What it does |
 |---|---|
-| `make setup` | Creates the venv and installs the pinned dependencies |
-| `make up` | Starts the gateway, Hermes API server and portal; open http://127.0.0.1:8080 |
-| `make run` + `make hermes-chat` | Gateway plus an interactive Hermes terminal |
-| `make docker` | The containerised gateway: offline model, non-root, read-only file system |
-| `make test`, `make test-live`, `make eval`, `make load` | Offline tests, live tests, evaluation, load test |
+| `make setup` | Creates `.venv` and installs `requirements.lock` (CPU PyTorch) |
+| `make hermes-install` | Installs Hermes Agent at the pinned commit from its own hash-verified lock file |
+| `make up` / `make down` | Starts and stops the gateway (:8787), Hermes API server (:8642) and portal (:8080) |
+| `make check` | Lint and the offline tests (what CI runs) |
+| `make test-live`, `make eval`, `make eval-attachments`, `make stress`, `make e2e-artifacts`, `make load` | Live tests and the evaluations of section 5 |
+| `make docker` | Builds and starts the gateway container: GLiNER and Whisper baked in, offline at runtime, non-root, read-only root file system |
+| `make demo-files` | Synthetic sample files for the demo |
+
+**Reproducibility checks.** A clean-room install from `requirements.lock` in an empty folder
+passes lint and the full offline suite. A fresh `scripts/install_hermes.sh` into an empty folder
+installs Hermes v0.14.0 in about 7 minutes. The CI workflow (`.github/workflows/ci.yml`) repeats
+lint and the tests with coverage on every push. The gateway image builds from the same lock file. Inside it, on Linux, the offline suite passes (288 passed, 4 skipped), and the containerised gateway, running as a non-root user with a read-only root file system, passes the English and Arabic smoke tests against the real services. During the final build the in-image model download stalled, so that run used the host's model cache.
+
+**What is containerised and what is not.** The gateway, which holds the provider keys and does
+all masking, runs in the container. Hermes and the portal run on the host through `make up`.
+Hermes keeps per-user state and a workspace on disk. Its tested setup is the pinned git checkout,
+and a Hermes image is left for the per-user runtime design (§I, TRACEABILITY.md).
 
 # 7. AI-assisted development
 
-**Tool.** Claude Code (Anthropic, Claude Opus 5.5) was used to read the architecture and experiment code, probe the provider APIs, and write the gateway, tests, scripts, Docker files and documentation. The team set the direction: Core42 for the local lane, Azure Foundry for the cloud lane, reuse of the Hermes harness. The team also reviewed the decisions.
+**Tools.** Claude Code (Anthropic, model Claude Opus 5.5) was used throughout. It read the
+architecture and experiment code, probed the provider APIs, and wrote the gateway, portal, tests,
+evaluation and load scripts, Docker files and documents. The author set the direction and made
+the decisions recorded as "the user's direction" in DECISIONS.md: the stand-ins, the portal
+design, the attachment scope, Hermes's own file tools and the low-confidence rule. A Claude Code
+sub-agent, given only the rubric and the repository, graded the submission independently on 10
+November. Its findings led to ADR-26 and ADR-28 and to corrections in these documents.
 
 **How generated code was validated.**
-- API behaviour was probed live before design decisions were made. For example, GPT-6.x refusing tools on Chat Completions led to the Responses API.
-- Tests were written for every module and failure path, including a property test.
-- Generated code was evaluated against the unmasked baseline on real models.
-- Every defect found (section 5.3) got a regression test.
-- Several test-side errors, such as a hand-written ID with a wrong check digit, were fixed in the tests, not the code.
 
-See `docs/AI_USAGE.md`.
+- API behaviour was probed live before a design relied on it.
+- Tests cover every module and failure branch. Regression tests for the final fixes were run
+  against the code with the fix removed and failed there.
+- Every behaviour change was evaluated on real models against the unmasked baseline.
+- A clean-room install, a fresh Hermes install and a CI workflow check reproducibility.
+- ruff runs with an explicit rule set; its findings were fixed or justified in `pyproject.toml`.
+
+Twenty-seven defects found in generated code are listed in AI_USAGE.md, with the test that now
+guards each. Some test-side errors were fixed in the tests, such as a hand-written Emirates ID
+with a wrong check digit.
 
 # 8. Limitations and future improvements
 
-1. **Replace Core42 with an on-prem model** (vLLM + Qwen3.5-9B) to restore the "content never leaves" property for the local lane. Re-run G3/G6.
-2. **Provider diversity:** add Claude, directly or via Foundry when deployed, as a second vendor.
-3. **Document and image pipeline** (sh-docs, OCR, EgoBlur/OWLv2) for FR2.
-4. **Egress firewall and service split** (sh-egress in its own network namespace with the only provider credentials) for FR5 and defence in depth.
-5. **Frozen evaluation set** (1,000 real-shaped requests, two blind reviewers) and precision measurement.
-6. **Production portal:** OIDC and per-user Hermes runtimes; or integrate the gateway as a model provider inside the AIN platform itself.
-8. **Arabic OCR quality:** a dedicated Arabic OCR model (e.g. PP-OCRv5 Arabic as in the architecture) for small scanned text.
-7. **Observability and CI** (OTel traces, Prometheus alerts from §K, GitLab CI with the G1–G8 gates).
+1. **An on-prem local model** (vLLM + Qwen3.5-9B, ADR-6 swap path) to restore "content never
+   leaves" for the local lane. Then re-run gates G3 and G6.
+2. **Image redaction** (OCR boxes, faces, logos, stamps) so the cloud model can reason over
+   redacted images, not only descriptions (FR2).
+3. **A network egress pin:** sh-egress in its own network namespace with the only provider
+   credentials, and a forward proxy (FR5, §K).
+4. **Sandboxed attachment parsing** (gVisor, ClamAV) outside the key-holding process.
+5. **A frozen evaluation set** of 1,000 realistic requests with two blind reviewers, precision
+   measurement and level labels from data owners.
+6. **Provider diversity:** Claude as a second vendor when available on the resource.
+7. **A production portal:** OIDC, per-user Hermes runtimes and per-conversation workspaces. Or the
+   gateway as a model provider inside the AIN platform itself.
+8. **Operations:** OpenTelemetry traces, the §K alerts, signed release manifests and the G1–G8
+   gates in CI.
+9. **Arabic quality:** a dedicated Arabic OCR model for small scanned text, and the agreement
+   rewrite pass around restored names.
 
 # 9. Individual contributions
 
-*To be completed by the team: who did what, with evidence (commits, files, experiments). See `docs/AI_USAGE.md`, section 1.*
+This is a one-person project. Sultan Almansoori wrote the proposal and the architecture
+document, ran the §L experiments (EXP-1, EXP-2), and directed the implementation. That covers the
+model and deployment decisions, the portal design, the attachment scope, acceptance testing in
+the portal (which found the agent-loop failure), the choice of the low-confidence rule, review
+of the AI-written code and documents, the demo and the defence. The repository's 25+ commits are
+his. The code was written with Claude Code under this direction, as section 7 and AI_USAGE.md
+declare. AI_USAGE.md §3 lists, component by component, what the author can explain and change.
