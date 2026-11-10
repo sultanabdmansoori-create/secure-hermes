@@ -1,0 +1,23 @@
+# Keep secrets, local state and large local artefacts out of the build context.
+.env
+.env.*
+!.env.example
+.git
+.github
+.venv
+models
+var
+results
+experiments
+docs
+tests
+scripts
+**/__pycache__
+**/*.pyc
+.pytest_cache
+.ruff_cache
+.hypothesis
+*.egg-info
+*.db
+*.db-wal
+*.db-shm

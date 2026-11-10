@@ -1,12 +1,16 @@
 PY ?= .venv/bin/python
 
-.PHONY: setup up down test test-live run portal smoke stress eval eval-quick eval-attachments load docker hermes-demo hermes-chat hermes-ui diagrams clean
+.PHONY: setup hermes-install demo-files up down test test-live lint coverage check run portal smoke stress e2e-artifacts evidence eval eval-quick eval-attachments eval-levels load docker hermes-demo hermes-chat hermes-ui diagrams report clean
 
-setup:            ## create the venv and install pinned dependencies
+setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
-	VIRTUAL_ENV=.venv uv pip install -r requirements.lock
+	VIRTUAL_ENV=.venv uv pip install -r requirements.lock \
+	  --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 	VIRTUAL_ENV=.venv uv pip install -e . --no-deps
 	@test -f .env || (cp .env.example .env && echo "created .env from .env.example: fill in the keys")
+
+hermes-install:   ## install Hermes Agent at the pinned commit (v0.14.0) from its own uv.lock
+	scripts/install_hermes.sh
 
 up:               ## start gateway + Hermes API server + portal, then open http://127.0.0.1:8080
 	scripts/up.sh
@@ -14,11 +18,22 @@ up:               ## start gateway + Hermes API server + portal, then open http:
 down:             ## stop what `make up` started
 	scripts/down.sh
 
+demo-files:       ## synthetic sample files for the demo (labelled Word, spreadsheet, CSV, scan, photo, Arabic) in var/demo
+	$(PY) scripts/demo_files.py
+
 test:             ## offline tests (fakes for Core42/Foundry; no network, no model download)
 	$(PY) -m pytest
 
 test-live:        ## tests that call the real Core42 + Azure Foundry endpoints and load GLiNER
 	$(PY) -m pytest -m live -v
+
+lint:             ## ruff lint (rules and exceptions in pyproject.toml)
+	$(PY) -m ruff check secure_hermes tests scripts
+
+coverage:         ## offline tests with line coverage of the secure_hermes package
+	$(PY) -m pytest --cov --cov-report=term
+
+check: lint test  ## what CI runs: lint, then the offline tests
 
 run:              ## start only the gateway on 127.0.0.1:8787
 	$(PY) -m secure_hermes.app
@@ -33,7 +48,14 @@ stress:           ## end-to-end stress test through portal + Hermes agent + gate
 	$(PY) scripts/stress.py --concurrency 1
 	$(PY) scripts/stress.py --concurrency 4 --repeat 3
 
-eval:             ## full 96-item evaluation (real endpoints; about 2 minutes)
+e2e-artifacts:    ## files in (uploads, agent reads, inline image) and out (agent-written files), end to end (needs `make up`)
+	$(PY) scripts/e2e_artifacts.py --concurrency 1
+	$(PY) scripts/e2e_artifacts.py --concurrency 3 --skip inline-image
+
+evidence:         ## every evaluation of docs/EVALUATION.md §0 in sequence (needs `make up`; ~1 h 15 min)
+	scripts/evidence.sh
+
+eval:             ## full 96-item evaluation (real endpoints; about 3 minutes)
 	$(PY) scripts/evaluate.py --concurrency 4
 
 eval-quick:       ## 16-item evaluation
@@ -41,6 +63,9 @@ eval-quick:       ## 16-item evaluation
 
 eval-attachments: ## attachments: 48 memos x 6 file formats through the real pipeline (~15 min)
 	$(PY) scripts/evaluate_attachments.py --per-lang 24 --concurrency 4
+
+eval-levels:      ## FR1: the 48-item labelled level set through the real classifier and policy (~30 s)
+	$(PY) scripts/evaluate_levels.py
 
 load:             ## NFR4 load test: 20 sessions, 1 req/s, 30 minutes (needs a running gateway)
 	$(PY) scripts/loadtest.py --sessions 20 --rate 1 --minutes 30 --pid $$(lsof -ti tcp:8787 -sTCP:LISTEN)
@@ -62,6 +87,9 @@ diagrams:         ## render docs/diagrams/*.mmd to SVG and PNG (needs mermaid-cl
 	  mmdc -q -i docs/diagrams/$$n.mmd -o docs/diagrams/$$n.svg -b white; \
 	  mmdc -q -i docs/diagrams/$$n.mmd -o docs/diagrams/$$n.png -b white -s 2; \
 	done
+
+report:           ## build the report .docx (+ .pdf with LibreOffice): report, matrix and AI-usage appendices; needs pandoc
+	scripts/build_report.sh
 
 clean:
 	rm -rf .pytest_cache var/*.db results/pilot

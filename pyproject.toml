@@ -14,7 +14,7 @@ dependencies = [
     # sh-docs: attachments of every type (ADR-17)
     "pillow==13.0.0",
     "pypdf==7.0.0",
-    "pypdfium2==5.15.1",
+    "pypdfium2==5.14.0",
     "python-docx==1.2.0",
     "python-pptx==1.0.2",
     "openpyxl==3.1.5",
@@ -52,6 +52,8 @@ dev = [
     "reportlab==5.1.0",
     "arabic-reshaper==3.1.0",
     "python-bidi==0.6.12",
+    "ruff==0.17.4",
+    "pytest-cov==7.1.0",
 ]
 
 [project.scripts]
@@ -67,7 +69,7 @@ build-backend = "setuptools.build_meta"
 include = ["secure_hermes*"]
 
 [tool.setuptools.package-data]
-"secure_hermes.portal" = ["static/*.html"]
+"secure_hermes.portal" = ["static/*.html", "static/*.css", "static/*.js"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -82,3 +84,29 @@ addopts = "-m 'not live'"
 [tool.ruff]
 line-length = 120
 target-version = "py312"
+extend-exclude = ["experiments"]  # the §L experiments as submitted with the architecture document
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "BLE", "I", "UP", "SIM", "RUF", "ASYNC"]
+ignore = [
+    "RUF001", "RUF002", "RUF003",  # Arabic letters and "×" in strings and comments are intended
+    "RUF005",                      # list concatenation reads more plainly in test data
+    "RUF012",                      # class-level constant tables, never mutated
+    "SIM105",                      # an explicit try/except names the error it skips
+    "SIM905",                      # a word list as one "a b c".split() string stays readable
+    "SIM103",                      # a run of guard clauses ending in `return True` reads as a checklist
+]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests and evaluation scripts carry memos and JSON payloads as data; those lines read best unbroken.
+# The package itself is held to 120 columns. Tests also build fixture files with blocking subprocesses.
+"tests/*" = ["E501", "ASYNC221"]
+"scripts/*" = ["E501"]
+
+[tool.coverage.run]
+source = ["secure_hermes"]
+omit = ["secure_hermes/attachments/mcp_server.py"]  # runs inside Hermes; covered by the e2e check
+
+[tool.coverage.report]
+show_missing = false
+skip_covered = false

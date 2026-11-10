@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
 WORKDIR /app
 # Dependencies first, so a code change does not reinstall PyTorch.
 COPY requirements.lock ./
-RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
+RUN pip install --timeout 120 --retries 5 --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
 
 # Pre-fetch the NER model into the image, then forbid network model loads at runtime.
 RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1')" \

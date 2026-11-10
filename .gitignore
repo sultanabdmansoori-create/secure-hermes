@@ -9,3 +9,5 @@ var/
 *.db-shm
 *.egg-info/
 .hypothesis/
+.coverage
+.ruff_cache/
