@@ -8,8 +8,17 @@ import pytest
 import respx
 
 from secure_hermes.config import AzureEndpoint
-from secure_hermes.egress import (SURROGATE_CONTRACT, CloudEgress, EgressFailed, Finished, ReasoningDelta, RouteSelected,
-                                  TextDelta, ToolCall, to_responses_input)
+from secure_hermes.egress import (
+    SURROGATE_CONTRACT,
+    CloudEgress,
+    EgressFailed,
+    Finished,
+    ReasoningDelta,
+    RouteSelected,
+    TextDelta,
+    ToolCall,
+    to_responses_input,
+)
 
 from .conftest import CLOUD_MODELS
 

@@ -47,6 +47,10 @@ class SessionVault:
     created_at: float = field(default_factory=time.time)
     last_used: float = field(default_factory=time.time)
     max_level: Level = Level.OPEN  # session levels only ever rise
+    # Set when a turn could not be classified (classifier down or refused, sanitize timeout): its
+    # content's level is unknown, so the next turn is classified on the whole conversation, not
+    # only its new messages (ADR-27). Cleared by a successful classification.
+    classify_all_next: bool = False
     _by_token: dict[str, _Entry] = field(default_factory=dict, repr=False)
     _by_mac: dict[bytes, str] = field(default_factory=dict, repr=False)
     _counters: dict[str, int] = field(default_factory=dict, repr=False)
@@ -66,7 +70,7 @@ class SessionVault:
     ECHO_MIN: ClassVar[int] = 6  # shorter restored lines are not worth matching
 
     @classmethod
-    def new(cls, session_id: str) -> "SessionVault":
+    def new(cls, session_id: str) -> SessionVault:
         return cls(session_id=session_id, _key=AESGCM.generate_key(bit_length=256), _mac_key=os.urandom(32))
 
     def _mac(self, span_type: str, value: str) -> bytes:
@@ -127,13 +131,14 @@ class SessionVault:
         if restored == masked:
             return
         r_lines, m_lines = restored.split("\n"), masked.split("\n")
-        pairs = list(zip(r_lines, m_lines)) if len(r_lines) == len(m_lines) else [(restored, masked)]
+        pairs = list(zip(r_lines, m_lines, strict=True)) if len(r_lines) == len(m_lines) else [(restored, masked)]
         for r, m in pairs:
             if r == m or len(r.strip()) < self.ECHO_MIN:
                 continue
             mac = hmac.new(self._mac_key, b"echo\x00" + r.encode("utf-8"), hashlib.sha256).digest()
             nonce = os.urandom(12)
-            ct = AESGCM(self._key).encrypt(nonce, json.dumps([r, m], ensure_ascii=False).encode(), self.session_id.encode())
+            plain = json.dumps([r, m], ensure_ascii=False).encode()
+            ct = AESGCM(self._key).encrypt(nonce, plain, self.session_id.encode())
             with self._lock:
                 self._echo[mac] = (len(r), nonce, ct)
                 while len(self._echo) > self.ECHO_CAP:

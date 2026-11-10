@@ -13,14 +13,16 @@ class Level(IntEnum):
     SECRET = 3
 
     @classmethod
-    def parse(cls, value: str) -> "Level":
-        """Parse a level name case-insensitively. Raises ValueError on unknown names."""
+    def parse(cls, value: str) -> Level:
+        """Parse a level name case-insensitively. Raises ValueError on unknown names or non-strings."""
+        if not isinstance(value, str):
+            raise ValueError(f"classification level must be a name, not {type(value).__name__}")
         try:
             return cls[value.strip().upper()]
         except KeyError as exc:
             raise ValueError(f"unknown classification level: {value!r}") from exc
 
-    def raised(self, steps: int = 1) -> "Level":
+    def raised(self, steps: int = 1) -> Level:
         """Return the level `steps` above this one, capped at SECRET."""
         return Level(min(int(self) + steps, int(Level.SECRET)))
 

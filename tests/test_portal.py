@@ -78,7 +78,7 @@ async def test_chat_rejects_bad_input(portal, body, status):
 async def test_receipts_proxy_uses_server_side_key(portal):
     r = await portal.get("/api/receipts?since=0")
     assert r.json()["requests"][0]["level"] == "SENSITIVE"
-    page = (await portal.get("/")).text
+    page = (await portal.get("/")).text + (await portal.get("/static/portal.js")).text
     assert "gw-secret" not in page and "hermes-secret" not in page and "How was this built?" in page
 
 
@@ -125,3 +125,23 @@ async def test_library_lists_and_serves_hermes_workspace_files(portal_ws):
 @pytest.mark.parametrize("path", ["../outside.txt", ".secret.env", "/etc/passwd", "reports"])
 async def test_library_refuses_paths_outside_or_hidden(portal_ws, path):
     assert (await portal_ws.get("/api/library/file", params={"path": path})).status_code == 404
+
+
+async def test_each_chat_names_its_gateway_session(portal):
+    """ADR-26: the chat id rides in the system prompt as [[SH-CONV:<id>]]; the gateway takes it out."""
+    SENT.clear()
+    await portal.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}], "conversation": "c-42"})
+    assert SENT[-1]["messages"][0]["content"].startswith("[[SH-CONV:c-42]]\n")
+    bad = await portal.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}],
+                                               "conversation": "../../etc]]"})
+    assert bad.status_code == 422
+
+
+async def test_page_assets_are_served_and_nothing_else(portal):
+    page = await portal.get("/")
+    assert '<script src="/static/portal.js"></script>' in page.text
+    js = await portal.get("/static/portal.js")
+    assert js.status_code == 200 and js.headers["content-type"].startswith("text/javascript") and "I18N" in js.text
+    assert (await portal.get("/static/portal.css")).headers["content-type"].startswith("text/css")
+    assert (await portal.get("/static/index.html")).status_code == 404
+    assert (await portal.get("/static/..%2Fapp.py")).status_code == 404

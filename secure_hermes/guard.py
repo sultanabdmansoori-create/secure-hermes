@@ -14,8 +14,8 @@ after normalisation) sends the turn to the local-only lane.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Callable
 
 from .levels import Level
 from .masking import RANK_TAG_RE, TOKEN_RE
@@ -29,6 +29,7 @@ from .vault import SessionVault
 
 _ID_TYPES = {"ID", "IBAN", "TRN", "CONTACT"}
 _UNICODE_ESCAPE = re.compile(r"\\u([0-9a-fA-F]{4})")
+_NUMBER_RUN = re.compile(r"\d(?:[ ./_-]?\d)*")
 
 
 @dataclass(frozen=True)
@@ -74,7 +75,11 @@ class EgressGuard:
             if not text:
                 continue
             view = blank_escapes(text)  # a JSON escape is a word boundary, not part of a word
-            folded, normed, digits = fold_ci(view), norm(view), digits_only(view)
+            folded, normed = fold_ci(view), norm(view)
+            # Digits per number-like run ("784 1990 1234567 6", "AE07-0331…"), not of the whole text:
+            # joined across the text, a short ID's digits ("e2e 841138" -> 2841138) turned up wherever a
+            # "2" preceded "841138", and two such false hits tripped the kill switch (e2e, 2026-11-09).
+            runs = [digits_only(m.group(0)) for m in _NUMBER_RUN.finditer(view)]
             decoded = " ".join(norm(d) for _, _, d in find_base64(text))
             if "\\u" in text:  # a value hidden in JSON \\uXXXX escapes: found, but not locatable
                 decoded += " " + norm(_UNICODE_ESCAPE.sub(lambda m: chr(int(m.group(1), 16)), text))
@@ -86,7 +91,7 @@ class EgressGuard:
                 n = norm(original)
                 d = digits_only(original)
                 if (_bounded_find(normed, n) or (decoded and n in decoded)
-                        or (span_type in _ID_TYPES and len(d) >= 7 and d in digits)):
+                        or (span_type in _ID_TYPES and len(d) >= 7 and any(d in r for r in runs))):
                     hits.append(GuardHit(i, None, "vault", span_type))
         return hits
 

@@ -39,7 +39,7 @@ class RestoreStats:
     calc_failed: int = 0
     tokens_seen: list[str] = field(default_factory=list)
 
-    def merge(self, other: "RestoreStats") -> None:
+    def merge(self, other: RestoreStats) -> None:
         self.exact += other.exact
         self.repaired += other.repaired
         self.withheld += other.withheld

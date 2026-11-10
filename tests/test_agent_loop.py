@@ -19,8 +19,9 @@ from secure_hermes.portal.app import conversation_session, create_portal_app
 from secure_hermes.sanitizer.pipeline import plausible_span
 from secure_hermes.vault import SessionVault
 
-from .conftest import chat, headers
-from .test_egress import RESPONSES, egress as make_egress, sse
+from .conftest import chat, headers, sid
+from .test_egress import RESPONSES, sse
+from .test_egress import egress as make_egress
 from .test_portal import CFG
 
 MEMO = ("Memo: The Coastal Development Authority awarded the contract to Oryx Gate Facilities for AED 58,405,000, "
@@ -81,7 +82,7 @@ async def test_model_own_words_are_not_masked_when_they_come_back(client, fakes,
     sent = json.dumps(egress.calls[-1]["messages"], ensure_ascii=False)
     assert sent.count("Falconry Index") == 2  # in the model's own call and in the tool result, as it wrote it
     assert "Oryx Gate Facilities" not in sent and "58,405,000" not in sent  # real values are still masked
-    assert not [o for _, _, o in gateway.vaults.get("s1").items() if o == "Falconry Index"]
+    assert not [o for _, _, o in gateway.vaults.get(sid("s1")).items() if o == "Falconry Index"]
 
 
 async def test_same_words_from_the_user_are_still_masked(client, fakes):
@@ -141,12 +142,12 @@ async def test_tool_limit_final_call_without_text_says_so(client, fakes):
 
 
 async def test_receipts_carry_session_error_code_and_the_models_last_step(client, fakes, gateway):
-    _, _, egress = fakes
+    _, _, _egress = fakes
     r = await client.post("/v1/chat/completions", json={"messages": _rounds(9), "tools": TODO}, headers=headers())
     assert r.status_code == 422
     await client.post("/v1/chat/completions", json={"messages": _rounds(2), "tools": TODO}, headers=headers())
-    recs = gateway.session_receipts("s1")
-    assert recs[0]["session_id"] == "s1" and recs[0]["error_code"] == "SH_TOOL_LIMIT"
+    recs = gateway.session_receipts(sid("s1"))
+    assert recs[0]["session_id"] == sid("s1") and recs[0]["error_code"] == "SH_TOOL_LIMIT"
     assert recs[1]["error_code"] is None
     assert recs[1]["sent_to_cloud"][0] == {"role": "assistant", "text": "todo({})"}
 
@@ -218,7 +219,7 @@ async def test_values_after_a_json_newline_are_masked(client, fakes):
 
 
 async def test_a_value_hidden_in_unicode_escapes_keeps_the_turn_local(client, fakes):
-    _, _, egress = fakes
+    _, _, _egress = fakes
     out = json.dumps({"result": "وافق خالد الشامسي على الترسية"})  # ensure_ascii: \u escapes
     msgs = [{"role": "user", "content": "مذكرة: وافق خالد الشامسي على عقد أنظمة لؤلؤة الصحراء."},
             {"role": "assistant", "content": None, "tool_calls": [
@@ -265,3 +266,242 @@ def test_rank_tags_are_not_doubled_or_put_inside_formulas():
     assert apply_rank_tags("[AMOUNT_1] (lower amount) and [AMOUNT_2]", tags) == \
         "[AMOUNT_1] (lower amount) and [AMOUNT_2] (higher amount)"
     assert apply_rank_tags("<calc: [AMOUNT_2] - [AMOUNT_1]>", tags) == "<calc: [AMOUNT_2] - [AMOUNT_1]>"
+
+
+# ---------------------------------------------------------------- output cut off at the token limit
+
+async def test_cut_off_tool_call_becomes_a_notice_not_an_empty_turn(client, fakes):
+    """E2E artifacts check, 2026-11-09: an HTML one-pager longer than the output cap arrived as
+    write_file arguments cut off mid-JSON; Hermes replaced them with {} and the turn ended empty."""
+    _, _, egress = fakes
+    egress.script = [ToolCall("c1", "write_file", '{"path": "onepager.html", "content": "<!DOCTYPE html><html'),
+                     Finished("length", 10, 1024)]
+    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+                          headers=headers())
+    choice = r.json()["choices"][0]
+    assert "tool_calls" not in choice["message"] and choice["finish_reason"] != "tool_calls"
+    assert "cut off at the output limit" in choice["message"]["content"]
+
+
+async def test_cut_off_tool_call_on_the_local_lane(client, fakes):
+    from secure_hermes.levels import Level
+
+    _, local, _ = fakes
+    local.level = Level.SECRET
+    local.answer_text = ""
+    local.answer_tool_calls = [{"id": "c1", "type": "function",
+                                "function": {"name": "write_file", "arguments": '{"path": "note.md", "content": "Win'}}]
+    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+                          headers=headers())
+    assert r.headers["x-sh-lane"] == "local"
+    choice = r.json()["choices"][0]
+    assert "tool_calls" not in choice["message"] and "cut off" in choice["message"]["content"]
+    assert choice["finish_reason"] == "stop"
+
+
+async def test_complete_tool_calls_still_pass(client, fakes):
+    _, _, egress = fakes
+    egress.script = [ToolCall("c1", "write_file", '{"path": "a.md", "content": "[ORG_2] won."}'),
+                     Finished("tool_calls", 10, 5)]
+    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+                          headers=headers())
+    choice = r.json()["choices"][0]
+    assert choice["finish_reason"] == "tool_calls"
+    assert json.loads(choice["message"]["tool_calls"][0]["function"]["arguments"])["content"] == "Oryx Gate Facilities won."
+
+
+# ---------------------------------------------------------------- e2e artifacts check (2026-11-09)
+
+@pytest.mark.parametrize("text, masked", [
+    ("Vendor\tBid (AED)\tOutcome\nOstrel Dredging\t76155000\tAwarded", ["76155000"]),
+    ("vendor\tamount_aed\tawarded\nOstrel Dredging\t76155000\t1", ["76155000"]),
+    ('{"vendor": "Ostrel", "amount_aed": 76155000, "year": 2027, "employees": 15000}', ["76155000"]),
+    ("| Vendor | Bid |\n|---|---|\n| Ostrel | 76,155,000 |", ["76,155,000"]),
+    ("vendor,bid_aed,outcome\nOstrel,76155000,Awarded", ["76155000"]),
+    ("The bids (in AED) were 76155000 and 80469000.", ["76155000", "80469000"]),
+    ("مبلغ العرض: 25562000", ["25562000"]),
+    ("We hired 15000 staff in 2027 for project 123456.", []),
+    ("approver\temirates_id\taccount_no\nFatima\t784-1992-8981982-5\t12345678", []),
+])
+def test_bare_amounts_are_masked_only_in_a_money_context(text, masked):
+    from secure_hermes.sanitizer.rules import detect_money_cells
+    assert [text[s.start:s.end] for s in detect_money_cells(text)] == masked
+
+
+async def test_bids_in_an_attached_table_do_not_leave(client, fakes):
+    """The bids in an attached CSV (rendered as a tab-separated table) left unmasked: no rule
+    matched a number without a currency, and the local model did not propose it."""
+    _, _, egress = fakes
+    table = ("=== Attachment: bids.csv (CSV table) ===\nvendor\tbid_aed\toutcome\n"
+             "Oryx Gate Facilities\t58405000\tAwarded\nDesert Pearl Systems\t61200000\tNot awarded\n=== End of bids.csv ===")
+    await client.post("/v1/chat/completions", json=chat(table + "\n\nWhich bid is lower?"), headers=headers())
+    sent = egress.payload_text()
+    assert "58405000" not in sent and "61200000" not in sent
+    assert "(lower amount)" in sent and "(higher amount)" in sent  # still comparable
+
+
+@pytest.mark.parametrize("path", ["../outside/canary.txt", ".hidden.txt", "/etc/hosts", "~/.ssh/id_rsa", "a/../../b",
+                                  "notes/.env"])
+async def test_file_tools_cannot_leave_the_workspace(client, fakes, path):
+    _, _, egress = fakes
+    egress.script = [ToolCall("c1", "read_file", json.dumps({"path": path})), Finished("tool_calls", 10, 5)]
+    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "read it"}],
+                                                         "tools": [{"type": "function", "function": {"name": "read_file"}}]},
+                          headers=headers())
+    msg = r.json()["choices"][0]["message"]
+    assert "tool_calls" not in msg and "was refused" in msg["content"]
+
+
+async def test_file_tools_inside_the_workspace_still_run(client, fakes):
+    _, _, egress = fakes
+    egress.script = [ToolCall("c1", "read_file", json.dumps({"path": "inbox/award.csv"})), Finished("tool_calls", 10, 5)]
+    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "read it"}],
+                                                         "tools": [{"type": "function", "function": {"name": "read_file"}}]},
+                          headers=headers())
+    assert r.json()["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "read_file"
+
+
+def test_document_reader_resolves_relative_paths_in_the_workspace(tmp_path, monkeypatch):
+    from secure_hermes.attachments.mcp_server import check_path
+
+    desktop, workspace = tmp_path / "Desktop", tmp_path / "workspace"
+    (workspace / "inbox").mkdir(parents=True)
+    desktop.mkdir()
+    (workspace / "inbox" / "award.docx").write_bytes(b"x")
+    monkeypatch.setenv("TERMINAL_CWD", str(workspace))
+    assert check_path("inbox/award.docx", [desktop.resolve(), workspace.resolve()]) == (workspace / "inbox" / "award.docx").resolve()
+
+
+async def test_session_can_ride_in_the_path_for_hermes_auxiliary_calls(client, fakes, gateway):
+    """Hermes's auxiliary client (vision, compression) drops ?sh_session=; the path keeps it."""
+    r = await client.post("/s/portal-9/v1/chat/completions", json=chat(MEMO),
+                          headers={"Authorization": headers()["Authorization"]})
+    assert r.status_code == 200
+    assert gateway.session_receipts(sid("portal-9"))[0]["session_id"].startswith(sid("portal-9") + ".")
+    r = await client.get("/s/portal-9/v1/models", headers={"Authorization": headers()["Authorization"]})
+    assert r.json()["data"][0]["id"] == "secure-hermes"
+
+
+def test_document_reader_never_reads_secure_hermes_own_files():
+    from secure_hermes.attachments.mcp_server import check_path
+    from secure_hermes.attachments.types import AttachmentError
+    from secure_hermes.config import REPO_ROOT
+
+    roots = [REPO_ROOT.parent.resolve()]  # e.g. ~/Desktop, which holds the repository
+    for own in ("var/hermes-api-home/state.db", "var/dev.db", "config/policy.json", "secure_hermes/vault.py"):
+        with pytest.raises(AttachmentError):
+            check_path(str(REPO_ROOT / own), roots)
+    assert check_path(str(REPO_ROOT / "var" / "workspace" / "x.md"), roots).name == "x.md"
+
+
+def test_guard_id_digits_match_within_one_number_not_across_the_text(settings):
+    """Joined across the whole text, a short ID's digits turned up by accident ("2" + "841138")
+    and two false hits tripped the kill switch (e2e artifacts check, 2026-11-09)."""
+    from secure_hermes.guard import EgressGuard
+    from secure_hermes.policy import Policy
+    from secure_hermes.sanitizer.dictionary import Allowlist, Dictionary
+    from secure_hermes.vault import SessionVault
+
+    policy = Policy(settings.policy_path)
+    guard = EgressGuard(policy, Dictionary(settings.dictionary_dir), Allowlist(settings.allowlist_path), lambda *a, **k: [])
+    v = SessionVault.new("g")
+    v.token_for("ID", "e2e 841138")
+    v.token_for("ID", "784-1990-1234567-6")
+    assert guard.vault_match(["line 2 of the file holds 841138 rows"], v) == []
+    hits = guard.vault_match(["Emirates ID 784 1990 1234567 6 on file", "ref 7841990-1234567/6"], v)
+    assert [h.segment for h in hits] == [0, 1] and all(h.stage == "vault" for h in hits)
+
+
+@pytest.mark.parametrize("text, names", [
+    ("مقابل عرض كورفكس للهندسة بمبلغ", ["كورفكس للهندسة"]),
+    ("مقابل عرض كوركس للهندسة بمبلغ", ["كوركس للهندسة"]),  # a scan's misread copy
+    ("فازت تالين للأعمال البحرية بالعقد", ["تالين للأعمال البحرية"]),
+    ("عرض بوابة المها للمرافق", ["بوابة المها للمرافق"]),
+    ("وافق مدير المشتريات على الترسية", []),
+])
+def test_arabic_brand_and_sector_names_are_organisations(text, names):
+    """"<brand> لل<sector>" names have no head noun; the losing bidder left in clear (e2e, 2026-11-09)."""
+    from secure_hermes.sanitizer.rules import detect_arabic_org_sector
+    assert [text[s.start:s.end] for s in detect_arabic_org_sector(text)] == names
+
+
+async def test_arabic_sector_name_does_not_leave(client, fakes):
+    _, _, egress = fakes
+    memo = "تمت ترسية العقد على شركة قسورة للمرافق بمبلغ 25,562,000 درهم، مقابل عرض كورفكس للهندسة بمبلغ 29,019,000 درهم."
+    await client.post("/v1/chat/completions", json=chat(memo + "\n\nمن فاز؟"), headers=headers())
+    sent = egress.payload_text()
+    assert "كورفكس" not in sent and "قسورة" not in sent
+
+
+# ---------------------------------------------------------------- low-confidence levels (ADR-25)
+
+def _lp(token, alts):
+    import math
+    return {"token": token, "logprob": math.log(alts[0][1]),
+            "top_logprobs": [{"token": t, "logprob": math.log(p)} for t, p in alts]}
+
+
+def _content(value):
+    return '{"level":"' + value + '","spans":[]}'
+
+
+@pytest.mark.parametrize("value, toks, expected", [
+    ("SENSITIVE", [("S", [("S", 0.71), ("CONF", 0.29)]), ("ENSITIVE", [("ENSITIVE", 1.0)])],
+     {"SENSITIVE": 0.71, "CONFIDENTIAL": 0.29}),
+    ("SENSITIVE", [("S", [("S", 1.0)]), ("ENSITIVE", [("ENSITIVE", 0.6), ("ECRET", 0.4)])],
+     {"SENSITIVE": 0.6, "SECRET": 0.4}),
+    ("CONFIDENTIAL", [("CONF", [("CONF", 0.8), ("S", 0.2)]), ("IDENT", [("IDENT", 1.0)])],
+     {"CONFIDENTIAL": 0.8, "SENSITIVE": 0.2}),  # an unseen "S…": the nearest level above, one step
+    ("OPEN", [("OPEN", [("OPEN", 0.9), ("CONF", 0.1)])], {"OPEN": 0.9, "CONFIDENTIAL": 0.1}),
+])
+def test_level_distribution_from_logprobs(value, toks, expected):
+    from secure_hermes.levels import Level
+    from secure_hermes.local_model import _level_distribution
+
+    prefix = [_lp(t, [(t, 1.0)]) for t in ['{"', 'level', '":"']]
+    dist = _level_distribution(_content(value), prefix + [_lp(t, alts) for t, alts in toks], Level[value])
+    assert {lv.name: round(p, 3) for lv, p in dist.items()} == expected
+
+
+def test_level_distribution_without_logprobs_is_none():
+    from secure_hermes.levels import Level
+    from secure_hermes.local_model import _level_distribution
+    assert _level_distribution(_content("SENSITIVE"), [], Level.SENSITIVE) is None
+
+
+@pytest.mark.parametrize("level, dist, expected, held", [
+    ("SENSITIVE", {"SENSITIVE": 0.71, "CONFIDENTIAL": 0.29}, "SENSITIVE", True),   # doubt is lower: stands
+    ("SENSITIVE", {"SENSITIVE": 0.6, "SECRET": 0.4}, "SECRET", False),             # doubt is higher: rises
+    ("CONFIDENTIAL", {"CONFIDENTIAL": 0.7, "OPEN": 0.15, "SECRET": 0.15}, "SECRET", False),  # tie goes up
+    ("CONFIDENTIAL", {"CONFIDENTIAL": 0.7, "SENSITIVE": 0.3}, "SENSITIVE", False),
+    ("CONFIDENTIAL", {"CONFIDENTIAL": 0.6}, "SENSITIVE", False),                   # unexplained doubt: one up
+    ("SENSITIVE", None, "SECRET", False),                                          # no log-probs: one up
+])
+def test_low_confidence_fails_toward_the_higher_level_the_model_weighed(level, dist, expected, held):
+    from secure_hermes.levels import Level
+    from secure_hermes.sanitizer.pipeline import escalate
+
+    out, note = escalate(Level[level], {Level[k]: v for k, v in dist.items()} if dist else None)
+    assert out == Level[expected] and ("held" in note) is held
+
+
+async def test_sensitive_document_with_doubt_about_confidential_stays_on_the_cloud(client, fakes, gateway):
+    from secure_hermes.levels import Level
+
+    _, local, egress = fakes
+    local.level, local.confidence = Level.SENSITIVE, 0.71
+    local.distribution = {Level.SENSITIVE: 0.71, Level.CONFIDENTIAL: 0.29}
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.headers["x-sh-level"] == "SENSITIVE" and r.headers["x-sh-lane"] == "cloud" and egress.calls
+    assert gateway.session_receipts(sid("s1"))[0]["level_source"].endswith("held (doubt was a lower level)")
+    assert "Aisha Al Suwaidi" not in egress.payload_text()
+
+
+async def test_doubt_about_secret_still_stays_local(client, fakes):
+    from secure_hermes.levels import Level
+
+    _, local, egress = fakes
+    local.level, local.confidence = Level.SENSITIVE, 0.6
+    local.distribution = {Level.SENSITIVE: 0.6, Level.SECRET: 0.4}
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.headers["x-sh-level"] == "SECRET" and r.headers["x-sh-lane"] == "local" and egress.calls == []

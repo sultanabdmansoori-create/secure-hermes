@@ -122,7 +122,7 @@ def test_streaming_equals_whole_text(parts, cuts):
     text = "".join(parts)
     expected = restore_text(text, v)
     points = sorted({c % (len(text) + 1) for c in cuts})
-    chunks = [text[a:b] for a, b in zip([0, *points], [*points, len(text)])]
+    chunks = [text[a:b] for a, b in zip([0, *points], [*points, len(text)], strict=True)]
     r = StreamRestorer(v)
     got = "".join(r.feed(c) for c in chunks) + r.flush()
     assert got == expected

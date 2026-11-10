@@ -145,7 +145,8 @@ def _decodes(data: bytes) -> bool:
 def _is_media(head: bytes, data: bytes, ext: str) -> bool:
     return (head.startswith((b"ID3", b"OggS", b"fLaC", b"\x1aE\xdf\xa3", b"#!AMR", b"FORM"))
             or (head[:4] == b"RIFF" and data[8:12] in (b"WAVE", b"AVI "))
-            or data[4:8] == b"ftyp" or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0 and ext in _AUDIO_EXT)
+            or data[4:8] == b"ftyp"
+            or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0 and ext in _AUDIO_EXT)
             or head.startswith(b"\x30\x26\xb2\x75") or ext in _AUDIO_EXT | _VIDEO_EXT)
 
 

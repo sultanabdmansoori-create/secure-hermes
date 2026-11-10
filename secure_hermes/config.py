@@ -72,8 +72,13 @@ class Settings:
     egress_connect_s: float = 5.0
     egress_first_token_s: float = 20.0
     egress_total_s: float = 45.0
-    turn_budget_s: float = 60.0
     vault_ttl_s: int = 86_400
+    # Operator keys: only these may reset a tripped kill switch over HTTP (ADR-26). Never given to
+    # a Hermes runtime, whose agent runs tools.
+    admin_keys: frozenset[str] = field(default=frozenset(), repr=False)
+    # Content copies on disk, purged by the retention job (NFR7, secure_hermes.retention).
+    uploads_dir: Path = REPO_ROOT / "var" / "uploads"
+    workspace_dir: Path = REPO_ROOT / "var" / "workspace"
 
 
 def _require(name: str) -> str:
@@ -117,6 +122,9 @@ def load_settings(env_file: Path | None = None) -> Settings:
     keys = frozenset(k.strip() for k in os.environ.get("SH_GATEWAY_KEYS", "").split(",") if k.strip())
     if not keys:
         raise ConfigError("SH_GATEWAY_KEYS is empty: the gateway refuses to start without client keys")
+    admin_keys = frozenset(k.strip() for k in os.environ.get("SH_ADMIN_KEYS", "").split(",") if k.strip())
+    if admin_keys & keys:
+        raise ConfigError("SH_ADMIN_KEYS must differ from SH_GATEWAY_KEYS: runtimes must not hold an operator key")
 
     return Settings(
         local=AzureEndpoint(
@@ -145,4 +153,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         db_path=Path(os.environ.get("SH_DB_PATH", REPO_ROOT / "var" / "secure_hermes.db")),
         release_id=os.environ.get("SH_RELEASE_ID", "dev"),
         egress_first_token_s=float(os.environ.get("SH_EGRESS_FIRST_TOKEN_S", "20")),
+        admin_keys=admin_keys,
+        uploads_dir=Path(os.environ.get("SH_UPLOADS_DIR", REPO_ROOT / "var" / "uploads")),
+        workspace_dir=Path(os.environ.get("SH_WORKSPACE_DIR", REPO_ROOT / "var" / "workspace")),
     )

@@ -10,7 +10,6 @@ from __future__ import annotations
 import csv
 import email
 import email.policy
-import html
 import io
 import json
 import os
@@ -129,7 +128,8 @@ def msip_labels_from_ooxml(zf: zipfile.ZipFile) -> list[tuple[str, str | None, s
                 guid = el.get("id").strip("{}").lower()
                 entry = labels.setdefault(guid, {})
                 entry.setdefault("enabled", "true" if el.get("enabled") in ("1", "true") else "false")
-    return [(guid, v.get("name"), "MSIP label") for guid, v in labels.items() if v.get("enabled", "true").lower() == "true"]
+    return [(guid, v.get("name"), "MSIP label") for guid, v in labels.items()
+            if v.get("enabled", "true").lower() == "true"]
 
 
 # ---------------------------------------------------------------- PDF
@@ -153,7 +153,7 @@ def extract_pdf(data: bytes, limits: Limits) -> Extracted:
     if n > limits.max_pages:
         raise AttachmentError(413, "SH_DOC_TOO_MANY_PAGES", f"the PDF has {n} pages; the limit is {limits.max_pages}")
     ex.pages = n
-    ex.labels += _pdf_labels(reader)
+    ex.labels += _pdf_labels(reader, ex.warnings)
     scanned: list[int] = []
     for i, page in enumerate(pages, start=1):
         try:
@@ -185,11 +185,14 @@ def extract_pdf(data: bytes, limits: Limits) -> Extracted:
     return ex
 
 
-def _pdf_labels(reader) -> list[tuple[str, str | None, str]]:
+def _pdf_labels(reader, warnings: list[str]) -> list[tuple[str, str | None, str]]:
+    """Sensitivity labels from the PDF's document info and XMP metadata. A part that cannot be
+    read is reported as a warning, so a missed label is visible in the receipt, not silent."""
     found: dict[str, dict] = {}
     try:
         meta = dict(reader.metadata or {})
-    except Exception:  # noqa: BLE001
+    except Exception as exc:  # noqa: BLE001 - damaged metadata must not sink the document
+        warnings.append(f"document info unreadable ({type(exc).__name__}): a label there would be missed")
         meta = {}
     for key, value in meta.items():
         m = re.match(r"/?MSIP_Label_([0-9a-fA-F-]{36})_(\w+)$", str(key))
@@ -202,8 +205,8 @@ def _pdf_labels(reader) -> list[tuple[str, str | None, str]]:
         raw = xmp.stream.get_data().decode("utf-8", "replace") if xmp is not None else ""
         for guid, name in re.findall(r"MSIP_Label_([0-9a-fA-F-]{36})_Name[^>]*>([^<]+)<", raw):
             found.setdefault(guid.lower(), {})["name"] = name
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as exc:  # noqa: BLE001 - damaged XMP must not sink the document
+        warnings.append(f"XMP metadata unreadable ({type(exc).__name__}): a label there would be missed")
     return [(g, v.get("name"), "PDF metadata") for g, v in found.items() if v.get("enabled", "true").lower() == "true"]
 
 
@@ -238,7 +241,7 @@ def extract_docx(data: bytes, limits: Limits) -> Extracted:
         ex.warnings.append("macros present: ignored, never run")
     try:
         doc = Document(io.BytesIO(data))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise AttachmentError(422, "SH_DOC_UNREADABLE", "the Word document is damaged and cannot be read") from exc
 
     def para_text(el) -> str:
@@ -282,7 +285,7 @@ def extract_pptx(data: bytes, limits: Limits) -> Extracted:
     ex.labels = msip_labels_from_ooxml(zf)
     try:
         prs = Presentation(io.BytesIO(data))
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise AttachmentError(422, "SH_DOC_UNREADABLE", "the PowerPoint file is damaged and cannot be read") from exc
 
     def walk(shapes, out: list[str], where: str):
@@ -332,7 +335,7 @@ def extract_xlsx(data: bytes, limits: Limits) -> Extracted:
         ex.warnings.append("macros present: ignored, never run")
     try:
         wb = openpyxl.load_workbook(io.BytesIO(data), read_only=True, data_only=True)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise AttachmentError(422, "SH_DOC_UNREADABLE", "the Excel workbook is damaged and cannot be read") from exc
     try:
         for ws in wb.worksheets:
@@ -501,7 +504,8 @@ def extract_sqlite(data: bytes, limits: Limits) -> Extracted:
                     count = con.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0]
                     cur = con.execute(f"SELECT * FROM {quoted} LIMIT {int(limits.max_db_rows_per_table)}")
                     cols = [d[0] for d in cur.description]
-                    rows = [[f"<blob {len(v)} bytes>" if isinstance(v, bytes) else v for v in r] for r in cur.fetchall()]
+                    rows = [[f"<blob {len(v)} bytes>" if isinstance(v, bytes) else v for v in r]
+                            for r in cur.fetchall()]
                 except sqlite3.DatabaseError as exc:
                     ex.warnings.append(f"{kind} '{name}' unreadable: {exc}")
                     continue
@@ -523,7 +527,7 @@ def extract_parquet(data: bytes, limits: Limits) -> Extracted:
         pf = pq.ParquetFile(io.BytesIO(data))
         n = pf.metadata.num_rows
         head = next(pf.iter_batches(batch_size=limits.max_db_rows_per_table), None)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         raise AttachmentError(422, "SH_DOC_UNREADABLE", "the Parquet file cannot be read") from exc
     cols = pf.schema_arrow.names
     rows = [[r.get(c) for c in cols] for r in head.to_pylist()] if head is not None else []
@@ -606,7 +610,8 @@ def extract_archive(kind: str, data: bytes, limits: Limits) -> Extracted:
     if kind == "zip":
         zf = _safe_zip(data, limits)
         for info in zf.infolist():
-            if info.is_dir() or info.filename.startswith("__MACOSX/") or os.path.basename(info.filename).startswith("."):
+            hidden = info.filename.startswith("__MACOSX/") or os.path.basename(info.filename).startswith(".")
+            if info.is_dir() or hidden:
                 continue
             if info.flag_bits & 0x1:
                 ex.warnings.append(f"{info.filename}: encrypted member skipped")

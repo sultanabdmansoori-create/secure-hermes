@@ -17,13 +17,13 @@ from dataclasses import dataclass, field
 from ..levels import Level
 from ..local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
 from ..masking import TOKEN_RE, apply_rank_tags, compute_rank_tags, mask_text
-from ..textnorm import blank_escapes
 from ..policy import Decision, Policy
+from ..textnorm import blank_escapes
 from ..vault import SessionVault
 from .dictionary import Allowlist, Dictionary, find_terms
 from .generic import is_generic_name, mostly_lowercase_phrase
 from .ner import DetectorUnavailable
-from .rules import detect_arabic_org_heads, detect_rules, looks_like_date
+from .rules import detect_arabic_org_heads, detect_arabic_org_sector, detect_rules, looks_like_date
 from .segments import SegmentedMessages, new_content_start, segment_messages
 from .spans import Span, merge
 
@@ -157,6 +157,27 @@ def _mask_with_echoes(text: str, spans: list[Span], regions: list[tuple[int, int
     return "".join(out)
 
 
+def escalate(level: Level, distribution: dict[Level, float] | None) -> tuple[Level, str]:
+    """Level for a low-confidence classification, and a note for the audit's level source.
+
+    ADR-3 raised every low-confidence level by one. Measured on documents with an Emirates ID, the
+    classifier said Sensitive at 0.6-0.9 and its runner-up was always Confidential (7-29%), never
+    Secret, yet the raise made them Secret and kept them off the cloud (e2e artifacts check,
+    2026-11-09). Now (ADR-25): if at least as much probability lies on higher levels as on lower
+    ones, the level rises to the highest one with real weight (>= 5%), at least one step; if the
+    doubt is about a lower level, the proposed level already covers it and stands. Without
+    log-probs, or with no mass on any other level, it still rises one step (fails closed).
+    """
+    if not distribution:
+        return level.raised(), ", low confidence: raised"
+    up = sum(p for lv, p in distribution.items() if lv > level)
+    down = sum(p for lv, p in distribution.items() if lv < level)
+    if up >= down:
+        heavy = [lv for lv, p in distribution.items() if lv > level and p >= 0.05]
+        return max(heavy or [level.raised()]), ", low confidence: raised"
+    return level, ", low confidence: held (doubt was a lower level)"
+
+
 class Sanitizer:
     def __init__(self, policy: Policy, dictionary: Dictionary, allowlist: Allowlist, ner, local_model: LocalModel,
                  cache_size: int = 4096):
@@ -178,7 +199,8 @@ class Sanitizer:
             self._cache.move_to_end(key)
             return cached
         text = blank_escapes(text)  # same offsets; "\\nAE28 …" must not hide an IBAN from \b
-        spans = detect_rules(text) + detect_arabic_org_heads(text) + self.dictionary.detect(text)
+        spans = (detect_rules(text) + detect_arabic_org_heads(text) + detect_arabic_org_sector(text)
+                 + self.dictionary.detect(text))
         spans += [s for s in self.ner(text) if not self.allowlist.allows(text[s.start:s.end])
                   and plausible_span(text[s.start:s.end], s.type)]
         self._cache[key] = spans
@@ -220,8 +242,9 @@ class Sanitizer:
                 if floor > level:
                     level, source = floor, f"rule:{sp.type}"
 
-        # Step 2: the local classifier on this turn's new content (whole history on a new session).
-        first_new = 0 if new_session else new_content_start(messages)
+        # Step 2: the local classifier on this turn's new content: the whole history on a new
+        # session, or after a turn that could not be classified (ADR-27).
+        first_new = 0 if new_session or vault.classify_all_next else new_content_start(messages)
         # The classifier judges the conversation, not the agent's own system prompt. Hermes's prompt
         # carries host names, home-directory paths and product text; with it, a public question was
         # rated Sensitive at 0.6 confidence, raised to Secret, and kept local (portal, 2026-11-08).
@@ -243,14 +266,20 @@ class Sanitizer:
                 llm_terms = [(t, ty) for t, ty in assessment.spans
                              if not self.allowlist.allows(t) and plausible_span(t, ty)]
                 proposed = assessment.level
+                note = ""
                 if confidence < self.policy.current().confidence_threshold:
-                    proposed = proposed.raised()  # low confidence: one level up (ADR-3)
+                    # Low confidence: fail toward the higher level the model actually weighed (ADR-25).
+                    proposed, note = escalate(proposed, assessment.distribution)
                 if truncated:
                     proposed = max(proposed, self.policy.current().default_level)
                 if proposed > level or source == "none":
-                    level, source = max(level, proposed), "classifier"
+                    level, source = max(level, proposed), f"classifier{note}"
+                vault.classify_all_next = False
             except (LocalModelUnavailable, LocalModelInvalid) as exc:
                 log.warning("classifier failed, failing closed: %s", exc)
+                # This turn stays local; its level is unknown, so the next turn classifies it again
+                # with the rest of the conversation instead of only its own new text (ADR-27).
+                vault.classify_all_next = True
                 force_local = force_local or ("classifier_unavailable" if isinstance(exc, LocalModelUnavailable)
                                               else "classifier_invalid")
                 level = max(level, self.policy.current().default_level)

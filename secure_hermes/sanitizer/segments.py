@@ -38,7 +38,7 @@ class SegmentedMessages:
         """Messages with each segment replaced by ``texts[i]``."""
         out = copy.deepcopy(self.template)
         args = copy.deepcopy(self._args)
-        for seg, text in zip(self.segments, texts):
+        for seg, text in zip(self.segments, texts, strict=True):
             msg = out[seg.msg]
             kind = seg.path[0]
             if kind == "content":

@@ -79,7 +79,8 @@ class AuditStore:
                     raise ValueError(f"unknown request fields: {sorted(unknown)}")
                 cols = ", ".join(f"{k} = ?" for k in fields)
                 self._db.execute(f"UPDATE request SET {cols} WHERE request_id = ?", (*fields.values(), request_id))
-            self._append_event("gateway", f"state.{state}", request_id, {"error_code": error_code} if error_code else {})
+            detail = {"error_code": error_code} if error_code else {}
+            self._append_event("gateway", f"state.{state}", request_id, detail)
             if state in ("DONE", "BLOCKED", "FAILED", "LOCAL_DONE"):
                 self._seq.pop(request_id, None)
 
@@ -109,7 +110,8 @@ class AuditStore:
         body = json.dumps([ts, actor, action, object_ref, detail], sort_keys=True)
         digest = hashlib.sha256((prev + body).encode()).hexdigest()
         self._db.execute("INSERT INTO audit_event (ts, actor, action, object_ref, detail, prev_hash, hash)"
-                         " VALUES (?,?,?,?,?,?,?)", (ts, actor, action, object_ref, json.dumps(detail, sort_keys=True), prev, digest))
+                         " VALUES (?,?,?,?,?,?,?)",
+                         (ts, actor, action, object_ref, json.dumps(detail, sort_keys=True), prev, digest))
 
     # ---------------------------------------------------------------- reads and maintenance
 
@@ -131,13 +133,14 @@ class AuditStore:
     def request(self, request_id: str) -> dict | None:
         cur = self._db.execute("SELECT * FROM request WHERE request_id = ?", (request_id,))
         row = cur.fetchone()
-        return dict(zip([c[0] for c in cur.description], row)) if row else None
+        return dict(zip([c[0] for c in cur.description], row, strict=True)) if row else None
 
     def session_requests(self, session_id: str, since: float = 0.0) -> list[dict]:
         """Content-free view of a session's requests, including its per-conversation sub-sessions."""
         out = []
         rows = self._db.execute(
-            "SELECT r.request_id, r.session_id, r.created_at, r.level, r.level_source, r.decision, r.reason, r.model_id,"
+            "SELECT r.request_id, r.session_id, r.created_at, r.level, r.level_source, r.decision, r.reason,"
+            " r.model_id,"
             " e.input_tokens, e.output_tokens, e.cost_usd, e.attempts FROM request r"
             " LEFT JOIN egress_record e USING (request_id)"
             " WHERE (r.session_id = ? OR substr(r.session_id, 1, ?) = ?) AND r.created_at >= ?"
@@ -148,7 +151,8 @@ class AuditStore:
             states = [s for (s,) in self._db.execute(
                 "SELECT state FROM request_state WHERE request_id = ? ORDER BY seq", (rid,))]
             err = self._db.execute(
-                "SELECT error_code FROM request_state WHERE request_id = ? AND error_code IS NOT NULL ORDER BY seq DESC",
+                "SELECT error_code FROM request_state WHERE request_id = ? AND error_code IS NOT NULL"
+                " ORDER BY seq DESC",
                 (rid,)).fetchone()
             total = self._db.execute(
                 "SELECT duration_ms FROM request_state WHERE request_id = ? AND state IN ('DONE','LOCAL_DONE')",

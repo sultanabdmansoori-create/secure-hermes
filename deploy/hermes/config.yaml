@@ -27,7 +27,70 @@ memory:
 display:
   show_reasoning: true             # the model's thinking: summaries the gateway restored locally (ADR-21)
 agent:
-  image_input_mode: native         # images go to the gateway, which reads them locally (pixels never leave)
+  image_input_mode: native         # images go to the gateway, which reads them on the local lane; pixels never reach the cloud model
+# Every auxiliary model call goes to the gateway too. Left on "auto", Hermes tries OpenRouter, then Nous,
+# then the main endpoint: an image sent to the API server went to the vision tool, which tried
+# OpenRouter and Nous and failed only because no key was set (e2e artifacts check, 2026-11-09).
+# Compression would send the conversation, with restored values, the same way. base_url + api_key
+# pin each task to this endpoint; ${SH_GATEWAY_KEY} is expanded by Hermes from its environment, and
+# left unexpanded it is refused by the gateway (fails closed). The session is in the path: the
+# auxiliary client drops a ?sh_session= query string (ADR-24).
+auxiliary:
+  vision:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  compression:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  session_search:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  title_generation:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  web_extract:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  curator:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  goal_judge:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  triage_specifier:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  kanban_decomposer:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  mcp:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
+  approval:
+    provider: custom
+    base_url: http://127.0.0.1:8787/s/${SH_SESSION}/v1
+    api_key: ${SH_GATEWAY_KEY}
+    model: secure-hermes
 # Local reader for every file type (PDF, Office, e-mail, databases, archives, images, audio, video).
 # Runs on this machine; its output reaches the cloud model only through the gateway's masking.
 mcp_servers:

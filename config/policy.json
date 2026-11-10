@@ -1,6 +1,6 @@
 {
   "_comment": "Deterministic policy (stand-in for the OPA bundle, ADR-9). Reloaded on change. Changing this file is a behaviour change: review it like code.",
-  "version": "2026.11.08-dev",
+  "version": "2026.11.10",
   "egress_enabled": true,
   "confidence_threshold": 0.8,
   "default_level": "CONFIDENTIAL",
@@ -48,9 +48,11 @@
     "patch": "SECRET",
     "search_files": "SECRET"
   },
+  "_workspace_tools": "Tools whose path argument must be relative, inside the agent's workspace: no absolute path, no .., no hidden file. Hermes's own file tools are not confined (e2e artifacts check, 2026-11-09).",
+  "workspace_tools": ["read_file", "write_file", "patch", "search_files"],
   "max_tool_iterations": 8,
   "max_input_tokens": 24000,
-  "max_output_tokens": 1024,
+  "max_output_tokens": 4096,
   "visual_floors": {
     "faces": "CONFIDENTIAL",
     "signatures": "CONFIDENTIAL",

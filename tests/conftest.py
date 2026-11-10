@@ -28,6 +28,8 @@ from secure_hermes.sanitizer.pipeline import Sanitizer
 from secure_hermes.vault import VaultStore
 
 GATEWAY_KEY = "test-key-123"
+OTHER_KEY = "test-key-456"  # a second Hermes runtime
+ADMIN_KEY = "test-operator-789"
 CLOUD_MODELS = (
     CloudModel("primary", "primary", "responses", "low", 2.0, 10.0, "detailed"),
     CloudModel("secondary", "secondary", "chat", None, 2.0, 10.0),
@@ -60,6 +62,7 @@ class FakeLocal:
     def __init__(self):
         self.level = Level.CONFIDENTIAL
         self.confidence = 0.99
+        self.distribution = None  # per-level probabilities, as the real client derives them
         self.spans: list[tuple[str, str]] = []
         self.assess_error: Exception | None = None
         self.answer_error: Exception | None = None
@@ -72,7 +75,7 @@ class FakeLocal:
         self.assess_calls.append(text)
         if self.assess_error:
             raise self.assess_error
-        return Assessment(self.level, self.confidence, list(self.spans), 5.0)
+        return Assessment(self.level, self.confidence, list(self.spans), 5.0, self.distribution)
 
     async def answer(self, messages, tools, max_tokens, timeout_s=45.0):
         self.answer_calls.append(messages)
@@ -145,10 +148,11 @@ def settings(tmp_path: Path, config_dir: Path) -> Settings:
     ep = AzureEndpoint("https://example.invalid", "x", "2024-10-21")
     return Settings(local=ep, local_detect_deployment="d", local_answer_deployment="a",
                     local_vision_deployment="v", transcription_model="small", cloud=ep,
-                    cloud_models=CLOUD_MODELS, gateway_keys=frozenset({GATEWAY_KEY}), ner_enabled=False,
+                    cloud_models=CLOUD_MODELS, gateway_keys=frozenset({GATEWAY_KEY, OTHER_KEY}), ner_enabled=False,
                     ner_model="none", ner_threshold=0.4, guard_ner_threshold=0.5, policy_path=config_dir / "policy.json",
                     dictionary_dir=config_dir / "dictionaries", allowlist_path=config_dir / "allowlist.json",
-                    db_path=tmp_path / "audit.db", release_id="test")
+                    db_path=tmp_path / "audit.db", release_id="test", admin_keys=frozenset({ADMIN_KEY}),
+                    uploads_dir=tmp_path / "uploads", workspace_dir=tmp_path / "workspace")
 
 
 @pytest.fixture
@@ -180,9 +184,33 @@ def headers(session: str = "s1") -> dict:
     return {"Authorization": f"Bearer {GATEWAY_KEY}", "X-SH-Session": session}
 
 
+def sid(session: str = "s1") -> str:
+    """The gateway's internal id for ``session`` sent with the test key (ADR-26)."""
+    from secure_hermes.sessions import owner_of, scoped
+
+    return scoped(owner_of(GATEWAY_KEY), session)
+
+
 def chat(content: str, **extra) -> dict:
     return {"model": "secure-hermes", "messages": [{"role": "user", "content": content}], **extra}
 
 
-__all__ = ["FakeEgress", "FakeLocal", "FakeNer", "GATEWAY_KEY", "chat", "headers", "set_policy", "replace",
-           "ProviderError", "LocalModelUnavailable", "LocalModelInvalid", "ToolCall", "TextDelta", "Finished"]
+__all__ = [
+    "ADMIN_KEY",
+    "GATEWAY_KEY",
+    "OTHER_KEY",
+    "FakeEgress",
+    "FakeLocal",
+    "FakeNer",
+    "Finished",
+    "LocalModelInvalid",
+    "LocalModelUnavailable",
+    "ProviderError",
+    "TextDelta",
+    "ToolCall",
+    "chat",
+    "headers",
+    "replace",
+    "set_policy",
+    "sid",
+]

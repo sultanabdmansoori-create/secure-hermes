@@ -132,7 +132,7 @@ class Transcriber:
                     from faster_whisper import WhisperModel
 
                     self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
-                except Exception as exc:  # noqa: BLE001 - package or cached model missing
+                except Exception as exc:  # package or cached model missing
                     raise AttachmentError(503, "SH_TRANSCRIBER_UNAVAILABLE",
                                           "local speech transcription is not available on this server") from exc
             segments, info = self._model.transcribe(samples, beam_size=1, vad_filter=True)

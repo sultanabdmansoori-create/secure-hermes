@@ -16,12 +16,12 @@ from pathlib import Path
 from .levels import Level
 
 
-class Decision(str, Enum):
+class Decision(str, Enum):  # noqa: UP042 - str() and f-strings keep the Enum form used in logs
     """What the gateway does with a turn (the ``decision`` field of sh.sanitize/1)."""
 
     GUARDED_EGRESS = "GUARDED_EGRESS"  # Open: no masking, egress guard still runs
     MASKED_EGRESS = "MASKED_EGRESS"  # Confidential+: masked payload to the cloud model
-    LOCAL_ONLY = "LOCAL_ONLY"  # answered by the local model; nothing leaves
+    LOCAL_ONLY = "LOCAL_ONLY"  # answered by the local lane; nothing goes to the cloud model
     BLOCK = "BLOCK"
 
 
@@ -42,9 +42,10 @@ class PolicyDoc:
     visual_floors: dict[str, Level]
     msip_labels: dict[str, Level]
     attachments: dict
+    workspace_tools: frozenset[str] = frozenset()  # their "path" must stay in the agent's workspace
 
     @classmethod
-    def from_json(cls, data: dict) -> "PolicyDoc":
+    def from_json(cls, data: dict) -> PolicyDoc:
         return cls(
             version=str(data["version"]),
             egress_enabled=bool(data["egress_enabled"]),
@@ -62,6 +63,7 @@ class PolicyDoc:
             msip_labels={k.lower(): Level.parse(v) for k, v in data.get("msip_labels", {}).items()
                          if not k.startswith("_")},
             attachments=dict(data.get("attachments", {})),
+            workspace_tools=frozenset(data.get("workspace_tools", [])),
         )
 
 

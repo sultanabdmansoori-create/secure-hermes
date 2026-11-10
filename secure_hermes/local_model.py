@@ -38,6 +38,9 @@ class Assessment:
     confidence: float
     spans: list[tuple[str, str]] = field(default_factory=list)  # (text, type)
     latency_ms: float = 0.0
+    # Probability of each level the model weighed, from the log-probs of the level value; None when
+    # they are missing. Used to decide which way a low-confidence level is wrong (ADR-25).
+    distribution: dict[Level, float] | None = None
 
 
 _SYSTEM = (
@@ -93,7 +96,8 @@ class LocalModel:
         await self._client.aclose()
 
     def _url(self, deployment: str) -> str:
-        return f"{self._ep.base_url}/openai/deployments/{deployment}/chat/completions?api-version={self._ep.api_version}"
+        return (f"{self._ep.base_url}/openai/deployments/{deployment}/chat/completions"
+                f"?api-version={self._ep.api_version}")
 
     async def _post(self, deployment: str, body: dict, timeout_s: float) -> dict:
         try:
@@ -111,7 +115,8 @@ class LocalModel:
 
     async def assess(self, text: str, already_masked: list[str]) -> Assessment:
         """One schema call: level + residual spans. Retries once on invalid output."""
-        prompt = (f"TEXT:\n<<<\n{text}\n>>>\n\nAlready masked: {json.dumps(sorted(set(already_masked))[:50], ensure_ascii=False)}"
+        masked = json.dumps(sorted(set(already_masked))[:50], ensure_ascii=False)
+        prompt = (f"TEXT:\n<<<\n{text}\n>>>\n\nAlready masked: {masked}"
                   f"\n\n{_TASK}")
         body = {
             "messages": [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": prompt}],
@@ -119,8 +124,9 @@ class LocalModel:
             "seed": 7,
             "max_tokens": 400,
             "logprobs": True,
-            "top_logprobs": 2,
-            "response_format": {"type": "json_schema", "json_schema": {"name": "assessment", "strict": True, "schema": _SCHEMA}},
+            "top_logprobs": 5,
+            "response_format": {"type": "json_schema",
+                                "json_schema": {"name": "assessment", "strict": True, "schema": _SCHEMA}},
         }
         last_error = "no attempt"
         for attempt in (1, 2):
@@ -128,8 +134,8 @@ class LocalModel:
             data = await self._post(self.detect_deployment, body, self._timeout)
             try:
                 return self._parse_assessment(data, (time.perf_counter() - t0) * 1000)
-            except (KeyError, ValueError, json.JSONDecodeError) as exc:
-                last_error = str(exc)
+            except (KeyError, IndexError, TypeError, ValueError) as exc:  # ValueError covers bad JSON
+                last_error = f"{type(exc).__name__}: {exc}"
                 log.warning("local assessment invalid (attempt %d): %s", attempt, exc)
         raise LocalModelInvalid(f"local model output invalid twice: {last_error}")
 
@@ -143,8 +149,11 @@ class LocalModel:
         level = Level.parse(parsed["level"])
         spans = [(s["text"], s["type"]) for s in parsed.get("spans", [])[:12]
                  if isinstance(s, dict) and s.get("type") in SPAN_TYPES and str(s.get("text", "")).strip()]
-        confidence = _level_confidence(content, (choice.get("logprobs") or {}).get("content") or [])
-        return Assessment(level=level, confidence=confidence, spans=spans, latency_ms=latency_ms)
+        token_logprobs = (choice.get("logprobs") or {}).get("content") or []
+        distribution = _level_distribution(content, token_logprobs, level)
+        confidence = distribution[level] if distribution else _level_confidence(content, token_logprobs)
+        return Assessment(level=level, confidence=confidence, spans=spans, latency_ms=latency_ms,
+                          distribution=distribution)
 
     # ---------------------------------------------------------------- local-only answers
 
@@ -169,7 +178,8 @@ class LocalModel:
         if self._health is not None and now < self._health[1]:
             return self._health[0]
         try:
-            await self._post(self.detect_deployment, {"messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}, 5.0)
+            probe = {"messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}
+            await self._post(self.detect_deployment, probe, 5.0)
             ok = True
         except (LocalModelUnavailable, LocalModelInvalid):
             ok = False
@@ -182,6 +192,65 @@ def _clean_message(m: dict) -> dict:
     if out.get("role") == "developer":
         out["role"] = "system"
     return out
+
+
+def _value_token_index(content: str, token_logprobs: list[dict]) -> int | None:
+    """Index of the token where the "level" value starts, or None."""
+    try:
+        key = content.index('"level"')
+        value_start = content.index('"', content.index(":", key)) + 1
+    except ValueError:
+        return None
+    pos = 0
+    for i, tok in enumerate(token_logprobs):
+        end = pos + len(tok.get("token", ""))
+        if end > value_start:
+            return i
+        pos = end
+    return None
+
+
+def _level_distribution(content: str, token_logprobs: list[dict], chosen: Level) -> dict[Level, float] | None:
+    """Probability of each level, from the alternatives at the level value's first token(s).
+
+    The value is tokenised as "OPEN", "CONF"+"IDENT"+"IAL" and "S"+"ENSITIVE" / "S"+"ECRET"
+    (Core42 gpt-4o). "S" starts two levels: on the chosen path its mass is split by the next
+    token's alternatives. An "S" the model did not choose has no observed continuation; its mass
+    goes to the lowest candidate above the chosen level (Sensitive above Confidential), the one
+    step ADR-3 always took. Counting it as Secret raised Confidential memos two levels and sent
+    half the quick evaluation local (2026-11-09).
+    """
+    i = _value_token_index(content, token_logprobs)
+    if i is None or not token_logprobs[i].get("top_logprobs"):
+        return None
+    dist: dict[Level, float] = {}
+    first = token_logprobs[i]
+    for alt in first["top_logprobs"]:
+        prefix = alt.get("token", "").lstrip('" ').upper()
+        p = math.exp(float(alt.get("logprob", -math.inf)))
+        candidates = [lv for lv in Level if prefix and lv.name.startswith(prefix)]
+        if not candidates or p <= 0:
+            continue
+        if len(candidates) == 1:
+            dist[candidates[0]] = dist.get(candidates[0], 0.0) + p
+            continue
+        resolved = 0.0
+        if alt.get("token") == first.get("token") and i + 1 < len(token_logprobs):
+            for nxt in token_logprobs[i + 1].get("top_logprobs") or []:
+                word = prefix + nxt.get("token", "").upper()
+                q = math.exp(float(nxt.get("logprob", -math.inf)))
+                match = [lv for lv in candidates if lv.name.startswith(word) or word.startswith(lv.name)]
+                if len(match) == 1:
+                    dist[match[0]] = dist.get(match[0], 0.0) + p * q
+                    resolved += q
+        leftover = p * max(0.0, 1.0 - resolved)
+        if leftover > 1e-6:  # unresolved: the nearest candidate above the chosen level
+            above = [lv for lv in candidates if lv > chosen]
+            target = min(above) if above else max(candidates)
+            dist[target] = dist.get(target, 0.0) + leftover
+    if chosen not in dist:
+        return None
+    return dist
 
 
 def _level_confidence(content: str, token_logprobs: list[dict]) -> float:

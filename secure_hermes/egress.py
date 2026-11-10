@@ -15,8 +15,8 @@ import json
 import logging
 import random
 import time
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import AsyncIterator, Union
 
 import httpx
 
@@ -63,7 +63,7 @@ class RouteSelected:
     attempts: int
 
 
-Event = Union[TextDelta, ReasoningDelta, ToolCall, Finished, RouteSelected]
+Event = TextDelta | ReasoningDelta | ToolCall | Finished | RouteSelected
 
 
 class ProviderError(RuntimeError):
@@ -109,7 +109,7 @@ class CloudEgress:
                 deadline = time.monotonic() + self._total_s
                 try:
                     first = await asyncio.wait_for(gen.__anext__(), self._first_token_s)
-                except (ProviderError, asyncio.TimeoutError, StopAsyncIteration) as exc:
+                except (TimeoutError, ProviderError, StopAsyncIteration) as exc:
                     await gen.aclose()
                     err = exc if isinstance(exc, ProviderError) else ProviderError(
                         f"{model.name}: no first token in {self._first_token_s:.0f}s", retryable=True, code="timeout")
@@ -130,7 +130,7 @@ class CloudEgress:
                         yield await asyncio.wait_for(gen.__anext__(), remaining)
                 except StopAsyncIteration:
                     return
-                except asyncio.TimeoutError as exc:
+                except TimeoutError as exc:
                     raise ProviderError("total egress budget exceeded", code="timeout") from exc
                 finally:
                     await gen.aclose()
@@ -139,7 +139,8 @@ class CloudEgress:
 
     # ---------------------------------------------------------------- transports
 
-    async def _stream_once(self, model: CloudModel, messages, tools, max_tokens, tool_choice=None) -> AsyncIterator[Event]:
+    async def _stream_once(self, model: CloudModel, messages, tools, max_tokens,
+                           tool_choice=None) -> AsyncIterator[Event]:
         if model.transport == "responses":
             async for ev in self._responses(model, messages, tools, max_tokens, tool_choice):
                 yield ev
@@ -158,10 +159,12 @@ class CloudEgress:
             await resp.aclose()
             retryable = resp.status_code in (408, 429) or resp.status_code >= 500
             code = "content_filter" if "content_filter" in text else f"http_{resp.status_code}"
-            raise ProviderError(f"provider HTTP {resp.status_code}", status=resp.status_code, retryable=retryable, code=code)
+            raise ProviderError(f"provider HTTP {resp.status_code}", status=resp.status_code, retryable=retryable,
+                                code=code)
         return resp
 
-    async def _responses(self, model: CloudModel, messages, tools, max_tokens, tool_choice=None) -> AsyncIterator[Event]:
+    async def _responses(self, model: CloudModel, messages, tools, max_tokens,
+                         tool_choice=None) -> AsyncIterator[Event]:
         instructions, items = to_responses_input(messages)
         body: dict = {"model": model.deployment, "input": items, "max_output_tokens": max_tokens,
                       "stream": True, "store": False}
@@ -196,7 +199,8 @@ class CloudEgress:
                 elif kind == "response.output_item.done" and data.get("item", {}).get("type") == "function_call":
                     item = data["item"]
                     saw_tool = True
-                    yield ToolCall(item.get("call_id") or item.get("id", ""), item["name"], item.get("arguments") or "{}")
+                    call_id = item.get("call_id") or item.get("id", "")
+                    yield ToolCall(call_id, item["name"], item.get("arguments") or "{}")
                 elif kind in ("response.completed", "response.incomplete"):
                     usage = data.get("response", {}).get("usage") or {}
                     reason = "tool_calls" if saw_tool else "stop"
@@ -287,7 +291,8 @@ def to_responses_input(messages: list[dict]) -> tuple[str, list[dict]]:
                 items.append({"type": "function_call", "call_id": call["id"], "name": call["function"]["name"],
                               "arguments": call["function"]["arguments"]})
         elif role == "tool":
-            items.append({"type": "function_call_output", "call_id": m["tool_call_id"], "output": _text_of(m.get("content"))})
+            items.append({"type": "function_call_output", "call_id": m["tool_call_id"],
+                          "output": _text_of(m.get("content"))})
     return "\n\n".join(i for i in instructions if i), items
 
 

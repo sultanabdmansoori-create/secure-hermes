@@ -15,23 +15,33 @@ import base64
 import binascii
 import json
 import logging
+import re
 import secrets
 import time
 from collections import deque
+from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
-from typing import AsyncIterator
 
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
 from .audit import AuditStore
 from .config import Settings
-from .egress import CloudEgress, EgressFailed, Finished, ProviderError, ReasoningDelta, RouteSelected, TextDelta, ToolCall
+from .egress import (
+    CloudEgress,
+    EgressFailed,
+    Finished,
+    ProviderError,
+    ReasoningDelta,
+    RouteSelected,
+    TextDelta,
+    ToolCall,
+)
 from .guard import EgressGuard
 from .levels import Level
 from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
 from .policy import Decision, Policy
 from .restore import RestoreStats, StreamRestorer, restore_loose, restore_tool_arguments
-from .sanitizer.pipeline import SanitizeResult, Sanitizer
+from .sanitizer.pipeline import Sanitizer, SanitizeResult
 from .sanitizer.segments import MessageFormatError, new_content_start
 from .textnorm import estimate_tokens
 from .vault import SessionVault, VaultError, VaultStore
@@ -152,7 +162,8 @@ class Gateway:
         iterations = _tool_iterations(messages or [])
         if iterations > doc.max_tool_iterations:
             raise self._block(request_id, 422, "SH_TOOL_LIMIT",
-                              f"This turn reached the limit of {doc.max_tool_iterations} tool calls. Nothing was sent outside.")
+                              f"This turn reached the limit of {doc.max_tool_iterations} tool calls. "
+                              "Nothing was sent outside.")
         final = bool(tools) and iterations >= doc.max_tool_iterations
         if final:
             self.audit.event("policy", "tool.limit_final_call", request_id, {"iterations": iterations})
@@ -164,7 +175,7 @@ class Gateway:
                 messages = await self._attachments_to_text(messages)
             except AttachmentError as exc:
                 raise self._block(request_id, exc.status, exc.code, f"{exc.message} Nothing was sent outside.",
-                                  type_="invalid_request_error")
+                                  type_="invalid_request_error") from exc
             self.audit.checkpoint(request_id, "ATTACHMENTS_READ", (time.perf_counter() - t_att) * 1000)
 
         vault, created = self.vaults.get_or_create(session_id)
@@ -173,10 +184,11 @@ class Gateway:
             result = await asyncio.wait_for(self.sanitizer.sanitize(messages, vault, new_session=created),
                                             self.settings.sanitize_budget_s)
         except MessageFormatError as exc:
-            raise self._block(request_id, 400, "SH_BAD_MESSAGES", str(exc), type_="invalid_request_error")
-        except (asyncio.TimeoutError, VaultError) as exc:
+            raise self._block(request_id, 400, "SH_BAD_MESSAGES", str(exc), type_="invalid_request_error") from exc
+        except (TimeoutError, VaultError) as exc:
             # Sanitizer too slow or vault write failed: we cannot vouch for a masked payload.
             log.error("sanitize failed (%s): routing local-only", type(exc).__name__)
+            vault.classify_all_next = True  # never classified: the next turn classifies all of it (ADR-27)
             return self._local_turn(request_id, session_id, vault, Level.SECRET, messages, tools, max_tokens,
                                     "sanitize_timeout" if isinstance(exc, asyncio.TimeoutError) else "vault_error")
         if self._kill_switch_tripped and result.decision == Decision.MASKED_EGRESS:
@@ -192,16 +204,19 @@ class Gateway:
             return self._local_turn(request_id, session_id, vault, result.level, messages, allowed_tools,
                                     max_tokens, result.reason)
         if result.decision == Decision.BLOCK:
-            raise self._block(request_id, 403, "SH_POLICY_BLOCK", "Policy blocks this request. Nothing was sent outside.")
+            raise self._block(request_id, 403, "SH_POLICY_BLOCK",
+                              "Policy blocks this request. Nothing was sent outside.")
 
         outbound, reason = self._guarded_payload(request_id, result, vault)
         if outbound is None:
             return self._local_turn(request_id, session_id, vault, result.level, messages, allowed_tools,
                                     max_tokens, reason)
-        size = estimate_tokens(json.dumps(outbound, ensure_ascii=False)) + estimate_tokens(json.dumps(allowed_tools or []))
+        size = (estimate_tokens(json.dumps(outbound, ensure_ascii=False))
+                + estimate_tokens(json.dumps(allowed_tools or [])))
         if size > doc.max_input_tokens:
             raise self._block(request_id, 413, "SH_INPUT_TOO_LARGE",
-                              f"The request is about {size} tokens; the limit per model call is {doc.max_input_tokens}. "
+                              f"The request is about {size} tokens; the limit per model call is "
+                              f"{doc.max_input_tokens}. "
                               "Nothing was sent outside.")
         self.audit.checkpoint(request_id, "EGRESS_CHECKED")
         if final:
@@ -212,7 +227,8 @@ class Gateway:
         return PreparedTurn(request_id, session_id, vault, result.level, "cloud", reason, messages, allowed_tools,
                             max_tokens, outbound=outbound, final=final)
 
-    def _guarded_payload(self, request_id: str, result: SanitizeResult, vault: SessionVault) -> tuple[list[dict] | None, str]:
+    def _guarded_payload(self, request_id: str, result: SanitizeResult,
+                         vault: SessionVault) -> tuple[list[dict] | None, str]:
         """Run the egress guard; re-mask once; return the final payload or (None, reason)."""
         segs = result.segmented.segments
         for attempt in (1, 2):
@@ -323,6 +339,10 @@ class Gateway:
         for sid in [s for s in self._thoughts if self.vaults.get(s) is None]:
             del self._thoughts[sid]
 
+    @property
+    def kill_switch_tripped(self) -> bool:
+        return self._kill_switch_tripped
+
     def reset_kill_switch(self) -> None:
         self._kill_switch_tripped = False
         self._severe_hits.clear()
@@ -339,7 +359,8 @@ class Gateway:
         allowed = [t for t in tools if self.policy.allow_tool(t["function"]["name"], level)]
         return allowed or None
 
-    def _block(self, request_id: str, status: int, code: str, message: str, *, type_: str = "policy_block") -> GatewayError:
+    def _block(self, request_id: str, status: int, code: str, message: str, *,
+               type_: str = "policy_block") -> GatewayError:
         self.audit.checkpoint(request_id, "BLOCKED", error_code=code)
         return GatewayError(status, code, message, type_=type_, request_id=request_id)
 
@@ -369,6 +390,7 @@ class Gateway:
         authored_text: list[str] = []  # what the model wrote, masked (ADR-23): streamed text...
         authored_args: list[str] = []  # ...and its tool arguments' string values
         restored_text: list[str] = []  # the answer text as restored, paired with authored_text
+        emitted_tool = False
         said = False
         try:
             async for ev in self.egress.stream(turn.outbound, turn.tools, turn.max_tokens,
@@ -402,6 +424,12 @@ class Gateway:
                     if tail:
                         restored_text.append(tail)
                         yield TextOut(tail)
+                    if not _complete_arguments(ev.arguments):
+                        notice = self._truncated_call(turn, ev.name)
+                        restored_text.append(notice.text)
+                        said = True
+                        yield notice
+                        continue
                     if turn.final:  # the provider ignored tool_choice=none: drop the call
                         self.audit.event("policy", "tool.dropped_at_limit", turn.request_id, {"tool": ev.name})
                         continue
@@ -410,6 +438,7 @@ class Gateway:
                     restored = restore_tool_arguments(ev.arguments, turn.vault, restorer.stats, pairs)
                     for r, m in pairs:  # so the call comes back to the model exactly as it wrote it
                         turn.vault.note_echo(r, m)
+                    emitted_tool = True
                     yield self._authorise_tool(turn, ev.id, ev.name, restored)
                 elif isinstance(ev, Finished):
                     tail = restorer.flush()
@@ -419,6 +448,8 @@ class Gateway:
                     turn.vault.note_authored("\n".join(["".join(authored_text), *authored_args]))
                     turn.vault.note_echo("".join(restored_text), "".join(authored_text))
                     finish = ev.finish_reason
+                    if finish == "tool_calls" and not emitted_tool:
+                        finish = "stop"  # every call was dropped or refused: Hermes must not wait for tools
                     if turn.final:
                         finish = "stop"
                         if not said:
@@ -445,7 +476,21 @@ class Gateway:
             self.audit.checkpoint(turn.request_id, "FAILED", error_code=exc.code or "provider_error")
             yield StreamFailed(exc.code or "provider_error", "The cloud model stopped mid-answer. Please retry.")
 
+    def _truncated_call(self, turn: PreparedTurn, name: str) -> TextOut:
+        """A tool call whose arguments were cut off at the output limit. Passed on, Hermes replaced
+        them with {} and the turn ended with no file and no answer (e2e artifacts check, 2026-11-09:
+        an HTML one-pager longer than the 1,024-token cap)."""
+        self.audit.event("policy", "tool.truncated", turn.request_id, {"tool": name})
+        return TextOut(f"\n[Secure Hermes: the model's '{name}' call was cut off at the output limit of "
+                       f"{turn.max_tokens} tokens, so it was not run. Ask for a shorter file, or for it in parts.]\n")
+
     def _authorise_tool(self, turn: PreparedTurn, call_id: str, name: str, arguments: str) -> ToolOut | TextOut:
+        if name in self.policy.current().workspace_tools and (bad := _outside_workspace(arguments)) is not None:
+            # Hermes's file tools read anywhere (../, ~/.ssh, hidden files); its own guard only
+            # protects its .env. The gateway authorises every call, so it confines them here.
+            self.audit.event("policy", "tool.path_refused", turn.request_id, {"tool": name})
+            return TextOut(f"\n[Secure Hermes: '{name}' may only use files inside the agent's workspace, by a "
+                           f"relative path without '..' or hidden folders; '{bad}' was refused.]\n")
         if self.policy.allow_tool(name, turn.level):
             return ToolOut(call_id, name, arguments)
         self.audit.event("policy", "tool.denied", turn.request_id, {"tool": name, "level": turn.level.name})
@@ -463,13 +508,22 @@ class Gateway:
         msg = res["message"]
         if msg.get("content"):
             yield TextOut(msg["content"])
+        emitted_tool = False
         for call in msg.get("tool_calls") or []:
             fn = call.get("function") or {}
-            yield self._authorise_tool(turn, call.get("id", ""), fn.get("name", ""), fn.get("arguments") or "{}")
+            arguments = fn.get("arguments") or "{}"
+            if not _complete_arguments(arguments):
+                yield self._truncated_call(turn, fn.get("name", ""))
+                continue
+            out = self._authorise_tool(turn, call.get("id", ""), fn.get("name", ""), arguments)
+            emitted_tool = emitted_tool or isinstance(out, ToolOut)
+            yield out
         usage = res.get("usage") or {}
         self.audit.checkpoint(turn.request_id, "LOCAL_DONE", (time.perf_counter() - turn.started) * 1000,
                               model_id=f"local:{res.get('model')}")
-        finish = "tool_calls" if msg.get("tool_calls") else res.get("finish_reason", "stop")
+        finish = "tool_calls" if emitted_tool else res.get("finish_reason", "stop")
+        if finish == "tool_calls" and not emitted_tool:
+            finish = "stop"
         yield Done(finish, f"secure-hermes/local:{res.get('model')}", "local",
                    int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)))
 
@@ -481,6 +535,30 @@ _FINAL_CALL_NOTE = ("Secure Hermes: this turn has used its {n} tool calls, so no
                     "undone.")
 _FINAL_CALL_FALLBACK = ("[Secure Hermes: this turn used its {n} tool calls before the model finished. The steps above "
                         "have run; ask again to continue.]")
+
+
+def _outside_workspace(arguments: str) -> str | None:
+    """The ``path`` of a workspace tool call if it can leave the workspace, else None."""
+    try:
+        path = json.loads(arguments or "{}").get("path")
+    except (json.JSONDecodeError, TypeError, AttributeError):
+        return None  # not a JSON object: the cut-off check handles it
+    if path is None or path in ("", "."):
+        return None
+    text = str(path)
+    parts = [p for p in re.split(r"[\\/]+", text) if p not in ("", ".")]
+    if (text.startswith(("/", "~", "\\")) or re.match(r"^[A-Za-z]:", text) or ".." in parts
+            or any(p.startswith(".") for p in parts)):
+        return text
+    return None
+
+
+def _complete_arguments(arguments: str) -> bool:
+    """Tool arguments must be one complete JSON object; output cut off at the token limit is not."""
+    try:
+        return isinstance(json.loads(arguments or "{}"), dict)
+    except (json.JSONDecodeError, TypeError):
+        return False
 
 
 def _string_leaves(arguments: str) -> list[str]:

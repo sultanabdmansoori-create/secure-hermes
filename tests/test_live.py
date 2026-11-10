@@ -37,9 +37,10 @@ async def live(tmp_path):
 
     gw.egress.stream = recording_stream
     app = create_app(gw)
-    async with app.router.lifespan_context(app):
-        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gw", timeout=90) as c:
-            yield gw, c, sent
+    transport = httpx.ASGITransport(app=app)
+    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transport, base_url="http://gw",
+                                                                    timeout=90) as c:
+        yield gw, c, sent
 
 
 def _headers(gw, session):

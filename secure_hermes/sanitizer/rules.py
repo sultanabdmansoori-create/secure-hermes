@@ -86,7 +86,82 @@ def detect_rules(text: str) -> list[Span]:
             if validator is not None and not validator(value):
                 score = 0.7  # pattern without a valid checksum: still masked, flagged as weaker
             spans.append(Span(m.start(), m.end(), span_type, "rule", score))
+    spans.extend(detect_money_cells(folded))
     spans.extend(detect_encoded(text))
+    return spans
+
+
+# ---------------------------------------------------------------- bare amounts in context
+#
+# An amount written without a currency ("76155000" in a "Bid (AED)" column, "amount_aed": 76155000)
+# matched no rule, and neither GLiNER nor, reliably, the local model proposes it: in the end-to-end
+# artifacts check (2026-11-09) the bids in an attached CSV left unmasked. A bare number is masked
+# as an AMOUNT when its context says it is money: a table column or a JSON / key-value field
+# named for money, or a line that names a currency. Numbers elsewhere (counts, years, references)
+# are left alone.
+
+_MONEY_WORD = re.compile(
+    r"amount|aed|usd|eur|gbp|dirham|price|bid|value|cost|total|sum\b|salary|wage|fee|budget|payment|paid|"
+    r"award|contract|premium|saving|invoice|revenue|expense|مبلغ|قيمة|درهم|سعر|تكلفة|راتب|ميزانية|دفعة|عرض",
+    re.I)
+_NOT_MONEY = re.compile(r"account|iban|\bid\b|_id\b|number|\bno\b|code|phone|year|date|qty|quantity|count|"
+                        r"units|percent|%|rank|حساب|هوية|رقم|تاريخ|سنة", re.I)
+_BARE_CELL = re.compile(r"\s*(-?(?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?)\s*")
+_BARE_NUMBER = re.compile(r"(?<![\w.,/-])-?(?:\d{1,3}(?:,\d{3})+|\d{5,})(?:\.\d+)?(?![\w/-]|[.,]\d)")
+_CURRENCY_CUE = re.compile(r"\bAED\b|dirhams?|درهم|\bUSD\b|\bEUR\b|\bGBP\b|[$€£]", re.I)
+_KEY_VALUE = re.compile(r"[\"']?([^\W\d][\w \u0600-\u06FF()]{1,40}?)[\"']?\s*[:=]\s*[\"']?"
+                        r"(-?(?:\d{1,3}(?:,\d{3})+|\d{4,})(?:\.\d+)?)(?![\w.,]?\d)")
+
+
+def _is_money_header(cell: str) -> bool:
+    return bool(_MONEY_WORD.search(cell)) and not _NOT_MONEY.search(cell)
+
+
+def _cells(line: str, start: int, delim: str) -> list[tuple[int, int, str]]:
+    out, pos = [], 0
+    for part in line.split(delim):
+        out.append((start + pos, start + pos + len(part), part))
+        pos += len(part) + 1
+    return out
+
+
+def detect_money_cells(text: str) -> list[Span]:
+    """Bare numbers that their context marks as money (see the comment above)."""
+    spans: list[Span] = []
+    lines, pos = [], 0
+    for line in text.split("\n"):
+        lines.append((pos, line))
+        pos += len(line) + 1
+
+    # 1. Tables: a header row whose column names money, then rows with the same delimiter.
+    i = 0
+    while i < len(lines):
+        start, line = lines[i]
+        delim = "\t" if "\t" in line else "|" if line.count("|") >= 2 else "," if "," in line else None
+        header = [c for _, _, c in _cells(line, start, delim)] if delim else []
+        money = {j for j, c in enumerate(header) if _is_money_header(c) and not _BARE_CELL.fullmatch(c)}
+        if not money:
+            i += 1
+            continue
+        j = i + 1
+        while j < len(lines) and delim in lines[j][1]:
+            for col, (a, _b, cell) in enumerate(_cells(lines[j][1], lines[j][0], delim)):
+                m = _BARE_CELL.fullmatch(cell)
+                if col in money and m:
+                    spans.append(Span(a + m.start(1), a + m.end(1), "AMOUNT", "rule", 0.9))
+            j += 1
+        i = j
+
+    # 2. JSON and key-value fields named for money: "amount_aed": 76155000, Total = 1,250,000
+    for m in _KEY_VALUE.finditer(text):
+        if _is_money_header(m.group(1)):
+            spans.append(Span(m.start(2), m.end(2), "AMOUNT", "rule", 0.9))
+
+    # 3. A line that names a currency: its bare large numbers are amounts ("bids in AED: 76155000").
+    for start, line in lines:
+        if _CURRENCY_CUE.search(line):
+            spans += [Span(start + m.start(), start + m.end(), "AMOUNT", "rule", 0.8)
+                      for m in _BARE_NUMBER.finditer(line)]
     return spans
 
 
@@ -138,6 +213,49 @@ def _is_determiner(word: str) -> bool:
             return True
     return False
 _AR_WORD = re.compile(r"[ء-ي٠-٩۰-۹\w]+")
+
+
+# Sector words after "لل" in "<brand> لل<sector>" company names ("كورفكس للهندسة", "تالين للأعمال البحرية").
+_AR_SECTORS = {fold(w) for w in (
+    "هندسة", "مقاولات", "تجارة", "خدمات", "مرافق", "أعمال", "تكنولوجيا", "تقنية", "تقنيات", "استشارات", "نقل",
+    "لوجستيات", "طاقة", "إنشاءات", "صناعات", "تطوير", "استثمار", "حلول", "أنظمة", "اتصالات", "معدات", "بناء",
+    "تأمين", "عقارات", "سياحة", "أغذية", "أدوية", "توريدات", "صيانة", "حراسة", "تدريب", "برمجيات", "شحن",
+    "بترول", "نفط", "غاز", "كهرباء", "مياه", "بيئة", "زراعة", "إعلام", "تعليم", "رعاية", "صحة", "دهانات",
+    "إلكترونيات", "مقاولات", "تكييف", "حديد", "خرسانة", "نظافة", "ضيافة", "فنادق", "طباعة", "اتصال",
+)}
+# A word before the brand that is not part of the name ("عرض كورفكس للهندسة" = "the bid of Corvex …").
+_AR_NOT_BRAND = {fold(w) for w in ("عرض", "مقابل", "قدمت", "قدم", "فازت", "فاز", "ترسية", "لصالح", "و", "أو", "ثم")}
+
+
+def detect_arabic_org_sector(text: str) -> list[Span]:
+    """``<brand> لل<sector> [adjective]`` as an organisation ("كورفكس للهندسة"). Arabic company names
+    often have no head noun; GLiNER and the local model missed this one, and the losing bidder
+    left in clear (e2e artifacts check, 2026-11-09). It also matches a misread copy of the name
+    from a scan, since it keys on the pattern, not the name."""
+    folded = fold(text)
+    words = list(_AR_WORD.finditer(folded))
+    spans = []
+    for i, w in enumerate(words):
+        token = w.group(0)
+        if not (token.startswith("لل") and token[2:] in _AR_SECTORS) or i == 0:
+            continue
+        brand = words[i - 1]
+        if (folded[brand.end():w.start()].strip() or brand.group(0) in _AR_STOP or brand.group(0) in _AR_NOT_BRAND
+                or not re.fullmatch(r"[ء-ي]{2,}", brand.group(0))):
+            continue
+        start, end = brand.start(), w.end()
+        if i >= 2:  # a two-word brand ("بوابة المها للمرافق")
+            prev = words[i - 2]
+            if (not folded[prev.end():brand.start()].strip() and re.fullmatch(r"[ء-ي]{2,}", prev.group(0))
+                    and prev.group(0) not in _AR_STOP and prev.group(0) not in _AR_NOT_BRAND
+                    and not _is_determiner(prev.group(0))):
+                start = prev.start()
+        if i + 1 < len(words):  # an agreeing adjective ("للأعمال البحرية")
+            nxt = words[i + 1]
+            if not folded[end:nxt.start()].strip() and nxt.group(0).startswith("ال") and nxt.group(0) not in _AR_STOP:
+                end = nxt.end()
+        spans.append(Span(start, end, "ORG", "rule", 0.6))
+    return spans
 
 
 def detect_arabic_org_heads(text: str, max_words: int = 3) -> list[Span]:

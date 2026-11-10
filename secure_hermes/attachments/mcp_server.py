@@ -6,9 +6,12 @@ machine (parsers, LibreOffice, local vision, local Whisper). The returned text g
 and, on Hermes's next model call, through the gateway's masking like any other tool result. This
 replaces giving the agent a terminal, which could send restored values over the network (§K).
 
-Only files under the allowed roots are readable (``SH_DOC_ROOTS``, colon-separated; default: the
-user's Desktop, Documents and Downloads, and this project's ``var/uploads`` and ``var/workspace``). Hidden files and
-directories (``.ssh``, ``.env``, …) are always refused.
+Only files under the allowed roots are readable: this project's ``var/uploads`` and
+``var/workspace`` by default, or the folders in ``SH_DOC_ROOTS`` (colon-separated), e.g.
+``SH_DOC_ROOTS=~/Desktop:~/Documents``. The default stays inside the project because, in this
+build, what the reader extracts reaches Core42, the stand-in for the on-prem local model (ADR-6),
+in plaintext. Hidden files and folders (``.ssh``, ``.env``, …) and Secure Hermes's own files are
+always refused.
 """
 from __future__ import annotations
 
@@ -34,9 +37,7 @@ def allowed_roots() -> list[Path]:
     if raw:
         roots = [Path(p).expanduser() for p in raw.split(":") if p.strip()]
     else:
-        home = Path.home()
-        roots = [home / "Desktop", home / "Documents", home / "Downloads", REPO_ROOT / "var" / "uploads",
-                 REPO_ROOT / "var" / "workspace"]
+        roots = [REPO_ROOT / "var" / "uploads", REPO_ROOT / "var" / "workspace"]
     return [r.resolve() for r in roots if r.exists()]
 
 
@@ -44,13 +45,23 @@ def check_path(path: str, roots: list[Path]) -> Path:
     """Resolve symlinks, then require the path to sit under an allowed root and not be hidden."""
     p = Path(path).expanduser()
     if not p.is_absolute():
-        p = (roots[0] if roots else Path.cwd()) / p
+        # Relative to the agent's workspace, where Hermes's own file tools work (TERMINAL_CWD). It
+        # used to be the first root (~/Desktop): "inbox/award.docx" was not found (e2e, 2026-11-09).
+        base = Path(os.environ.get("TERMINAL_CWD") or REPO_ROOT / "var" / "workspace")
+        p = (base if base.exists() else roots[0] if roots else Path.cwd()) / p
     real = p.resolve()
     if not any(real == r or r in real.parents for r in roots):
         raise AttachmentError(403, "SH_DOC_PATH_REFUSED",
                               f"{path}: outside the folders Secure Hermes may read ({', '.join(map(str, roots))})")
     if any(part.startswith(".") for part in real.parts[1:]):
         raise AttachmentError(403, "SH_DOC_PATH_REFUSED", f"{path}: hidden files and folders are never read")
+    own = REPO_ROOT.resolve()
+    shared = [(own / "var" / "uploads").resolve(), (own / "var" / "workspace").resolve()]
+    if (real == own or own in real.parents) and not any(real == d or d in real.parents for d in shared):
+        # Secure Hermes's own code, config and state: the audit DB, and Hermes's session store with
+        # every past conversation in clear. The repository sits under ~/Desktop, an allowed root, so
+        # the agent could read them (e2e artifacts check, 2026-11-09).
+        raise AttachmentError(403, "SH_DOC_PATH_REFUSED", f"{path}: Secure Hermes's own files are never read")
     return real
 
 

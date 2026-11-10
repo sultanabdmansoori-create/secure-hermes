@@ -23,13 +23,12 @@ Not built: OIDC login (bound to 127.0.0.1), per-user Hermes runtimes, server-sid
 """
 from __future__ import annotations
 
-import hashlib
 import json
 import logging
+import mimetypes
 import os
 import time
 from contextlib import asynccontextmanager
-import mimetypes
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -39,9 +38,11 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
 from ..config import REPO_ROOT
+from ..sessions import CONVERSATION_ID_RE, CONVERSATION_MARKER, conversation_session
 
 log = logging.getLogger("secure_hermes.portal")
 STATIC = Path(__file__).parent / "static"
+_ASSETS = {"portal.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8"}
 MAX_MESSAGES = 60
 MAX_CHARS = 150_000
 MAX_UPLOAD = 50 * 1024 * 1024
@@ -70,7 +71,7 @@ class PortalSettings:
     workspace: Path = REPO_ROOT / "var" / "workspace"  # Hermes TERMINAL_CWD: where its file tools write
 
     @classmethod
-    def from_env(cls) -> "PortalSettings":
+    def from_env(cls) -> PortalSettings:
         load_dotenv(REPO_ROOT / ".env", override=False)
         missing = [k for k in ("SH_HERMES_API_KEY", "SH_GATEWAY_KEYS", "SH_PORTAL_SESSION") if not os.environ.get(k)]
         if missing:
@@ -89,7 +90,8 @@ def _validate(body) -> list[dict]:
         raise HTTPException(422, f"messages must be a list of 1-{MAX_MESSAGES} turns")
     clean = []
     for m in messages:
-        if not isinstance(m, dict) or m.get("role") not in ("user", "assistant") or not isinstance(m.get("content"), str):
+        if (not isinstance(m, dict) or m.get("role") not in ("user", "assistant")
+                or not isinstance(m.get("content"), str)):
             raise HTTPException(422, "each message needs role user|assistant and string content")
         if len(m["content"]) > MAX_CHARS:
             raise HTTPException(413, f"a message is longer than {MAX_CHARS:,} characters")
@@ -116,6 +118,13 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
     @app.get("/")
     async def index():
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
+
+    @app.get("/static/{name}")
+    async def static_file(name: str):
+        """The page's own stylesheet and script; nothing else is served from here."""
+        if name not in _ASSETS:
+            raise HTTPException(404, "not found")
+        return FileResponse(STATIC / name, media_type=_ASSETS[name], headers={"Cache-Control": "no-store"})
 
     @app.get("/api/health")
     async def health():
@@ -190,10 +199,15 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
         except json.JSONDecodeError as exc:
             raise HTTPException(400, "body is not JSON") from exc
         messages = _validate(body)
+        conversation = body.get("conversation")
+        if conversation is not None and not (isinstance(conversation, str) and CONVERSATION_ID_RE.match(conversation)):
+            raise HTTPException(422, "conversation must be 1-64 letters, digits or hyphens")
         system = CHAT_PROMPT if body.get("mode") == "chat" else AGENT_PROMPT
         if body.get("sovereign"):
             system = f"{LOCAL_ONLY_MARKER}\n{system}"
-        return StreamingResponse(_relay(http, cfg, [{"role": "system", "content": system}, *messages]),
+        if conversation:  # the gateway's session for this chat (ADR-26); removed before classification
+            system = f"{CONVERSATION_MARKER.format(conversation)}\n{system}"
+        return StreamingResponse(_relay(http, cfg, [{"role": "system", "content": system}, *messages], conversation),
                                  media_type="text/event-stream", headers={"Cache-Control": "no-store"})
 
     @app.get("/api/library")
@@ -214,7 +228,8 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
     async def library_file(path: str):
         root = cfg.workspace.resolve()
         target = (root / path).resolve()
-        if root not in target.parents or not target.is_file() or any(p.startswith(".") for p in target.relative_to(root).parts):
+        if (root not in target.parents or not target.is_file()
+                or any(p.startswith(".") for p in target.relative_to(root).parts)):
             raise HTTPException(404, "not found")
         return FileResponse(target, media_type=mimetypes.guess_type(target.name)[0] or "application/octet-stream",
                             filename=target.name)
@@ -239,16 +254,11 @@ _STOPPED = {
 }
 
 
-def conversation_session(runtime: str, messages: list[dict]) -> str:
-    """The gateway's per-conversation session id (see secure_hermes.app.conversation_session)."""
-    first = next((m["content"] for m in messages if m.get("role") == "user"), "")
-    return f"{runtime}.{hashlib.sha256(str(first).encode('utf-8')).hexdigest()[:12]}"
-
-
-async def _why_empty(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], since: float) -> str:
+async def _why_empty(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], since: float,
+                     conversation: str | None = None) -> str:
     """Explain a turn that ended without text. Hermes's streaming API reports an agent error as an
     ordinary empty answer, so the reason is read from the gateway's receipts for this conversation."""
-    sub = conversation_session(cfg.session, messages)
+    sub = conversation_session(cfg.session, messages, conversation)
     try:
         r = await http.get(f"{cfg.gateway_url}/admin/sessions/{cfg.session}/requests", params={"since": since - 1},
                            headers={"Authorization": f"Bearer {cfg.gateway_key}"}, timeout=10)
@@ -261,7 +271,7 @@ async def _why_empty(http: httpx.AsyncClient, cfg: PortalSettings, messages: lis
     return "The agent finished without an answer. Please try again."
 
 
-async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict]):
+async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], conversation: str | None = None):
     """Stream Hermes's answer as ``{"delta": …}`` events and its tool steps as ``{"tool": …}``
     events (from ``event: hermes.tool.progress``), framed by ``started`` and ``done``. A turn that
     ends with no text and no error gets an ``error`` event that says why."""
@@ -315,7 +325,7 @@ async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[di
         yield _event({"error": f"Hermes unreachable: {type(exc).__name__}"})
         return
     if not said and not errored:
-        yield _event({"error": await _why_empty(http, cfg, messages, started)})
+        yield _event({"error": await _why_empty(http, cfg, messages, started, conversation)})
     yield _event({"done": True})
 
 

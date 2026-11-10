@@ -1,14 +1,19 @@
 """HTTP layer: the OpenAI-compatible endpoint Hermes is pinned to (interface I4).
 
-POST /v1/chat/completions   streamed (SSE) or not; Bearer key; X-SH-Session header
-GET  /v1/models             the single model id Hermes sees
-GET  /healthz, /readyz      liveness; readiness of NER, local model and policy (content-free)
-POST /admin/kill-switch/reset   re-enable egress after a tripped kill switch
+POST /v1/chat/completions        streamed (SSE) or not; Bearer key; session from X-SH-Session,
+                                 ?sh_session= or /s/<id>/v1 (ADR-13, ADR-24)
+GET  /v1/models                  the single model id Hermes sees
+POST /v1/documents               read uploaded files into labelled text, locally (sh-docs, I2)
+GET  /admin/sessions/<id>/requests   content-free receipts of the caller's own session
+GET  /admin/sessions/<id>/thinking   the model's reasoning for the caller's own session, restored
+POST /admin/kill-switch/reset    re-enable egress after a tripped kill switch (operator key only)
+GET  /healthz, /readyz           liveness; readiness of NER, local model and policy (content-free)
+
+Sessions are scoped by the client key and split per conversation (secure_hermes.sessions, ADR-26).
 """
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import hmac
 import json
 import logging
@@ -31,9 +36,11 @@ from .gateway import Done, Gateway, GatewayError, PreparedTurn, ReasonOut, Strea
 from .guard import EgressGuard
 from .local_model import LocalModel
 from .policy import Policy
+from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_older_than
 from .sanitizer.dictionary import Allowlist, Dictionary
 from .sanitizer.ner import DisabledNer, GlinerDetector
 from .sanitizer.pipeline import Sanitizer
+from .sessions import conversation_session, owner_of, scoped, take_conversation_marker, unscoped
 from .vault import VaultStore
 
 log = logging.getLogger("secure_hermes")
@@ -84,10 +91,21 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
     def gw() -> Gateway:
         return state["gw"]
 
-    def authorised(request: Request) -> bool:
+    def bearer(request: Request) -> str:
         header = request.headers.get("authorization", "")
-        key = header[7:].strip() if header.lower().startswith("bearer ") else ""
-        return bool(key) and any(hmac.compare_digest(key, k) for k in gw().settings.gateway_keys)
+        return header[7:].strip() if header.lower().startswith("bearer ") else ""
+
+    def client_owner(request: Request) -> str:
+        """The caller's owner id if it holds a gateway (runtime) key; else a 401."""
+        key = bearer(request)
+        if not (key and any(hmac.compare_digest(key, k) for k in gw().settings.gateway_keys)):
+            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+        return owner_of(key)
+
+    def session_param(session_id: str) -> str:
+        if not _SESSION_RE.match(session_id):
+            raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
+        return session_id
 
     @app.exception_handler(GatewayError)
     async def _gateway_error(_: Request, exc: GatewayError):
@@ -101,7 +119,7 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
     async def readyz():
         g = gw()
         checks = {"ner": bool(getattr(g.sanitizer.ner, "ready", False)), "policy": True,
-                  "local_model": await g.local.health(), "kill_switch_tripped": g._kill_switch_tripped}
+                  "local_model": await g.local.health(), "kill_switch_tripped": g.kill_switch_tripped}
         try:
             g.policy.current()
         except Exception:  # noqa: BLE001 - any policy load error means not ready
@@ -110,38 +128,36 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         return JSONResponse({"ready": ready, "checks": checks}, status_code=200 if ready else 503)
 
     @app.get("/v1/models")
-    async def models(request: Request):
-        if not authorised(request):
-            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+    @app.get("/s/{path_session}/v1/models")
+    async def models(request: Request, path_session: str = ""):
+        client_owner(request)
         return {"object": "list", "data": [{"id": MODEL_ID, "object": "model", "owned_by": "secure-hermes"}]}
 
     @app.get("/admin/sessions/{session_id}/requests")
     async def session_requests(session_id: str, request: Request, since: float = 0.0):
         """Privacy receipt for a session: levels, decisions, span counts, cost, and the masked
-        text that left (never originals). For the portal; requires a gateway key."""
-        if not authorised(request):
-            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
-        if not _SESSION_RE.match(session_id):
-            raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
-        return {"session_id": session_id, "requests": gw().session_receipts(session_id, since)}
+        text that left (never originals). For the portal; only the caller's own sessions."""
+        owner = client_owner(request)
+        records = gw().session_receipts(scoped(owner, session_param(session_id)), since)
+        for r in records:
+            r["session_id"] = unscoped(owner, r["session_id"]) if r.get("session_id") else r.get("session_id")
+        return {"session_id": session_id, "requests": records}
 
     @app.get("/admin/sessions/{session_id}/thinking")
     async def session_thinking(session_id: str, request: Request, since: float = 0.0):
         """The cloud model's reasoning summaries for a session, restored locally (ADR-21). Real
-        values, so kept apart from the content-free receipts; for the portal; requires a gateway key."""
-        if not authorised(request):
-            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
-        if not _SESSION_RE.match(session_id):
-            raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
-        return {"session_id": session_id, "thinking": gw().session_thinking(session_id, since)}
+        values, so kept apart from the content-free receipts; for the portal; only the caller's own
+        sessions."""
+        owner = client_owner(request)
+        return {"session_id": session_id,
+                "thinking": gw().session_thinking(scoped(owner, session_param(session_id)), since)}
 
     @app.post("/v1/documents")
     async def documents(request: Request):
         """sh-docs (interface I2): read uploaded files into labelled text, locally. Nothing is stored
-        and nothing leaves; the caller puts the returned text into the conversation, where it is
+        and nothing goes to the cloud model; the caller puts the returned text into the conversation, where it is
         masked like any other text."""
-        if not authorised(request):
-            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+        client_owner(request)
         if gw().documents is None:
             raise GatewayError(503, "SH_DOCS_DISABLED", "the document service is not configured")
         form = await request.form()
@@ -155,7 +171,8 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             data = await f.read(limit + 1)
             try:
                 if len(data) > limit:
-                    raise AttachmentError(413, "SH_DOC_TOO_LARGE", f"{f.filename}: over the {limit // 1_000_000} MB limit")
+                    raise AttachmentError(413, "SH_DOC_TOO_LARGE",
+                                          f"{f.filename}: over the {limit // 1_000_000} MB limit")
                 att = await gw().documents.ingest_cached(f.filename or "upload", data)
                 results.append({**att.summary(), "text": render(att)})
             except AttachmentError as exc:
@@ -164,31 +181,42 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
 
     @app.post("/admin/kill-switch/reset")
     async def reset_kill_switch(request: Request):
-        if not authorised(request):
-            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+        """Operator only: a runtime key is refused, because the agent holding it runs tools and
+        could otherwise switch egress back on after a leak tripped the switch (ADR-26)."""
+        key, admin = bearer(request), gw().settings.admin_keys
+        if not admin:
+            raise GatewayError(403, "SH_ADMIN_DISABLED", "set SH_ADMIN_KEYS to allow a kill-switch reset over HTTP; "
+                               "restarting the gateway also resets it", type_="permission_error")
+        if not (key and any(hmac.compare_digest(key, k) for k in admin)):
+            raise GatewayError(403, "SH_FORBIDDEN", "an operator key (SH_ADMIN_KEYS) is required",
+                               type_="permission_error")
         gw().reset_kill_switch()
         return {"kill_switch_tripped": False}
 
     @app.post("/v1/chat/completions")
-    async def chat_completions(request: Request):
-        if not authorised(request):
-            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+    @app.post("/s/{path_session}/v1/chat/completions")
+    async def chat_completions(request: Request, path_session: str = ""):
+        owner = client_owner(request)
         # The architecture pins the session with Hermes' session_affinity_header (v0.22.5). The
-        # installed Hermes v0.14 has no such option but keeps a query string on base_url for every
-        # call, auxiliary ones included, so ?sh_session=<id> is accepted as well (ADR-13).
+        # installed Hermes v0.14 has no such option but keeps a query string on base_url for its main
+        # calls, so ?sh_session=<id> is accepted (ADR-13). Its auxiliary client (vision, compression)
+        # drops the query string, so the session may also be the first path segment:
+        # /s/<id>/v1/chat/completions (ADR-24).
         header_session = request.headers.get("x-sh-session")
-        session_id = header_session or request.query_params.get("sh_session", "")
+        session_id = header_session or path_session or request.query_params.get("sh_session", "")
         if not _SESSION_RE.match(session_id) or len(session_id) > 100:
             raise GatewayError(400, "SH_SESSION_REQUIRED", "a session id is required: X-SH-Session header "
                                "or ?sh_session= on the base URL", type_="invalid_request_error")
         try:
             body = await request.json()
-        except json.JSONDecodeError:
-            raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error")
+        except json.JSONDecodeError as exc:
+            raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error") from exc
         if not isinstance(body, dict):
             raise GatewayError(400, "SH_BAD_JSON", "request body must be a JSON object", type_="invalid_request_error")
+        conversation = take_conversation_marker(body.get("messages"))  # removed before anything reads them
         if not header_session:
-            session_id = conversation_session(session_id, body.get("messages"))
+            session_id = conversation_session(session_id, body.get("messages"), conversation)
+        session_id = scoped(owner, session_id)
 
         turn = await gw().prepare(body, session_id, request.headers.get("x-sh-turn"))
         events = gw().execute(turn)
@@ -201,23 +229,6 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         return JSONResponse(await _collect(turn, first, events), headers=headers)
 
     return app
-
-
-def conversation_session(runtime_session: str, messages) -> str:
-    """Per-conversation session id under a runtime-level id (``?sh_session=`` on Hermes's base URL).
-
-    Hermes v0.14 cannot send a per-conversation header, so one runtime would otherwise share one
-    session, and one vault and one level, across all its conversations: after a Secret turn,
-    every later conversation would stay local. Hermes resends each conversation from its first
-    user message, so a hash of that message identifies the conversation. Calls without it, such
-    as some auxiliary calls, get their own session; a new session is always classified on its
-    full content, so this never lowers protection (ADR-13).
-    """
-    first = next((m.get("content") for m in messages or [] if isinstance(m, dict) and m.get("role") == "user"), None)
-    if isinstance(first, list):
-        first = "\n".join(p.get("text", "") for p in first if isinstance(p, dict))
-    digest = hashlib.sha256(str(first or "").encode("utf-8")).hexdigest()[:12]
-    return f"{runtime_session}.{digest}"
 
 
 # ---------------------------------------------------------------- response rendering
@@ -259,9 +270,9 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool):
                 if include_usage:
                     usage = {"prompt_tokens": ev.input_tokens, "completion_tokens": ev.output_tokens,
                              "total_tokens": ev.input_tokens + ev.output_tokens}
-                    yield ("data: " + json.dumps({"id": f"chatcmpl-{turn.request_id}", "object": "chat.completion.chunk",
-                                                  "created": int(time.time()), "model": model, "choices": [],
-                                                  "usage": usage}) + "\n\n")
+                    chunk = {"id": f"chatcmpl-{turn.request_id}", "object": "chat.completion.chunk",
+                             "created": int(time.time()), "model": model, "choices": [], "usage": usage}
+                    yield "data: " + json.dumps(chunk) + "\n\n"
     except GatewayError as exc:  # e.g. local model failed after a provider fallback
         yield f"data: {json.dumps(exc.body())}\n\n"
     yield "data: [DONE]\n\n"
@@ -283,7 +294,8 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
         elif isinstance(ev, ToolOut):
             calls.append({"id": ev.id, "type": "function", "function": {"name": ev.name, "arguments": ev.arguments}})
         elif isinstance(ev, StreamFailed):
-            raise GatewayError(502, ev.code, ev.message, type_="provider_error", retryable=True, request_id=turn.request_id)
+            raise GatewayError(502, ev.code, ev.message, type_="provider_error", retryable=True,
+                               request_id=turn.request_id)
         elif isinstance(ev, Done):
             done = ev
     message: dict = {"role": "assistant", "content": "".join(text) or None}
@@ -299,15 +311,23 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
                       "total_tokens": (done.input_tokens + done.output_tokens) if done else 0}}
 
 
+def purge_once(gw: Gateway) -> dict[str, int]:
+    """One round of the retention jobs (NFR7): vaults and uploads after 24 h, request metadata
+    after 30 days, Hermes's workspace files after 30 days without change."""
+    counts = {"vaults": gw.vaults.purge_expired(), "requests": gw.audit.purge(),
+              "uploads": purge_older_than(gw.settings.uploads_dir, UPLOADS_TTL_S),
+              "workspace": purge_older_than(gw.settings.workspace_dir, WORKSPACE_TTL_S)}
+    gw.prune_sent()
+    if any(counts.values()):
+        log.info("retention purge: %s", counts)
+        gw.audit.event("gateway", "retention.purge", None, counts)
+    return counts
+
+
 async def _purge_loop(gw: Gateway, every_s: float = 600.0) -> None:
-    """Retention jobs: drop expired vaults (24 h) and request metadata (30 days)."""
     while True:
         await asyncio.sleep(every_s)
-        dropped = gw.vaults.purge_expired()
-        gw.prune_sent()
-        purged = gw.audit.purge()
-        if dropped or purged:
-            log.info("retention purge: %d vaults, %d requests", dropped, purged)
+        await asyncio.to_thread(purge_once, gw)
 
 
 def main() -> None:  # pragma: no cover - CLI entry point

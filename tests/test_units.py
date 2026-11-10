@@ -132,7 +132,7 @@ def _tags(values: dict[str, str]):
 
 
 def test_rank_tags_two_amounts():
-    v, tags = _tags({"AMOUNT:a": "AED 58,405,000", "AMOUNT:b": "61,200,000 درهم"})
+    _v, tags = _tags({"AMOUNT:a": "AED 58,405,000", "AMOUNT:b": "61,200,000 درهم"})
     assert tags == {"[AMOUNT_1]": "lower amount", "[AMOUNT_2]": "higher amount"}
     assert apply_rank_tags("[AMOUNT_1] vs [AMOUNT_2]", tags) == "[AMOUNT_1] (lower amount) vs [AMOUNT_2] (higher amount)"
 

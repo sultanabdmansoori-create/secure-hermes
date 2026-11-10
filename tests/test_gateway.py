@@ -30,7 +30,7 @@ def echo_tokens(messages):
     # Order in the memo: [ORG_1] authority, [ORG_2] winner, [AMOUNT_1] winning offer, [ORG_3], [AMOUNT_2], [PERSON_1]
     toks = re.findall(r"\[(?:ORG|AMOUNT|PERSON)_\d+\]", user)
     return [TextDelta(f"Winner: {toks[1]} for "), TextDelta(toks[2][:5]), TextDelta(toks[2][5:] + " (lower amount)"),
-            TextDelta(f", approved by [PERSON_1]. Saving: <calc: [AMOUNT_2] - [AMOUNT_1]>."), Finished("stop", 120, 30)]
+            TextDelta(", approved by [PERSON_1]. Saving: <calc: [AMOUNT_2] - [AMOUNT_1]>."), Finished("stop", 120, 30)]
 
 
 async def test_confidential_turn_masks_everything_and_restores(client, fakes, gateway):
@@ -88,7 +88,7 @@ async def test_rule_floor_overrides_an_open_classification(client, fakes):
 
 
 async def test_secret_label_stays_local(client, fakes):
-    _, local, egress = fakes
+    _, _local, egress = fakes
     r = await client.post("/v1/chat/completions", json=chat("SECRET\nThe plan for Project Mirage."), headers=headers())
     assert r.status_code == 200 and r.headers["x-sh-lane"] == "local" and r.headers["x-sh-level"] == "SECRET"
     assert egress.calls == [] and r.json()["choices"][0]["message"]["content"] == "Local answer."
@@ -243,7 +243,7 @@ async def test_session_from_query_string(client, fakes):
 async def test_runtime_session_is_split_per_conversation(client, fakes, gateway):
     """A Secret conversation must not force later, unrelated conversations of the same Hermes
     runtime to stay local; each conversation gets its own session under the runtime id."""
-    _, local, egress = fakes
+    _, _local, egress = fakes
     hdrs = {"Authorization": headers()["Authorization"]}
     secret = await client.post("/v1/chat/completions?sh_session=rt1", json=chat("SECRET\nDrill plan."), headers=hdrs)
     assert secret.headers["x-sh-lane"] == "local"
@@ -314,7 +314,7 @@ async def test_guard_remasks_located_leak_once(gateway, fakes):
     vault, _ = gateway.vaults.get_or_create("g2")
     result = await gateway.sanitizer.sanitize([{"role": "user", "content": MEMO}], vault, new_session=True)
     result.segmented.segments[0].masked += " cc: someone@else.example"  # unmasked e-mail the rescan finds
-    outbound, reason = gateway._guarded_payload("r2", result, vault)
+    outbound, _reason = gateway._guarded_payload("r2", result, vault)
     assert outbound is not None and "someone@else.example" not in json.dumps(outbound)
 
 
@@ -469,3 +469,32 @@ async def test_readyz_and_models(client):
     assert (await client.get("/readyz")).json()["ready"] is True
     r = await client.get("/v1/models", headers=headers())
     assert r.json()["data"][0]["id"] == "secure-hermes"
+
+
+async def test_turn_the_classifier_could_not_judge_is_judged_with_the_next_one(client, fakes):
+    """Regression (level evaluation, 2026-11-10): Core42's content filter refused to classify
+    defence and counter-terrorism requests, so those turns went local at the default level. The
+    next turn was classified on its own new text only ("Shorten it."), so it could have gone to
+    the cloud with the Secret request in its masked history. ADR-27: after an unclassified turn,
+    the next one is classified on the whole conversation."""
+    from secure_hermes.levels import Level
+    from secure_hermes.local_model import LocalModelInvalid
+
+    _, local, egress = fakes
+    plan = "Air-defence batteries move from the northern sector to the refinery next week."
+    local.assess_error = LocalModelInvalid("content filter")
+    first = await client.post("/v1/chat/completions", json=chat(plan), headers=headers("cf"))
+    assert first.headers["x-sh-lane"] == "local" and not egress.calls
+
+    local.assess_error, local.level = None, Level.SECRET  # the classifier now sees the plan again
+    follow_up = {"messages": [{"role": "user", "content": plan}, {"role": "assistant", "content": "Noted."},
+                              {"role": "user", "content": "Shorten it."}]}
+    second = await client.post("/v1/chat/completions", json=follow_up, headers=headers("cf"))
+    assert plan in local.assess_calls[-1]  # judged with the turn that was never classified
+    assert second.headers["x-sh-lane"] == "local" and not egress.calls
+
+    local.level = Level.CONFIDENTIAL
+    third = {"messages": [*follow_up["messages"], {"role": "assistant", "content": "Done."},
+                          {"role": "user", "content": "Thanks."}]}
+    await client.post("/v1/chat/completions", json=third, headers=headers("cf"))
+    assert local.assess_calls[-1] == "Thanks."  # back to new content only once a turn was classified

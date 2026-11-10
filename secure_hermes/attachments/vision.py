@@ -5,8 +5,9 @@ Here the local vision model is Core42 ``gpt-4o`` (ADR-6, ADR-17). It returns, in
 schema-checked call, the exact text in the image, a description that does not identify anyone,
 and flags for faces, signatures, stamps, logos, identity documents, licence plates and
 handwriting. Tesseract 5 (English + Arabic) is the offline fallback when the vision model is
-unavailable. The image itself never leaves the trust boundary: only this text does, after
-masking.
+unavailable. The cloud model never receives the image: only this text, after masking. In this
+build the image does reach Core42, the stand-in for the on-prem model (ADR-6); with vLLM on the
+GPU host it would not leave the organisation.
 """
 from __future__ import annotations
 
@@ -105,7 +106,7 @@ class ImageReader:
             t0 = time.perf_counter()
             try:
                 result = await self._vlm(png)
-            except Exception as exc:  # noqa: BLE001 - any VLM failure falls back to offline OCR
+            except Exception as exc:  # any VLM failure falls back to offline OCR
                 log.warning("vision model unavailable (%s); falling back to OCR", type(exc).__name__)
                 text = await asyncio.to_thread(self._ocr, png)
                 if not text.strip():
@@ -118,14 +119,17 @@ class ImageReader:
         return result
 
     async def _vlm(self, png: bytes) -> ImageText:
-        url = f"{self._ep.base_url}/openai/deployments/{self.deployment}/chat/completions?api-version={self._ep.api_version}"
+        url = (f"{self._ep.base_url}/openai/deployments/{self.deployment}/chat/completions"
+               f"?api-version={self._ep.api_version}")
         body = {"messages": [{"role": "system", "content": _SYSTEM},
                              {"role": "user", "content": [
                                  {"type": "text", "text": "Convert this image."},
                                  {"type": "image_url", "image_url": {
-                                     "url": "data:image/png;base64," + base64.b64encode(png).decode(), "detail": "high"}}]}],
+                                     "url": "data:image/png;base64," + base64.b64encode(png).decode(),
+                                     "detail": "high"}}]}],
                 "temperature": 0, "max_tokens": 2000,
-                "response_format": {"type": "json_schema", "json_schema": {"name": "image", "strict": True, "schema": _SCHEMA}}}
+                "response_format": {"type": "json_schema",
+                                    "json_schema": {"name": "image", "strict": True, "schema": _SCHEMA}}}
         r = await self._client.post(url, json=body, headers={"api-key": self._ep.api_key}, timeout=self._timeout)
         r.raise_for_status()
         choice = r.json()["choices"][0]

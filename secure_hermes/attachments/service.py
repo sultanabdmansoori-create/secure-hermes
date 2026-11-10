@@ -25,8 +25,15 @@ from PIL import Image
 from ..levels import Level
 from ..policy import Policy
 from . import extract as ex_mod
-from .convert import (SOFFICE_TARGET, Transcriber, decode_audio, image_to_png_with_ffmpeg, media_duration,
-                      soffice_convert, video_frames)
+from .convert import (
+    SOFFICE_TARGET,
+    Transcriber,
+    decode_audio,
+    image_to_png_with_ffmpeg,
+    media_duration,
+    soffice_convert,
+    video_frames,
+)
 from .labels import level_for_label
 from .types import KIND_LABELS, Attachment, AttachmentError, sha256, sniff
 from .vision import ELEMENTS, ImageReader, ImageText, ImageUnreadable
