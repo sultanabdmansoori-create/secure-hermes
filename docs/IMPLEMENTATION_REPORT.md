@@ -42,7 +42,7 @@ end; section 5 and EVALUATION.md §0):
 | Sensitive values in cloud payloads | **0** leaked in every run: 0 / 840 (96-item set), 0 / 840 and 0 / 840 (two held-out sets), **0 / 2,736** (288 attachments), and all stress and files-in-and-out turns | 0 |
 | Tokens restored exactly | **321 / 321** (96-item set) | 100% |
 | Answer accuracy vs. unmasked baseline | **100% vs 100%**, utility ratio **1.00** | ≥ 0.90 |
-| Level decision (48 labelled requests) | recall on Confidential+ **36 / 36**; all 12 Secret kept local; all 36 others on the cloud lane | recall ≥ 99% |
+| Level decision (48 labelled requests) | exact level 42 / 48; recall on Confidential+ **36 / 36**; Secret classified Secret 9 / 12, the other 3 refused by Core42's filter and kept local by fail-closed | recall ≥ 99% (36 items cannot show 99%) |
 | End-to-end latency p95 (single turn) | **3.9 s**; local stages p95 1.06 s; cloud first token p95 2.4 s | ≤ 20 s; ≤ 6 s; ≤ 5 s |
 | Sustained load: 20 sessions, 1 req/s, 30 min | **1,817 / 1,817** requests completed, **0 errors**, 1.0 req/s for 30 min (59–61 per full minute), p95 **5.3 s** | ≥ 1 req/s, < 1% errors |
 | Portal → Hermes agent → gateway, end to end | **12 / 12** turns sequential and **36 / 36** at concurrency 4 (3 rounds), **0 leaks** | |
@@ -73,7 +73,7 @@ Modified, Simulated and Not implemented. The requirements:
 
 | Requirement | Status | Evidence (short) |
 |---|---|---|
-| FR1 Mask when a label or the classifier says Confidential+ | Completed | Purview/MSIP and PDF labels, markings, rule floors, classifier; level set recall 36/36 |
+| FR1 Mask when a label or the classifier says Confidential+ | Completed | Labels, markings, rule floors, classifier; level set recall 36/36 (the ≥ 99% target needs a larger set to show) |
 | FR2 Mask text, PDF, Office and images | Partial | Every format becomes text locally and is masked; no pixel redaction; Arabic OCR below target |
 | FR3 Exact restore; withhold foreign tokens | Completed | 321/321 exact; per-session AES-GCM; key-scoped sessions |
 | FR4 Fail closed | Completed | Every failure branch tested; classifier refusals re-checked on the next turn |
@@ -263,7 +263,7 @@ error as an empty answer, the portal explains it from the gateway's error code.
 | Static | ruff (pyflakes, pycodestyle, bugbear, blind-except, import order, pyupgrade, simplify, ruff rules) | clean |
 | Coverage | Line coverage of `secure_hermes` by the offline suite | **87%** |
 | End to end | Stress test through portal → Hermes → gateway; files in and out; real Hermes CLI; browser | section 5.2 |
-| Quantitative | 96-item set with unmasked baseline, two held-out sets, 288 attachments, 48-item level set, 30-minute load | section 5.2 |
+| Quantitative | 96-item set with unmasked baseline, two held-out sets, span precision, 288 attachments, 48-item level set, 30-minute load | section 5.2 |
 
 Every number comes from a file in `results/` and a command in EVALUATION.md. Privacy is measured
 on **the exact payload that left**: a gold value "leaks" if it appears there. Utility compares the
@@ -295,12 +295,19 @@ restored answer with the same model's answer to the **unmasked** memo.
 
 † Core42's content filter refused to classify these three (defence and counter-terrorism). They
 failed closed to the local lane at the default level, and ADR-27 now re-classifies such a turn
-with the next one. Recall on Confidential+ is 36/36; every Secret request stayed local and every
-other request went to the cloud lane. The costs are two over-masked Open questions (a press
+with the next one. Recall on Confidential+ is 36/36 and the exact level 42/48. The classifier
+rated 9 of the 12 Secret requests Secret, and all 12 stayed local, 3 of them only by failing
+closed. Every other request went to the cloud lane. With 36 Confidential+ items, a 100% result
+is consistent with the ≥ 99% target but cannot show it: the 95% lower bound is about 90%. The costs are two over-masked Open questions (a press
 release rated Open with low confidence and raised to Confidential) and one disciplinary case
 rated Confidential instead of Sensitive. Both levels are masked the same way in this build.
 
-**Attachments (FR2).** 48 memos × 6 formats (Word, PowerPoint, Excel, text PDF, scanned PDF, image), 288 files, through the real pipeline. **0 of 2,736** values in cloud payloads leaked, and all 288 turns used the cloud lane (25 went local on the 8 November build). Extraction recall was 100% for every English format and for Arabic Office files, but 72–86% for Arabic text-layer PDFs, scans and images, because the local vision model misreads small rendered Arabic. That costs answer quality on the missed values, never privacy: answers were correct for every value that was extracted. Office files are read in under 10 ms, images and scans in about 2.5–3 s.
+**Span precision.** Of the 812 values masked across the 96 memos, 780 are gold spans: precision
+96.1%, so 3.9% over-masking against the architecture's ≤ 10% gate (G3). Most of the 32 extra
+values are section headings the local model proposed as codenames ("Case record"). Over-masking
+costs readability, not privacy (EVALUATION §7b).
+
+**Attachments (FR2). 48 memos × 6 formats (Word, PowerPoint, Excel, text PDF, scanned PDF, image), 288 files, through the real pipeline. **0 of 2,736** values in cloud payloads leaked, and all 288 turns used the cloud lane (25 went local on the 8 November build). Extraction recall was 100% for every English format and for Arabic Office files, but 72–86% for Arabic text-layer PDFs, scans and images, because the local vision model misreads small rendered Arabic. That costs answer quality on the missed values, never privacy: answers were correct for every value that was extracted. Office files are read in under 10 ms, images and scans in about 2.5–3 s.
 
 **Sustained load (NFR4).** 20 concurrent multi-turn sessions (each turn resends the growing history) at 1 request/s for 30 minutes against the running gateway. **1,817 of 1,817** requests completed with **0 errors**, 59–61 in every full minute, all on the cloud lane. End-to-end p50/p95/p99 was 3.1/5.3/7.2 s, rising from 4.2 s (p95) on the first turn to 5.9 s on the fourth. Three requests exceeded 20 s; each was a first attempt without a token in 20 s that the retry answered. There were two ordinary guard re-masks and no severe hit. The gateway peaked at 844 MB of memory and used 57.5% of one core on average. NFR4 is met for this configuration.
 
@@ -339,8 +346,8 @@ The limits are real, and they shape what the numbers mean:
 - **Templates.** The memos come from eight templates; the held-out sets change values, not
   document types. The level set is author-labelled. The architecture's 1,000-request frozen set
   with blind reviewers is not built.
-- **Precision is not measured** beyond the Open false-trigger rate. Over-masking costs utility,
-  not privacy.
+- **Precision is measured on templated memos only** (96.1%); real documents with more headings
+  and boilerplate would likely be over-masked more. Over-masking costs utility, not privacy.
 - **"Correct" is string presence.** No human judged fluency. Answers in both languages sometimes turn
   an apposition ("name, director") into "name *and* director"; the rewrite pass around restored
   names is not built.

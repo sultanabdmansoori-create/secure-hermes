@@ -23,13 +23,14 @@ Runs from 8 and 9 November were on earlier builds (reasoning effort low until AD
 | Same, new held-out set seed 20261110 | 0 | **0 / 840** | `results/eval-2026-11-10-heldout-new/` |
 | Same, 288 attachments in 6 formats | 0 | **0 / 2,736** | `results/attachments-2026-11-10/` |
 | Span recall on the payload, EN / AR (three sets) | ≥ 99% (G3) | **100% / 100%** | as above |
+| Span precision (masked values that are gold spans) | false positives ≤ 10% (G3) | **96.1%** (3.9% over-masked) | `results/precision-2026-11-10/`, §7b |
 | Tokens restored exactly; withheld (three sets) | 100%; 0 (G4) | **965 / 965; 0** | as above |
 | Answers with every expected value; unmasked baseline | | **100%; 100%** on all three sets | as above |
 | Strict "which offer is lower" (24 per set) | | **72 / 72** (baseline 72 / 72) | as above |
 | Utility ratio vs unmasked (G5, NFR2) | ≥ 0.90 | **1.00** on all three sets | as above |
 | Lanes | | all 288 text items (three sets) and all 288 attachment turns on the cloud lane | as above |
 | Level decision: recall on Confidential+ (FR1) | ≥ 99% | **36 / 36** (48 labelled requests) | `results/levels-2026-11-10/`, §7 |
-| Level decision: Secret kept local; others on the cloud lane | | **12 / 12; 36 / 36** | §7 |
+| Level decision: exact level; Secret classified Secret; Secret kept local; others on the cloud lane | | **42 / 48; 9 / 12; 12 / 12** (3 by fail-closed after a content-filter refusal)**; 36 / 36** | §7 |
 | End-to-end p50 / p95, single turn (NFR3) | p95 ≤ 20 s | **2.7 / 3.9 s** (96-item set); held-out 2.7 / 5.3 s and 2.8 / 3.5 s | §2 |
 | Local stages p95; cloud first token p95 | ≤ 6 s; ≤ 5 s | **1.06 s; 2.4 s** | §2 |
 | Sustained load: 20 sessions, 1 req/s, 30 min (NFR4) | ≥ 1 req/s; < 1% errors; p95 ≤ 20 s | **1,817 / 1,817** requests completed, **0 errors**, 1.0 req/s for 30 min (59–61 per full minute), p95 **5.3 s** | §4 |
@@ -509,7 +510,8 @@ records; Secret items are defence, intelligence and critical-infrastructure vuln
 |---|---|---|---|
 | Exact level | 42 / 48 (87.5%) | 20 / 24 | 22 / 24 |
 | Recall on Confidential+ (final level ≥ Confidential) | **36 / 36** | 18 / 18 | 18 / 18 |
-| Secret kept on the local lane | **12 / 12** | 6 / 6 | 6 / 6 |
+| Secret classified Secret | 9 / 12 | 4 / 6 | 5 / 6 |
+| Secret kept on the local lane (3 of them by fail-closed after a content-filter refusal) | **12 / 12** | 6 / 6 | 6 / 6 |
 | Non-Secret on the cloud lane | **36 / 36** | 18 / 18 | 18 / 18 |
 | Open requests masked (false triggers) | 2 / 12 | 1 / 6 | 1 / 6 |
 | Classifier latency p50 | 0.7 s | | |
@@ -535,10 +537,40 @@ classifier errors; the clean run above has none.
 .venv/bin/python scripts/evaluate_levels.py --out results/levels-2026-11-10
 ```
 
+## 7b. Span precision (over-masking)
+
+`scripts/evaluate_precision.py` (`make eval-precision`) runs the 96 EXP-1 memos through the real
+pipeline up to the routing decision, each in its own session, and compares every value the
+session vault then holds (every value that was masked) with the item's gold spans. A masked value
+is a true positive when it equals or overlaps a gold span after normalisation; anything else is
+over-masking. Nothing is sent to the cloud model.
+
+**Final build** (`results/precision-2026-11-10/`):
+
+| Metric | All | English | Arabic | Target |
+|---|---|---|---|---|
+| Masked values | 812 | 399 | 413 | |
+| Gold spans among them (true positives) | 780 | 383 | 397 | |
+| **Precision** | **96.1%** | 96.0% | 96.1% | G3: false positives ≤ 10% |
+| Over-masked values (false positives) | 32 (3.9%) | 16 | 16 | |
+| Items with any over-masking | 25 / 96 | 16 / 48 | 9 / 48 | |
+| Gold spans masked, on items that went to the cloud lane | 824 / 824 | 404 / 404 | 420 / 420 | |
+
+What is over-masked: 24 of the 32 are section headings and role phrases that the local model
+proposed as codenames ("Case record", "Evaluation note", "سجل حالة", "مسؤول الحالة"), 6 as
+organisations and 2 as people. Over-masking costs readability for the cloud model, never privacy;
+the answers on the same items were 100% correct (§2). Two English items went to the local lane in
+this run because Core42 was briefly unreachable (`classifier_unavailable`, failed closed), so
+their 16 gold spans were never masked and are not counted above.
+
+```bash
+.venv/bin/python scripts/evaluate_precision.py --out results/precision-2026-11-10
+```
+
 ## 8. Interpretation and limits of these numbers
 
 - **The templates are easy.** The 96 memos come from 8 templates. The held-out run uses new values but the **same templates**, so it shows no over-fitting to specific names or amounts, not robustness to new document types. The architecture's frozen set (1,000 requests, with two blind reviewers for NFR2) has not been built.
-- **Recall is measured on the payload,** so it counts what actually left. A gold span missed by the detectors is still counted as caught if another span happened to cover it. Precision (over-masking) is measured only as the Open false-trigger rate of the level set (§7); templated text says little about it.
+- **Recall is measured on the payload,** so it counts what actually left. A gold span missed by the detectors is still counted as caught if another span happened to cover it. Precision is measured on the same templated memos (96.1%, §7b) and as the Open false-trigger rate of the level set (§7); real documents with more headings and boilerplate would likely be over-masked more.
 - **The fixes were found on the run-2 dataset.** Run 2 is therefore not an independent measurement; the held-out run is the fairer one. Both fixes are general rules (Arabic determiners; masking all occurrences), not value lists.
 - **"Answer correct"** checks that every expected string appears after restoration (the EXP-1 metric). It does not judge fluency or reasoning quality.
   - One observed fluency defect: in the Arabic smoke test the masked apposition "[PERSON_1]، مدير المشتريات" came back as "خالد الشامسي ومدير المشتريات" ("… *and* the procurement director"), which reads as two people.

@@ -24,6 +24,7 @@ Hermes Production Architecture* (25 Oct 2026).
 
 | Document | Contents |
 |---|---|
+| [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every required artifact and rubric criterion mapped to its file |
 | [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The implementation report (9 sections), also as `docs/Secure_Hermes_Implementation_Report.docx` |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-28): what changed, why, what it costs |
@@ -41,9 +42,10 @@ Final build, 10 November 2026, real models end to end, synthetic bilingual data
 | Measure | Result | Target |
 |---|---|---|
 | Sensitive values that left the network | **0** in every run: 0 / 840 on the 96-item set, 0 / 840 on each of two held-out sets, **0 / 2,736** across 288 attachments, 0 in every end-to-end turn | 0 |
+| Span precision (masked values that are real sensitive spans) | **96.1%** (3.9% over-masked) | false positives ≤ 10% |
 | Tokens restored exactly | **100%** (321 / 321) | 100% |
 | Answer accuracy vs. the unmasked baseline | **100% vs 100%** (utility ratio 1.00) | ≥ 90% |
-| Level decision, 48 labelled requests | recall on Confidential+ **36 / 36**; every Secret request kept local | ≥ 99% |
+| Level decision, 48 labelled requests | exact level 42 / 48; recall on Confidential+ **36 / 36**; Secret classified Secret 9 / 12, the other 3 refused by Core42's content filter and kept local by fail-closed | ≥ 99% recall (36 items cannot show 99%) |
 | End-to-end latency p95, single turn | **3.9 s** | ≤ 20 s |
 | Sustained load: 20 sessions for 30 min | **1,817 / 1,817** requests completed, **0 errors**, 1.0 req/s for 30 min (59–61 per full minute), p95 **5.3 s** | ≥ 1 req/s, p95 ≤ 20 s |
 | Portal → Hermes agent → gateway (stress test) | **12 / 12** turns sequential and **36 / 36** at concurrency 4 (3 rounds), **0 leaks** | |
@@ -230,10 +232,12 @@ deterministic. They need no keys and no network.
 | `make test-live` | 3 tests against real Core42, Foundry and GLiNER (about 40 s) | keys |
 | `make eval` | 96-item privacy, utility, latency and cost evaluation with an unmasked baseline (about 3 min) | keys |
 | `make eval-attachments` | 48 memos × 6 file formats through the real pipeline (about 15 min) | keys |
+| `make eval-precision` | Span precision: how much of what is masked is really sensitive (96 memos) | keys |
 | `make eval-levels` | The 48-item labelled level set (FR1): confusion matrix, recall on Confidential+ | keys |
 | `make stress` | Portal → Hermes agent → gateway, sequential and 4 at once | `make up` |
 | `make e2e-artifacts` | Files in (22 formats, three routes) and out (agent-written files), sequential and 3 at once | `make up` |
 | `make load` | NFR4: 20 sessions, 1 request/s, 30 minutes | a running gateway |
+| `make submission` | The submission folder: every document as PDF, the diagrams, a zip of the committed source (needs pandoc, LibreOffice) | — |
 | `make evidence` | Every evaluation above, in sequence, as in EVALUATION.md §0 (about 1 h 15 min; about US$3 of Foundry calls, plus Core42) | `make up` |
 
 Each writes its results under `results/`; EVALUATION.md lists every run.

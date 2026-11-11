@@ -128,18 +128,21 @@ sequenceDiagram
 
 | Path | Responsibility | Lines |
 |---|---|---|
-| `secure_hermes/portal/` | Web app (`static/`: HTML, CSS, JS) and backend-for-frontend: chat, attachments, thinking and tool steps, trace, Library (ADR-16, ADR-21) | 950 |
-| `secure_hermes/attachments/` | Document service: type detection, extractors, labels, local vision, LibreOffice/ffmpeg/Whisper, MCP reader (ADR-17) | 1,600 |
-| `secure_hermes/sanitizer/` | Segmentation, rules (checksums, money cells, Arabic names), dictionaries, NER, plausibility filter, pipeline | 1,070 |
-| `secure_hermes/gateway.py` | State machine, guard loop, kill switch, tool authorisation, lanes, receipts, thinking | 660 |
-| `secure_hermes/app.py` | HTTP endpoints, SSE rendering, composition root, retention loop | 340 |
+| `secure_hermes/portal/` | Web app (`static/`: HTML, CSS, JS) and backend-for-frontend: chat, attachments, thinking and tool steps, trace, Library (ADR-16, ADR-21) | 1,010 |
+| `secure_hermes/attachments/` | Document service: type detection, extractors, labels, local vision, LibreOffice/ffmpeg/Whisper, MCP reader (ADR-17) | 1,860 |
+| `secure_hermes/sanitizer/` | Segmentation, rules (checksums, money cells, Arabic names), dictionaries, NER, plausibility filter, pipeline | 1,290 |
+| `secure_hermes/gateway.py` | State machine, guard loop, kill switch, tool authorisation, lanes, receipts, thinking | 810 |
+| `secure_hermes/app.py` | HTTP endpoints in route groups, SSE rendering, composition root, retention loop | 470 |
 | `secure_hermes/sessions.py` | Key-scoped, per-chat session ids (ADR-26) | 80 |
-| `secure_hermes/local_model.py` | Core42 client: assess (level, spans, log-prob distribution) and answer | 280 |
-| `secure_hermes/egress.py` | Foundry client: two transports, retries, fallback | 320 |
-| `secure_hermes/guard.py` | Egress guard, two stages | 130 |
+| `secure_hermes/local_model.py` | Core42 client: assess (level, spans, log-prob distribution) and answer | 290 |
+| `secure_hermes/egress.py` | Foundry client: two transports, retries, fallback | 360 |
+| `secure_hermes/guard.py` | Egress guard, two stages | 140 |
 | `secure_hermes/vault.py` | Session vault, echo memory and store | 240 |
-| `secure_hermes/masking.py`, `restore.py` | Tokens, rank tags, restoration, `<calc:>` | 440 |
-| `secure_hermes/policy.py`, `audit.py`, `config.py`, `retention.py`, `textnorm.py`, `levels.py` | Policy, persistence, configuration, retention, normalisation | 650 |
+| `secure_hermes/masking.py`, `restore.py` | Tokens, rank tags, restoration, `<calc:>` | 470 |
+| `secure_hermes/policy.py`, `audit.py`, `config.py`, `retention.py`, `textnorm.py`, `levels.py` | Policy, persistence, configuration, retention, normalisation | 720 |
 
-Total: about 6,150 lines of Python in the package (plus the portal's page), 2,800 lines of tests
-and 2,400 lines of evaluation, stress, end-to-end, load and operations scripts.
+Total: about 7,100 lines of Python in the package (plus the portal's page), 3,400 lines of tests
+and 3,500 lines of evaluation, stress, end-to-end, load and operations scripts, all formatted
+with `ruff format`. The HTTP layer is split into route groups (`app.py`: health, sessions,
+documents, operator, chat) and the sanitizer into one method per step of §D (detect, floors,
+classify, decide, mask).
