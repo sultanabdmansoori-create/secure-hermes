@@ -15,6 +15,7 @@ Luhn-valid Emirates IDs, mod-97-valid IBANs), so nothing real is ever uploaded. 
 * tool.exe            an executable, refused with a message
 * inbox/award.docx    for the agent to open itself: "read inbox/award.docx …" (copy into var/workspace)
 """
+
 from __future__ import annotations
 
 import argparse

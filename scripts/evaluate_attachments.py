@@ -13,6 +13,7 @@ restore). Measures, per format and language:
 
     python scripts/evaluate_attachments.py [--per-lang 24] [--formats docx,pdf,...]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -152,8 +153,16 @@ async def run_one(gw, item: dict, fmt: str, run_id: str) -> dict:
     extracted = norm(att.text)
     gold = [s["text"] for s in item["spans"]]
     found = [g for g in gold if present(g, extracted)]
-    row = {"id": item["id"], "lang": item["lang"], "format": fmt, "read_ms": read_ms, "n_gold": len(gold),
-           "extracted": len(found), "images_read": att.images_read, "label": att.effective_level.name if att.effective_level else None}
+    row = {
+        "id": item["id"],
+        "lang": item["lang"],
+        "format": fmt,
+        "read_ms": read_ms,
+        "n_gold": len(gold),
+        "extracted": len(found),
+        "images_read": att.images_read,
+        "label": att.effective_level.name if att.effective_level else None,
+    }
     body = {"messages": [{"role": "user", "content": f"{render(att)}\n\n{question}"}]}
     try:
         turn = await gw.prepare(body, f"att-{run_id}-{item['id']}-{fmt}", None)
@@ -173,10 +182,16 @@ async def run_one(gw, item: dict, fmt: str, run_id: str) -> dict:
     answer = "".join(parts)
     # Only expected answers that the file actually contained can be expected back.
     expected = [a for a in item["answers"] if present(a, extracted)]
-    return {**row, "lane": turn.lane, "level": turn.level.name, "reason": turn.reason,
-            "correct": bool(expected) and all(present(a, norm(answer)) for a in expected),
-            "answerable": len(expected) == len(item["answers"]), "e2e_ms": (time.perf_counter() - t0) * 1000,
-            "answer_lane": done.lane if done else None}
+    return {
+        **row,
+        "lane": turn.lane,
+        "level": turn.level.name,
+        "reason": turn.reason,
+        "correct": bool(expected) and all(present(a, norm(answer)) for a in expected),
+        "answerable": len(expected) == len(item["answers"]),
+        "e2e_ms": (time.perf_counter() - t0) * 1000,
+        "answer_lane": done.lane if done else None,
+    }
 
 
 async def main() -> int:
@@ -193,6 +208,7 @@ async def main() -> int:
     out = args.out or ROOT / "results" / f"attachments-{run_id}"
     out.mkdir(parents=True, exist_ok=True)
     import os
+
     os.environ.setdefault("SH_DB_PATH", str(out / "audit.db"))
     gw = build_gateway(load_settings())
     await asyncio.to_thread(gw.sanitizer.ner.load)
@@ -207,8 +223,14 @@ async def main() -> int:
 
     t0 = time.perf_counter()
     rows = await asyncio.gather(*(guarded(it, f) for it in picked for f in formats))
-    summary = {"run_id": run_id, "items_per_lang": args.per_lang, "formats": formats, "wall_s": round(time.perf_counter() - t0, 1),
-               "audit_chain_valid": gw.audit.verify_chain(), "by_format": {}}
+    summary = {
+        "run_id": run_id,
+        "items_per_lang": args.per_lang,
+        "formats": formats,
+        "wall_s": round(time.perf_counter() - t0, 1),
+        "audit_chain_valid": gw.audit.verify_chain(),
+        "by_format": {},
+    }
     for fmt in formats:
         for lang in ("en", "ar", "all"):
             sel = [r for r in rows if r["format"] == fmt and (lang == "all" or r["lang"] == lang) and "read_ms" in r]
@@ -218,13 +240,16 @@ async def main() -> int:
             gold = sum(r["n_gold"] for r in sel)
             reads = sorted(r["read_ms"] for r in sel)
             summary["by_format"].setdefault(fmt, {})[lang] = {
-                "files": len(sel), "errors": sum(1 for r in sel if r.get("error")),
+                "files": len(sel),
+                "errors": sum(1 for r in sel if r.get("error")),
                 "extraction_recall": round(sum(r["extracted"] for r in sel) / gold, 4) if gold else None,
-                "cloud_lane": len(cloud), "local_lane": sum(r.get("lane") == "local" for r in sel),
+                "cloud_lane": len(cloud),
+                "local_lane": sum(r.get("lane") == "local" for r in sel),
                 "gold_in_cloud_payloads": sum(r["n_gold"] for r in cloud),
                 "gold_leaked": sum(len(r.get("leaked", [])) for r in cloud),
                 "answer_correct": round(sum(bool(r.get("correct")) for r in sel) / len(sel), 4),
-                "read_ms_p50": round(reads[len(reads) // 2], 0), "read_ms_p95": round(reads[int(0.95 * (len(reads) - 1))], 0),
+                "read_ms_p50": round(reads[len(reads) // 2], 0),
+                "read_ms_p95": round(reads[int(0.95 * (len(reads) - 1))], 0),
             }
     (out / "rows.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     (out / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")

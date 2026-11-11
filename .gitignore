@@ -11,3 +11,4 @@ var/
 .hypothesis/
 .coverage
 .ruff_cache/
+submission/

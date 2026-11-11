@@ -17,6 +17,7 @@ Usage:  python scripts/evaluate.py [--limit N] [--concurrency 4] [--no-baseline]
 All data is synthetic (experiments/make_dataset.py); the unmasked baseline therefore sends no
 real confidential data.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -82,23 +83,38 @@ async def run_item(gw, item: dict, run_id: str) -> dict:
         row["error"] = exc.code
     t_end = time.perf_counter()
     answer = "".join(parts)
-    restore = gw.audit._db.execute("SELECT detail FROM audit_event WHERE action='restore.stats' AND object_ref=?",
-                                   (turn.request_id,)).fetchone()
-    egress = gw.audit._db.execute("SELECT cost_usd, input_tokens, output_tokens, attempts, model FROM egress_record "
-                                  "WHERE request_id=?", (turn.request_id,)).fetchone()
-    states = gw.audit._db.execute("SELECT state, duration_ms FROM request_state WHERE request_id=? ORDER BY seq",
-                                  (turn.request_id,)).fetchall()
-    return {**row, "request_id": turn.request_id, "lane": turn.lane, "answer_lane": done.lane if done else None,
-            "level": turn.level.name, "reason": turn.reason, "leaked": leaked,
-            "correct": all(present(a, norm(answer)) for a in item["answers"]),
-            "strict_compare": strict_compare(item, answer) if item["template"] == "compare" else None,
-            "restore": json.loads(restore[0]) if restore else None,
-            "cost_usd": egress[0] if egress else 0.0, "tokens_in": egress[1] if egress else 0,
-            "tokens_out": egress[2] if egress else 0, "attempts": egress[3] if egress else 0,
-            "model": egress[4] if egress else (done.model if done else None),
-            "sanitize_ms": next((d for s, d in states if s == "SANITIZED"), None),
-            "local_stages_ms": (t_prepared - t0) * 1000, "ttft_ms": ((t_first or t_end) - t_prepared) * 1000,
-            "e2e_ms": (t_end - t0) * 1000, "answer": answer}
+    restore = gw.audit._db.execute(
+        "SELECT detail FROM audit_event WHERE action='restore.stats' AND object_ref=?", (turn.request_id,)
+    ).fetchone()
+    egress = gw.audit._db.execute(
+        "SELECT cost_usd, input_tokens, output_tokens, attempts, model FROM egress_record WHERE request_id=?",
+        (turn.request_id,),
+    ).fetchone()
+    states = gw.audit._db.execute(
+        "SELECT state, duration_ms FROM request_state WHERE request_id=? ORDER BY seq", (turn.request_id,)
+    ).fetchall()
+    return {
+        **row,
+        "request_id": turn.request_id,
+        "lane": turn.lane,
+        "answer_lane": done.lane if done else None,
+        "level": turn.level.name,
+        "reason": turn.reason,
+        "leaked": leaked,
+        "correct": all(present(a, norm(answer)) for a in item["answers"]),
+        "strict_compare": strict_compare(item, answer) if item["template"] == "compare" else None,
+        "restore": json.loads(restore[0]) if restore else None,
+        "cost_usd": egress[0] if egress else 0.0,
+        "tokens_in": egress[1] if egress else 0,
+        "tokens_out": egress[2] if egress else 0,
+        "attempts": egress[3] if egress else 0,
+        "model": egress[4] if egress else (done.model if done else None),
+        "sanitize_ms": next((d for s, d in states if s == "SANITIZED"), None),
+        "local_stages_ms": (t_prepared - t0) * 1000,
+        "ttft_ms": ((t_first or t_end) - t_prepared) * 1000,
+        "e2e_ms": (t_end - t0) * 1000,
+        "answer": answer,
+    }
 
 
 async def run_baseline(gw, item: dict) -> dict:
@@ -113,9 +129,13 @@ async def run_baseline(gw, item: dict) -> dict:
     except Exception as exc:  # noqa: BLE001 - recorded, not fatal for the evaluation
         return {"id": item["id"], "error": type(exc).__name__}
     answer = "".join(parts)
-    return {"id": item["id"], "lang": item["lang"], "template": item["template"],
-            "correct": all(present(a, norm(answer)) for a in item["answers"]),
-            "strict_compare": strict_compare(item, answer) if item["template"] == "compare" else None}
+    return {
+        "id": item["id"],
+        "lang": item["lang"],
+        "template": item["template"],
+        "correct": all(present(a, norm(answer)) for a in item["answers"]),
+        "strict_compare": strict_compare(item, answer) if item["template"] == "compare" else None,
+    }
 
 
 def pct(xs: list[float], q: float) -> float | None:
@@ -140,15 +160,22 @@ def summarise(rows: list[dict], base: list[dict]) -> dict:
         acc = sum(r["correct"] for r in sel) / len(sel) if sel else None
         bacc = sum(b["correct"] for b in bsel) / len(bsel) if bsel else None
         out[lang] = {
-            "items": len(sel), "cloud_lane": len(cloud), "local_lane": sum(r["lane"] == "local" for r in sel),
+            "items": len(sel),
+            "cloud_lane": len(cloud),
+            "local_lane": sum(r["lane"] == "local" for r in sel),
             "blocked_or_error": sum(1 for r in sel if r.get("error")),
-            "levels": {lv: sum(r.get("level") == lv for r in sel) for lv in ("OPEN", "CONFIDENTIAL", "SENSITIVE", "SECRET")},
+            "levels": {
+                lv: sum(r.get("level") == lv for r in sel) for lv in ("OPEN", "CONFIDENTIAL", "SENSITIVE", "SECRET")
+            },
             "local_reasons": sorted({r["reason"] for r in sel if r["lane"] == "local"}),
-            "gold_spans_in_cloud_items": gold, "gold_spans_leaked": leaked,
+            "gold_spans_in_cloud_items": gold,
+            "gold_spans_leaked": leaked,
             "span_recall_on_payload": round(1 - leaked / gold, 4) if gold else None,
             "requests_with_any_leak": sum(bool(r["leaked"]) for r in cloud),
             "tokens": tok,
-            "token_exact_rate": round((tok["exact"] + tok["repaired"]) / max(1, sum(tok.values()) - tok["calcs"]), 4) if tok else None,
+            "token_exact_rate": round((tok["exact"] + tok["repaired"]) / max(1, sum(tok.values()) - tok["calcs"]), 4)
+            if tok
+            else None,
             "answer_correct": round(acc, 4) if acc is not None else None,
             "strict_compare": round(sum(comp) / len(comp), 4) if comp else None,
             "baseline_answer_correct": round(bacc, 4) if bacc is not None else None,
@@ -159,7 +186,9 @@ def summarise(rows: list[dict], base: list[dict]) -> dict:
             "local_stages_ms_p50": pct([r["local_stages_ms"] for r in sel if "local_stages_ms" in r], 0.5),
             "local_stages_ms_p95": pct([r["local_stages_ms"] for r in sel if "local_stages_ms" in r], 0.95),
             "cloud_ttft_ms_p95": pct([r["ttft_ms"] for r in cloud if "ttft_ms" in r], 0.95),
-            "mean_cost_usd_per_cloud_request": round(statistics.mean([r["cost_usd"] for r in cloud]), 5) if cloud else None,
+            "mean_cost_usd_per_cloud_request": round(statistics.mean([r["cost_usd"] for r in cloud]), 5)
+            if cloud
+            else None,
         }
     return out
 
@@ -175,12 +204,13 @@ async def main() -> int:
 
     items = [json.loads(line) for line in args.data.open(encoding="utf-8")]
     if args.limit:
-        items = items[: args.limit // 2] + items[len(items) // 2:][: args.limit - args.limit // 2]
+        items = items[: args.limit // 2] + items[len(items) // 2 :][: args.limit - args.limit // 2]
     run_id = datetime.now().strftime("%Y%m%d-%H%M%S")
     out_dir = args.out or ROOT / "results" / f"eval-{run_id}"
     out_dir.mkdir(parents=True, exist_ok=True)
 
     import os
+
     os.environ.setdefault("SH_DB_PATH", str(out_dir / "audit.db"))
     gw = build_gateway(load_settings())
     await asyncio.to_thread(gw.sanitizer.ner.load)
@@ -195,16 +225,25 @@ async def main() -> int:
     wall = time.perf_counter() - t0
     base = [] if args.no_baseline else await asyncio.gather(*(guarded(run_baseline, gw, it) for it in items))
 
-    summary = {"run_id": run_id, "items": len(items), "wall_s": round(wall, 1),
-               "throughput_req_s": round(len(items) / wall, 3), "concurrency": args.concurrency,
-               "release": gw.settings.release_id, "policy": gw.policy.current().version,
-               "cloud_routes": [m.name for m in gw.settings.cloud_models],
-               "local_models": [gw.settings.local_detect_deployment, gw.settings.local_answer_deployment],
-               "audit_chain_valid": gw.audit.verify_chain(), "by_language": summarise(rows, base)}
+    summary = {
+        "run_id": run_id,
+        "items": len(items),
+        "wall_s": round(wall, 1),
+        "throughput_req_s": round(len(items) / wall, 3),
+        "concurrency": args.concurrency,
+        "release": gw.settings.release_id,
+        "policy": gw.policy.current().version,
+        "cloud_routes": [m.name for m in gw.settings.cloud_models],
+        "local_models": [gw.settings.local_detect_deployment, gw.settings.local_answer_deployment],
+        "audit_chain_valid": gw.audit.verify_chain(),
+        "by_language": summarise(rows, base),
+    }
     with (out_dir / "items.jsonl").open("w", encoding="utf-8") as f:
         for r in rows:
             f.write(json.dumps(r, ensure_ascii=False) + "\n")
-    (out_dir / "baseline.jsonl").write_text("".join(json.dumps(b, ensure_ascii=False) + "\n" for b in base), encoding="utf-8")
+    (out_dir / "baseline.jsonl").write_text(
+        "".join(json.dumps(b, ensure_ascii=False) + "\n" for b in base), encoding="utf-8"
+    )
     (out_dir / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(summary, indent=1, ensure_ascii=False))
     print(f"\nwritten to {out_dir}")

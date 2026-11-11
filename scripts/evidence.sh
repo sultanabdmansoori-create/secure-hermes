@@ -17,6 +17,7 @@ step() { echo "=== $(date '+%H:%M:%S') $*" | tee -a "$LOG"; "$@" >> "$LOG" 2>&1;
 : > "$LOG"
 step $PY -m pytest -m live -q
 step $PY scripts/evaluate_levels.py --out "results/levels-$D"
+step $PY scripts/evaluate_precision.py --out "results/precision-$D"
 step $PY scripts/evaluate.py --concurrency 4 --out "results/eval-$D-final"
 step $PY scripts/evaluate.py --data results/heldout/heldout_seed20261108.jsonl --out "results/eval-$D-heldout"
 [ -f results/heldout/heldout_seed20261110.jsonl ] || \

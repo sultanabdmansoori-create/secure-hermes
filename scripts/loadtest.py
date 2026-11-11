@@ -11,6 +11,7 @@ Foundry, restoration.
 
 Outputs results/load-<timestamp>/requests.jsonl, resources.jsonl and summary.json.
 """
+
 from __future__ import annotations
 
 import argparse
@@ -30,10 +31,16 @@ from dotenv import load_dotenv
 
 ROOT = Path(__file__).resolve().parent.parent
 FOLLOW_UPS = {
-    "en": ["Summarise the key facts in two sentences.", "Who is the contact person, and how can they be reached?",
-           "Draft a one-line internal note confirming the decision."],
-    "ar": ["لخّص الحقائق الرئيسية في جملتين.", "من هو الشخص المسؤول عن التواصل، وكيف يمكن الوصول إليه؟",
-           "اكتب ملاحظة داخلية من سطر واحد تؤكد القرار."],
+    "en": [
+        "Summarise the key facts in two sentences.",
+        "Who is the contact person, and how can they be reached?",
+        "Draft a one-line internal note confirming the decision.",
+    ],
+    "ar": [
+        "لخّص الحقائق الرئيسية في جملتين.",
+        "من هو الشخص المسؤول عن التواصل، وكيف يمكن الوصول إليه؟",
+        "اكتب ملاحظة داخلية من سطر واحد تؤكد القرار.",
+    ],
 }
 
 
@@ -50,8 +57,12 @@ async def one_turn(client, key, session, messages):
     parts = []
     rec = {"session": session, "turn": sum(m["role"] == "user" for m in messages), "t_start": time.time()}
     try:
-        async with client.stream("POST", "/v1/chat/completions", json={"stream": True, "messages": messages},
-                                 headers={"Authorization": f"Bearer {key}", "X-SH-Session": session}) as r:
+        async with client.stream(
+            "POST",
+            "/v1/chat/completions",
+            json={"stream": True, "messages": messages},
+            headers={"Authorization": f"Bearer {key}", "X-SH-Session": session},
+        ) as r:
             rec.update(status=r.status_code, lane=r.headers.get("x-sh-lane"), level=r.headers.get("x-sh-level"))
             if r.status_code != 200:
                 body = (await r.aread()).decode("utf-8", "replace")
@@ -75,8 +86,12 @@ async def one_turn(client, key, session, messages):
     except httpx.HTTPError as exc:
         rec.update(status=0, error=type(exc).__name__)
     end = time.perf_counter()
-    rec.update(e2e_ms=(end - t0) * 1000, ttft_ms=((first or end) - t0) * 1000,
-               ok=rec.get("status") == 200 and "error" not in rec, answer_chars=len("".join(parts)))
+    rec.update(
+        e2e_ms=(end - t0) * 1000,
+        ttft_ms=((first or end) - t0) * 1000,
+        ok=rec.get("status") == 200 and "error" not in rec,
+        answer_chars=len("".join(parts)),
+    )
     return rec, "".join(parts)
 
 
@@ -102,16 +117,22 @@ async def session_worker(idx, args, client, key, items, out, stop_at):
             out.append(rec)
             if not rec["ok"]:
                 break
-            messages = messages + [{"role": "assistant", "content": answer},
-                                   {"role": "user", "content": FOLLOW_UPS[item["lang"]][turn % 3]}]
+            messages = messages + [
+                {"role": "assistant", "content": answer},
+                {"role": "user", "content": FOLLOW_UPS[item["lang"]][turn % 3]},
+            ]
 
 
 async def sample_resources(pid, out, stop_at, every=10.0):
     while time.monotonic() < stop_at:
         try:
             # One ~10 ms call every 10 s; blocking the loop that briefly does not skew the load.
-            line = subprocess.run(["ps", "-o", "rss=,%cpu=", "-p", str(pid)],  # noqa: ASYNC221
-                                  capture_output=True, text=True, check=True).stdout.split()
+            line = subprocess.run(  # noqa: ASYNC221
+                ["ps", "-o", "rss=,%cpu=", "-p", str(pid)],
+                capture_output=True,
+                text=True,
+                check=True,
+            ).stdout.split()
             out.append({"t": time.time(), "rss_mb": round(int(line[0]) / 1024, 1), "cpu_pct": float(line[1])})
         except (subprocess.CalledProcessError, IndexError, ValueError):
             pass
@@ -155,19 +176,35 @@ async def main() -> int:
     minute_counts: dict[int, int] = {}
     start_wall = min((r["t_start"] for r in records), default=time.time())
     for r in ok:
-        minute_counts[int((r["t_start"] - start_wall) // 60)] = minute_counts.get(int((r["t_start"] - start_wall) // 60), 0) + 1
+        minute_counts[int((r["t_start"] - start_wall) // 60)] = (
+            minute_counts.get(int((r["t_start"] - start_wall) // 60), 0) + 1
+        )
     summary = {
-        "config": {"sessions": args.sessions, "target_rate": args.rate, "minutes": args.minutes,
-                   "followups": args.followups, "url": args.url},
-        "wall_s": round(wall, 1), "requests": len(records), "completed_ok": len(ok),
-        "completed_per_s": round(len(ok) / wall, 3), "error_rate": round(1 - len(ok) / max(1, len(records)), 4),
+        "config": {
+            "sessions": args.sessions,
+            "target_rate": args.rate,
+            "minutes": args.minutes,
+            "followups": args.followups,
+            "url": args.url,
+        },
+        "wall_s": round(wall, 1),
+        "requests": len(records),
+        "completed_ok": len(ok),
+        "completed_per_s": round(len(ok) / wall, 3),
+        "error_rate": round(1 - len(ok) / max(1, len(records)), 4),
         "errors": errors,
         "lanes": {lane: sum(r.get("lane") == lane for r in ok) for lane in ("cloud", "local")},
         "levels": {lv: sum(r.get("level") == lv for r in ok) for lv in ("OPEN", "CONFIDENTIAL", "SENSITIVE", "SECRET")},
-        "e2e_ms": {"p50": pct([r["e2e_ms"] for r in ok], .5), "p95": pct([r["e2e_ms"] for r in ok], .95),
-                   "p99": pct([r["e2e_ms"] for r in ok], .99), "max": pct([r["e2e_ms"] for r in ok], 1.0)},
-        "ttft_ms": {"p50": pct([r["ttft_ms"] for r in ok], .5), "p95": pct([r["ttft_ms"] for r in ok], .95)},
-        "e2e_p95_by_turn": {t: pct([r["e2e_ms"] for r in ok if r["turn"] == t], .95) for t in range(1, args.followups + 2)},
+        "e2e_ms": {
+            "p50": pct([r["e2e_ms"] for r in ok], 0.5),
+            "p95": pct([r["e2e_ms"] for r in ok], 0.95),
+            "p99": pct([r["e2e_ms"] for r in ok], 0.99),
+            "max": pct([r["e2e_ms"] for r in ok], 1.0),
+        },
+        "ttft_ms": {"p50": pct([r["ttft_ms"] for r in ok], 0.5), "p95": pct([r["ttft_ms"] for r in ok], 0.95)},
+        "e2e_p95_by_turn": {
+            t: pct([r["e2e_ms"] for r in ok if r["turn"] == t], 0.95) for t in range(1, args.followups + 2)
+        },
         "max_schedule_lag_s": max((r["lag_s"] for r in records), default=0),
         "min_completed_per_minute": min(minute_counts.values()) if minute_counts else 0,
         "gateway_rss_mb_max": max((x["rss_mb"] for x in resources), default=None),

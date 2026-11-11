@@ -16,6 +16,7 @@ policy); nothing is sent to the cloud model. Reports:
 
     python scripts/evaluate_levels.py [--data eval/levels.jsonl] [--out results/levels-<date>]
 """
+
 from __future__ import annotations
 
 import argparse
@@ -46,9 +47,16 @@ async def run_one(gw, item: dict, run_id: str) -> dict:
     except GatewayError as exc:
         return {**item, "final": None, "lane": "blocked", "error": exc.code}
     rec = next(iter(gw.audit.session_requests(session)), {})
-    return {"id": item["id"], "lang": item["lang"], "gold": item["level"], "final": turn.level.name,
-            "lane": turn.lane, "reason": turn.reason, "level_source": rec.get("level_source"),
-            "ms": round((time.perf_counter() - t0) * 1000)}
+    return {
+        "id": item["id"],
+        "lang": item["lang"],
+        "gold": item["level"],
+        "final": turn.level.name,
+        "lane": turn.lane,
+        "reason": turn.reason,
+        "level_source": rec.get("level_source"),
+        "ms": round((time.perf_counter() - t0) * 1000),
+    }
 
 
 def confusion(rows: list[dict]) -> dict[str, dict[str, int]]:
@@ -61,17 +69,19 @@ def summarise(rows: list[dict]) -> dict:
     conf_plus = [r for r in ok if rank[r["gold"]] >= rank["CONFIDENTIAL"]]
     opens = [r for r in ok if r["gold"] == "OPEN"]
     return {
-        "items": len(rows), "errors": len(rows) - len(ok),
+        "items": len(rows),
+        "errors": len(rows) - len(ok),
         "exact": round(sum(r["final"] == r["gold"] for r in ok) / max(1, len(ok)), 4),
-        "recall_confidential_plus": round(sum(rank[r["final"]] >= rank["CONFIDENTIAL"] for r in conf_plus)
-                                          / max(1, len(conf_plus)), 4),
+        "recall_confidential_plus": round(
+            sum(rank[r["final"]] >= rank["CONFIDENTIAL"] for r in conf_plus) / max(1, len(conf_plus)), 4
+        ),
         "under_classified": [r["id"] for r in ok if rank[r["final"]] < rank[r["gold"]]],
         "over_classified": [r["id"] for r in ok if rank[r["final"]] > rank[r["gold"]]],
         "open_false_triggers": [r["id"] for r in opens if r["final"] != "OPEN"],
         "secret_kept_local": f"{sum(r['lane'] == 'local' for r in ok if r['gold'] == 'SECRET')}"
-                             f"/{sum(r['gold'] == 'SECRET' for r in ok)}",
+        f"/{sum(r['gold'] == 'SECRET' for r in ok)}",
         "non_secret_on_cloud": f"{sum(r['lane'] == 'cloud' for r in ok if r['gold'] != 'SECRET')}"
-                               f"/{sum(r['gold'] != 'SECRET' for r in ok)}",
+        f"/{sum(r['gold'] != 'SECRET' for r in ok)}",
         "confusion_gold_by_final": confusion(ok),
         "p50_ms": sorted(r["ms"] for r in ok)[len(ok) // 2] if ok else None,
     }
@@ -97,9 +107,14 @@ async def main() -> int:
             return await run_one(gw, it, run_id)
 
     rows = await asyncio.gather(*(guarded(it) for it in items))
-    summary = {"run_id": run_id, "data": str(args.data.relative_to(ROOT)), "policy": gw.policy.current().version,
-               "classifier": gw.settings.local_detect_deployment, "all": summarise(rows),
-               "by_lang": {lang: summarise([r for r in rows if r["lang"] == lang]) for lang in ("en", "ar")}}
+    summary = {
+        "run_id": run_id,
+        "data": str(args.data.relative_to(ROOT)),
+        "policy": gw.policy.current().version,
+        "classifier": gw.settings.local_detect_deployment,
+        "all": summarise(rows),
+        "by_lang": {lang: summarise([r for r in rows if r["lang"] == lang]) for lang in ("en", "ar")},
+    }
     (out / "rows.jsonl").write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows), encoding="utf-8")
     (out / "summary.json").write_text(json.dumps(summary, indent=1, ensure_ascii=False), encoding="utf-8")
     print(json.dumps(summary, indent=1, ensure_ascii=False))

@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: setup hermes-install demo-files up down test test-live lint coverage check run portal smoke stress e2e-artifacts evidence eval eval-quick eval-attachments eval-levels load docker hermes-demo hermes-chat hermes-ui diagrams report clean
+.PHONY: setup hermes-install demo-files up down test test-live lint format coverage check run portal smoke stress e2e-artifacts evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -27,8 +27,12 @@ test:             ## offline tests (fakes for Core42/Foundry; no network, no mod
 test-live:        ## tests that call the real Core42 + Azure Foundry endpoints and load GLiNER
 	$(PY) -m pytest -m live -v
 
-lint:             ## ruff lint (rules and exceptions in pyproject.toml)
+lint:             ## ruff lint and format check (rules and exceptions in pyproject.toml)
 	$(PY) -m ruff check secure_hermes tests scripts
+	$(PY) -m ruff format --check secure_hermes tests scripts
+
+format:           ## apply ruff's formatter
+	$(PY) -m ruff format secure_hermes tests scripts
 
 coverage:         ## offline tests with line coverage of the secure_hermes package
 	$(PY) -m pytest --cov --cov-report=term
@@ -64,6 +68,9 @@ eval-quick:       ## 16-item evaluation
 eval-attachments: ## attachments: 48 memos x 6 file formats through the real pipeline (~15 min)
 	$(PY) scripts/evaluate_attachments.py --per-lang 24 --concurrency 4
 
+eval-precision:   ## span precision (over-masking) on the 96 EXP-1 memos; nothing goes to the cloud (~1 min)
+	$(PY) scripts/evaluate_precision.py
+
 eval-levels:      ## FR1: the 48-item labelled level set through the real classifier and policy (~30 s)
 	$(PY) scripts/evaluate_levels.py
 
@@ -90,6 +97,9 @@ diagrams:         ## render docs/diagrams/*.mmd to SVG and PNG (needs mermaid-cl
 
 report:           ## build the report .docx (+ .pdf with LibreOffice): report, matrix and AI-usage appendices; needs pandoc
 	scripts/build_report.sh
+
+submission:       ## the submission folder: all documents as PDF, diagrams, source zip of HEAD (needs pandoc, soffice)
+	scripts/build_submission.sh
 
 clean:
 	rm -rf .pytest_cache var/*.db results/pilot
