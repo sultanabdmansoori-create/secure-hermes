@@ -16,9 +16,14 @@ for tool in pandoc soffice git; do command -v $tool >/dev/null || { echo "$tool 
 
 SHA=$(git rev-parse --short HEAD)
 OUT=$ROOT/submission/Secure-Hermes-Submission
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+# Keep a demo recording already placed in the folder: everything else is rebuilt from scratch.
+mkdir -p "$tmp/video"
+find "$OUT/06_Demo_Video" -maxdepth 1 -type f \( -iname '*.mp4' -o -iname '*.mov' -o -iname '*.m4v' \
+  -o -iname '*.mkv' -o -iname '*.webm' \) -exec mv {} "$tmp/video/" \; 2>/dev/null || true
 rm -rf "$OUT" "$ROOT/submission/Secure-Hermes-Submission.zip"
 mkdir -p "$OUT"/{02_Architecture,06_Demo_Video,09_Source_Code,10_Reference}
-tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+mv "$tmp/video/"* "$OUT/06_Demo_Video/" 2>/dev/null || true
 "$PY" scripts/report_style.py reference "$tmp/reference.docx"
 
 pdf() {  # source.md, output path under the folder (no extension)
@@ -55,10 +60,13 @@ Commit date: $(git log -1 --format=%cd --date=iso)
 secure-hermes-$SHA.zip is \`git archive\` of that commit. Start with README.md;
 docs/SUBMISSION.md maps every required artifact to its file.
 TXT
-cat > "$OUT/06_Demo_Video/PUT_THE_RECORDING_HERE.txt" <<TXT
-Place the demo recording (5-10 minutes) in this folder, e.g. Secure_Hermes_Demo.mp4.
+if ! ls "$OUT/06_Demo_Video/"*.* 2>/dev/null | grep -qiE '\.(mp4|mov|m4v|mkv|webm)$'; then
+  cat > "$OUT/06_Demo_Video/PUT_THE_RECORDING_HERE.txt" <<TXT
+Place the demo recording (5-10 minutes) in this folder, e.g. Secure_Hermes_Demo.mp4, then run
+make submission again: it keeps the recording and rebuilds the folder and its .zip around it.
 Demo_Script.pdf is the shot list it follows.
 TXT
+fi
 ARCH="$ROOT/../deliverables/Secure-Hermes-Architecture.pdf"
 if [ -f "$ARCH" ]; then cp "$ARCH" "$OUT/10_Reference/Architecture_Document_Submitted_2026-10-25.pdf"
 else echo "note: $ARCH not found; 10_Reference left empty"; fi
