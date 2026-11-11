@@ -4,6 +4,7 @@ The architecture runs GLiNER in a separate GPU service (ner-svc). Here it is a m
 same contract: text in, spans out, and an exception when it cannot run, so the caller can fail
 closed. Long texts are split into overlapping windows because the encoder has a fixed context.
 """
+
 from __future__ import annotations
 
 import logging
@@ -58,8 +59,13 @@ class GlinerDetector:
                 for offset, window in _windows(text, self.WINDOW, self.OVERLAP):
                     ents = self._model.predict_entities(window, list(self.LABELS), threshold=threshold)
                     spans.extend(
-                        Span(offset + e["start"], offset + e["end"], self.LABELS[e["label"]], "ner",
-                             float(e.get("score", 0.0)))
+                        Span(
+                            offset + e["start"],
+                            offset + e["end"],
+                            self.LABELS[e["label"]],
+                            "ner",
+                            float(e.get("score", 0.0)),
+                        )
                         for e in ents
                     )
         except Exception as exc:

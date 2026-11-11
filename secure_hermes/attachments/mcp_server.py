@@ -13,6 +13,7 @@ build, what the reader extracts reaches Core42, the stand-in for the on-prem loc
 in plaintext. Hidden files and folders (``.ssh``, ``.env``, …) and Secure Hermes's own files are
 always refused.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -51,8 +52,11 @@ def check_path(path: str, roots: list[Path]) -> Path:
         p = (base if base.exists() else roots[0] if roots else Path.cwd()) / p
     real = p.resolve()
     if not any(real == r or r in real.parents for r in roots):
-        raise AttachmentError(403, "SH_DOC_PATH_REFUSED",
-                              f"{path}: outside the folders Secure Hermes may read ({', '.join(map(str, roots))})")
+        raise AttachmentError(
+            403,
+            "SH_DOC_PATH_REFUSED",
+            f"{path}: outside the folders Secure Hermes may read ({', '.join(map(str, roots))})",
+        )
     if any(part.startswith(".") for part in real.parts[1:]):
         raise AttachmentError(403, "SH_DOC_PATH_REFUSED", f"{path}: hidden files and folders are never read")
     own = REPO_ROOT.resolve()
@@ -79,16 +83,21 @@ def build_server(service: DocumentService | None = None) -> MCPServer:
 
     server = MCPServer(
         name="secure-docs",
-        instructions=("Read local files of any common type through Secure Hermes. Use read_document for documents, "
-                      "spreadsheets, databases, e-mails, web pages, archives, images, scans, audio and video."),
+        instructions=(
+            "Read local files of any common type through Secure Hermes. Use read_document for documents, "
+            "spreadsheets, databases, e-mails, web pages, archives, images, scans, audio and video."
+        ),
     )
 
-    @server.tool(description=(
-        "Read a local file and return its full text, inside the organisation. Supports PDF (including scans), Word "
-        "(.docx/.doc), Excel (.xlsx/.xls), PowerPoint (.pptx/.ppt), OpenDocument, RTF, EPUB, e-mail (.eml/.msg) with "
-        "attachments, HTML, XML, JSON, CSV, Markdown, code and text, SQLite databases, Parquet, ZIP/TAR archives, "
-        "images and photos (text is transcribed and the image described), audio and video (transcribed). Returns "
-        "the sensitivity label when the document has one."))
+    @server.tool(
+        description=(
+            "Read a local file and return its full text, inside the organisation. Supports PDF (including scans), "
+            "Word (.docx/.doc), Excel (.xlsx/.xls), PowerPoint (.pptx/.ppt), OpenDocument, RTF, EPUB, e-mail "
+            "(.eml/.msg) with attachments, HTML, XML, JSON, CSV, Markdown, code and text, SQLite databases, Parquet, "
+            "ZIP/TAR archives, images and photos (text is transcribed and the image described), audio and video "
+            "(transcribed). Returns the sensitivity label when the document has one."
+        )
+    )
     async def read_document(path: str) -> str:
         try:
             real = check_path(path, roots)

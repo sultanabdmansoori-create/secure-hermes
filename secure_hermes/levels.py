@@ -1,4 +1,5 @@
 """Classification levels from the Abu Dhabi DoH data classification standard."""
+
 from __future__ import annotations
 
 from enum import IntEnum

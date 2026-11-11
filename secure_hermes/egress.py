@@ -8,6 +8,7 @@ to the same small event stream, so the gateway does not care which one answered.
 Retry policy (§K): two retries with jittered backoff on 429/5xx/timeouts *before the first
 token*, then the next route. Nothing is retried after the first token.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -81,9 +82,17 @@ class EgressFailed(RuntimeError):
 
 
 class CloudEgress:
-    def __init__(self, endpoint: AzureEndpoint, models: tuple[CloudModel, ...], *, connect_s: float = 5.0,
-                 first_token_s: float = 20.0, total_s: float = 45.0, client: httpx.AsyncClient | None = None,
-                 backoff_s: tuple[float, ...] = (0.5, 2.0)):
+    def __init__(
+        self,
+        endpoint: AzureEndpoint,
+        models: tuple[CloudModel, ...],
+        *,
+        connect_s: float = 5.0,
+        first_token_s: float = 20.0,
+        total_s: float = 45.0,
+        client: httpx.AsyncClient | None = None,
+        backoff_s: tuple[float, ...] = (0.5, 2.0),
+    ):
         self._ep = endpoint
         self.models = models
         self._first_token_s = first_token_s
@@ -94,8 +103,9 @@ class CloudEgress:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    async def stream(self, messages: list[dict], tools: list[dict] | None, max_tokens: int,
-                     tool_choice: str | None = None) -> AsyncIterator[Event]:
+    async def stream(
+        self, messages: list[dict], tools: list[dict] | None, max_tokens: int, tool_choice: str | None = None
+    ) -> AsyncIterator[Event]:
         """Stream one completion, with retries and route fallback before the first token.
 
         ``tool_choice="none"`` keeps the tools in the request (the history refers to them) but
@@ -111,8 +121,15 @@ class CloudEgress:
                     first = await asyncio.wait_for(gen.__anext__(), self._first_token_s)
                 except (TimeoutError, ProviderError, StopAsyncIteration) as exc:
                     await gen.aclose()
-                    err = exc if isinstance(exc, ProviderError) else ProviderError(
-                        f"{model.name}: no first token in {self._first_token_s:.0f}s", retryable=True, code="timeout")
+                    err = (
+                        exc
+                        if isinstance(exc, ProviderError)
+                        else ProviderError(
+                            f"{model.name}: no first token in {self._first_token_s:.0f}s",
+                            retryable=True,
+                            code="timeout",
+                        )
+                    )
                     last = err
                     log.warning("egress %s attempt %d failed: %s", model.name, attempt + 1, err)
                     if not err.retryable:
@@ -139,8 +156,9 @@ class CloudEgress:
 
     # ---------------------------------------------------------------- transports
 
-    async def _stream_once(self, model: CloudModel, messages, tools, max_tokens,
-                           tool_choice=None) -> AsyncIterator[Event]:
+    async def _stream_once(
+        self, model: CloudModel, messages, tools, max_tokens, tool_choice=None
+    ) -> AsyncIterator[Event]:
         if model.transport == "responses":
             async for ev in self._responses(model, messages, tools, max_tokens, tool_choice):
                 yield ev
@@ -159,15 +177,22 @@ class CloudEgress:
             await resp.aclose()
             retryable = resp.status_code in (408, 429) or resp.status_code >= 500
             code = "content_filter" if "content_filter" in text else f"http_{resp.status_code}"
-            raise ProviderError(f"provider HTTP {resp.status_code}", status=resp.status_code, retryable=retryable,
-                                code=code)
+            raise ProviderError(
+                f"provider HTTP {resp.status_code}", status=resp.status_code, retryable=retryable, code=code
+            )
         return resp
 
-    async def _responses(self, model: CloudModel, messages, tools, max_tokens,
-                         tool_choice=None) -> AsyncIterator[Event]:
+    async def _responses(
+        self, model: CloudModel, messages, tools, max_tokens, tool_choice=None
+    ) -> AsyncIterator[Event]:
         instructions, items = to_responses_input(messages)
-        body: dict = {"model": model.deployment, "input": items, "max_output_tokens": max_tokens,
-                      "stream": True, "store": False}
+        body: dict = {
+            "model": model.deployment,
+            "input": items,
+            "max_output_tokens": max_tokens,
+            "stream": True,
+            "store": False,
+        }
         if instructions:
             body["instructions"] = instructions
         if model.reasoning_effort:
@@ -190,8 +215,11 @@ class CloudEgress:
                 elif kind == "response.reasoning_summary_text.delta" and data.get("delta"):
                     streamed_reasoning = True
                     yield ReasoningDelta(data["delta"])
-                elif (kind == "response.output_item.done" and data.get("item", {}).get("type") == "reasoning"
-                      and not streamed_reasoning):
+                elif (
+                    kind == "response.output_item.done"
+                    and data.get("item", {}).get("type") == "reasoning"
+                    and not streamed_reasoning
+                ):
                     # Foundry often delivers the summary only on the finished reasoning item.
                     summary = "\n\n".join(p.get("text", "") for p in data["item"].get("summary") or [] if p.get("text"))
                     if summary:
@@ -219,16 +247,22 @@ class CloudEgress:
             await resp.aclose()
 
     async def _chat(self, model: CloudModel, messages, tools, max_tokens, tool_choice=None) -> AsyncIterator[Event]:
-        body: dict = {"messages": messages, "max_completion_tokens": max_tokens, "stream": True,
-                      "stream_options": {"include_usage": True}}
+        body: dict = {
+            "messages": messages,
+            "max_completion_tokens": max_tokens,
+            "stream": True,
+            "stream_options": {"include_usage": True},
+        }
         if model.reasoning_effort:
             body["reasoning_effort"] = model.reasoning_effort
         if tools:
             body["tools"] = tools
             if tool_choice:
                 body["tool_choice"] = tool_choice
-        url = (f"{self._ep.base_url}/openai/deployments/{model.deployment}/chat/completions"
-               f"?api-version={self._ep.api_version}")
+        url = (
+            f"{self._ep.base_url}/openai/deployments/{model.deployment}/chat/completions"
+            f"?api-version={self._ep.api_version}"
+        )
         resp = await self._open(url, body)
         calls: dict[int, dict] = {}
         finish = "stop"
@@ -260,6 +294,7 @@ class CloudEgress:
 
 # ---------------------------------------------------------------- format conversion
 
+
 def _with_contract(messages: list[dict]) -> list[dict]:
     """Prepend the surrogate contract as the first system message (byte-stable prefix)."""
     return [{"role": "system", "content": SURROGATE_CONTRACT}, *messages]
@@ -288,18 +323,30 @@ def to_responses_input(messages: list[dict]) -> tuple[str, list[dict]]:
             if text:
                 items.append({"role": "assistant", "content": text})
             for call in m.get("tool_calls") or []:
-                items.append({"type": "function_call", "call_id": call["id"], "name": call["function"]["name"],
-                              "arguments": call["function"]["arguments"]})
+                items.append(
+                    {
+                        "type": "function_call",
+                        "call_id": call["id"],
+                        "name": call["function"]["name"],
+                        "arguments": call["function"]["arguments"],
+                    }
+                )
         elif role == "tool":
-            items.append({"type": "function_call_output", "call_id": m["tool_call_id"],
-                          "output": _text_of(m.get("content"))})
+            items.append(
+                {"type": "function_call_output", "call_id": m["tool_call_id"], "output": _text_of(m.get("content"))}
+            )
     return "\n\n".join(i for i in instructions if i), items
 
 
 def _responses_tool(tool: dict) -> dict:
     fn = tool.get("function", tool)
-    return {"type": "function", "name": fn["name"], "description": fn.get("description", ""),
-            "parameters": fn.get("parameters") or {"type": "object", "properties": {}}, "strict": False}
+    return {
+        "type": "function",
+        "name": fn["name"],
+        "description": fn.get("description", ""),
+        "parameters": fn.get("parameters") or {"type": "object", "properties": {}},
+        "strict": False,
+    }
 
 
 async def _sse_data(resp: httpx.Response) -> AsyncIterator[dict]:

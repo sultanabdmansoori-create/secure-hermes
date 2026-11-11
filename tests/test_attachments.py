@@ -1,4 +1,5 @@
 """Attachments: every file type in, labelled text out, masked before egress (FR2, ADR-17)."""
+
 from __future__ import annotations
 
 import base64
@@ -33,9 +34,13 @@ class FakeReader:
         self.calls += 1
         if self.fail:
             from secure_hermes.attachments.vision import ImageUnreadable
+
             raise ImageUnreadable("down")
-        return ImageText(text=f"Signed by {F.NAME}", description="A signed letter with an official seal.",
-                         elements={"signatures": True, "stamps_or_seals": True, "faces": False})
+        return ImageText(
+            text=f"Signed by {F.NAME}",
+            description="A signed letter with an official seal.",
+            elements={"signatures": True, "stamps_or_seals": True, "faces": False},
+        )
 
     async def aclose(self):
         pass
@@ -46,23 +51,42 @@ def service(settings):
     return DocumentService(Policy(settings.policy_path), FakeReader())
 
 
-@pytest.mark.parametrize("name, data, kind", [
-    ("memo.docx", F.docx(), "docx"), ("deck.pptx", F.pptx(), "pptx"), ("book.xlsx", F.xlsx(), "xlsx"),
-    ("memo.pdf", F.pdf_text(), "pdf"), ("mail.eml", F.eml(), "email"), ("hr.db", F.sqlite_db(), "sqlite"),
-    ("t.parquet", F.parquet(), "parquet"), ("b.epub", F.epub(), "epub"), ("p.html", F.HTML, "html"),
-    ("t.csv", F.CSV, "csv"), ("d.json", F.JSON, "json"), ("x.svg", F.SVG, "xml"), ("s.png", F.png(), "image"),
-    ("p.jpg", F.jpeg_with_gps(), "image"), ("a.zip", F.zip_of({"m.docx": F.docx()}), "zip"),
-    ("a.tgz", F.tar_gz_of({"m.csv": F.CSV}), "gzip"), ("notes.txt", b"plain notes", "text"),
-    ("renamed.txt", F.pdf_text(), "pdf"),  # detected by content, not by name
-])
+@pytest.mark.parametrize(
+    "name, data, kind",
+    [
+        ("memo.docx", F.docx(), "docx"),
+        ("deck.pptx", F.pptx(), "pptx"),
+        ("book.xlsx", F.xlsx(), "xlsx"),
+        ("memo.pdf", F.pdf_text(), "pdf"),
+        ("mail.eml", F.eml(), "email"),
+        ("hr.db", F.sqlite_db(), "sqlite"),
+        ("t.parquet", F.parquet(), "parquet"),
+        ("b.epub", F.epub(), "epub"),
+        ("p.html", F.HTML, "html"),
+        ("t.csv", F.CSV, "csv"),
+        ("d.json", F.JSON, "json"),
+        ("x.svg", F.SVG, "xml"),
+        ("s.png", F.png(), "image"),
+        ("p.jpg", F.jpeg_with_gps(), "image"),
+        ("a.zip", F.zip_of({"m.docx": F.docx()}), "zip"),
+        ("a.tgz", F.tar_gz_of({"m.csv": F.CSV}), "gzip"),
+        ("notes.txt", b"plain notes", "text"),
+        ("renamed.txt", F.pdf_text(), "pdf"),  # detected by content, not by name
+    ],
+)
 def test_sniff_by_content(name, data, kind):
     assert sniff(name, data) == kind
 
 
-@pytest.mark.parametrize("name, data, code", [
-    ("setup.exe", F.EXE, "SH_DOC_TYPE_REFUSED"), ("a.rar", F.RAR, "SH_DOC_TYPE_REFUSED"),
-    ("empty.pdf", b"", "SH_DOC_EMPTY"), ("bad.docx", b"PK\x03\x04garbage", "SH_DOC_UNREADABLE"),
-])
+@pytest.mark.parametrize(
+    "name, data, code",
+    [
+        ("setup.exe", F.EXE, "SH_DOC_TYPE_REFUSED"),
+        ("a.rar", F.RAR, "SH_DOC_TYPE_REFUSED"),
+        ("empty.pdf", b"", "SH_DOC_EMPTY"),
+        ("bad.docx", b"PK\x03\x04garbage", "SH_DOC_UNREADABLE"),
+    ],
+)
 def test_refused_types(name, data, code):
     with pytest.raises(AttachmentError) as e:
         sniff(name, data)
@@ -140,10 +164,16 @@ async def test_sqlite_schema_rows_and_blobs(service):
     assert "View: names" in att.text
 
 
-@pytest.mark.parametrize("name, data, expect", [
-    ("t.parquet", F.parquet(), F.EID), ("t.csv", F.CSV, F.EID), ("d.json", F.JSON, F.NAME),
-    ("b.epub", F.epub(), F.ORG), ("x.svg", F.SVG, F.NAME),
-])
+@pytest.mark.parametrize(
+    "name, data, expect",
+    [
+        ("t.parquet", F.parquet(), F.EID),
+        ("t.csv", F.CSV, F.EID),
+        ("d.json", F.JSON, F.NAME),
+        ("b.epub", F.epub(), F.ORG),
+        ("x.svg", F.SVG, F.NAME),
+    ],
+)
 async def test_data_and_book_formats(service, name, data, expect):
     assert expect in (await service.ingest(name, data)).text
 
@@ -190,6 +220,7 @@ async def test_unreadable_image_raises_the_floor(service):
 
 # ---------------------------------------------------------------- through the gateway
 
+
 def _data_url(mime: str, data: bytes) -> str:
     return f"data:{mime};base64,{base64.b64encode(data).decode()}"
 
@@ -202,8 +233,13 @@ def gateway_docs(gateway, settings):
 
 async def test_image_in_chat_is_converted_and_masked(gateway_docs, client, fakes):
     _, _, egress = fakes
-    msg = {"role": "user", "content": [{"type": "text", "text": "Who signed this letter?"},
-                                       {"type": "image_url", "image_url": {"url": _data_url("image/png", F.png())}}]}
+    msg = {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "Who signed this letter?"},
+            {"type": "image_url", "image_url": {"url": _data_url("image/png", F.png())}},
+        ],
+    }
     r = await client.post("/v1/chat/completions", json={"messages": [msg]}, headers=headers("img1"))
     assert r.status_code == 200 and r.headers["x-sh-lane"] == "cloud"
     sent = egress.payload_text()
@@ -214,9 +250,11 @@ async def test_image_in_chat_is_converted_and_masked(gateway_docs, client, fakes
 async def test_file_part_in_chat_is_read_and_labelled(gateway_docs, client, fakes):
     _, _, egress = fakes
     part = {"type": "file", "file": {"filename": "memo.pdf", "file_data": _data_url("application/pdf", F.pdf_text())}}
-    r = await client.post("/v1/chat/completions",
-                          json={"messages": [{"role": "user", "content": [{"type": "text", "text": "Summarise."}, part]}]},
-                          headers=headers("file1"))
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": [{"type": "text", "text": "Summarise."}, part]}]},
+        headers=headers("file1"),
+    )
     assert r.headers["x-sh-level"] == "SECRET" and r.headers["x-sh-lane"] == "local"  # PDF label: Secret
     assert egress.calls == []
 
@@ -228,8 +266,10 @@ async def test_remote_attachment_urls_are_not_fetched(gateway_docs, client):
 
 
 async def test_documents_endpoint(gateway_docs, client):
-    files = [("files", ("memo.docx", F.docx(), "application/octet-stream")),
-             ("files", ("setup.exe", F.EXE, "application/octet-stream"))]
+    files = [
+        ("files", ("memo.docx", F.docx(), "application/octet-stream")),
+        ("files", ("setup.exe", F.EXE, "application/octet-stream")),
+    ]
     r = await client.post("/v1/documents", files=files, headers={"Authorization": headers()["Authorization"]})
     ok, bad = r.json()["documents"]
     assert ok["label"] == "CONFIDENTIAL" and ok["text"].startswith("[[SH-LABEL:")
@@ -238,8 +278,11 @@ async def test_documents_endpoint(gateway_docs, client):
 
 async def test_attached_document_text_is_masked_on_egress(gateway_docs, client, fakes):
     _, _, egress = fakes
-    r = await client.post("/v1/documents", files=[("files", ("memo.docx", F.docx(), "x"))],
-                          headers={"Authorization": headers()["Authorization"]})
+    r = await client.post(
+        "/v1/documents",
+        files=[("files", ("memo.docx", F.docx(), "x"))],
+        headers={"Authorization": headers()["Authorization"]},
+    )
     text = r.json()["documents"][0]["text"]
     await client.post("/v1/chat/completions", json=chat(text + "\n\nWho approved the award?"), headers=headers("doc1"))
     sent = egress.payload_text()
@@ -247,6 +290,7 @@ async def test_attached_document_text_is_masked_on_egress(gateway_docs, client, 
 
 
 # ---------------------------------------------------------------- MCP server path checks
+
 
 def test_mcp_paths_are_confined(tmp_path, monkeypatch):
     from secure_hermes.attachments.mcp_server import allowed_roots, check_path
@@ -273,13 +317,27 @@ async def test_mcp_read_document_tool(tmp_path, monkeypatch, service):
 
 # ---------------------------------------------------------------- converters (need local tools)
 
+
 @pytest.mark.skipif(not shutil.which("soffice"), reason="LibreOffice not installed")
 @pytest.mark.parametrize("target", ["doc", "odt", "rtf"])
 async def test_legacy_and_opendocument_via_libreoffice(service, tmp_path, target):
     src = tmp_path / "memo.docx"
     src.write_bytes(F.docx(label=None, with_image=False))
-    subprocess.run(["soffice", f"-env:UserInstallation={(tmp_path / 'p').as_uri()}", "--headless", "--convert-to", target,
-                    "--outdir", str(tmp_path), str(src)], capture_output=True, timeout=120, check=True)
+    subprocess.run(
+        [
+            "soffice",
+            f"-env:UserInstallation={(tmp_path / 'p').as_uri()}",
+            "--headless",
+            "--convert-to",
+            target,
+            "--outdir",
+            str(tmp_path),
+            str(src),
+        ],
+        capture_output=True,
+        timeout=120,
+        check=True,
+    )
     att = await service.ingest(f"memo.{target}", (tmp_path / f"memo.{target}").read_bytes())
     assert F.NAME in att.text and att.kind == target
 
@@ -294,8 +352,24 @@ async def test_audio_and_video_are_transcribed_locally(service, tmp_path):
     att = await service.ingest("note.wav", wav.read_bytes())
     assert "[Transcript" in att.text and "falcon" in att.text.lower()
     mp4 = tmp_path / "v.mp4"
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=white:s=320x240:d=3", "-i", str(wav),
-                    "-shortest", "-pix_fmt", "yuv420p", str(mp4)], check=True)
+    subprocess.run(
+        [
+            "ffmpeg",
+            "-v",
+            "error",
+            "-f",
+            "lavfi",
+            "-i",
+            "color=c=white:s=320x240:d=3",
+            "-i",
+            str(wav),
+            "-shortest",
+            "-pix_fmt",
+            "yuv420p",
+            str(mp4),
+        ],
+        check=True,
+    )
     vid = await service.ingest("clip.mp4", mp4.read_bytes())
     assert vid.kind == "video" and "falcon" in vid.text.lower() and vid.images_read >= 1
     assert os.environ.get("HF_HUB_OFFLINE") == "1"  # transcription ran offline

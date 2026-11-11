@@ -8,6 +8,7 @@
 Hermes's own session store (``state.db``) and the browser's chat history are outside the gateway;
 see docs/TRACEABILITY.md (NFR7) for what is not purged by this build.
 """
+
 from __future__ import annotations
 
 import logging

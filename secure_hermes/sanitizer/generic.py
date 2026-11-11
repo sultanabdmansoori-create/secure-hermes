@@ -11,9 +11,11 @@ A word in this list is not a name *on its own*. It is still masked inside a long
 Gate Facilities" keeps "Facilities"), rules and organisation dictionaries are not affected, and
 the egress guard's vault match is unchanged. Keep entries generic; review additions like code.
 """
+
 from __future__ import annotations
 
-GENERIC_WORDS = frozenset("""
+GENERIC_WORDS = frozenset(
+    """
 user users customer customers client clients member members guest guests visitor visitors
 admin administrator administrators operator operators owner owners author authors editor editors
 sender senders recipient recipients requester requestor approver approvers reviewer reviewers
@@ -36,7 +38,8 @@ project projects programme program operation operations package packages phase p
 host home directory folder workspace system systems platform portal server service services agent
 assistant model models tool tools skill skills session sessions conversation conversations
 country city region location address site
-""".split())
+""".split()
+)
 
 # Short words that join the parts of a real name ("Ministry of Finance", "Ahmed bin Zayed").
 CONNECTORS = frozenset("of the and for at on in de la le du von van al el bin bint ibn abu bu & - '".split())

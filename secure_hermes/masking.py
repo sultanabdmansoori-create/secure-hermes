@@ -4,6 +4,7 @@ Rank tags tell the cloud model the *order* of masked amounts and dates without r
 value, e.g. ``[AMOUNT_1] (higher amount)``. EXP-1b measured this form at 24/24 correct on
 "which offer is lower" questions, against 15/24 for bare tokens.
 """
+
 from __future__ import annotations
 
 import re
@@ -21,8 +22,8 @@ def mask_text(text: str, spans: list[Span], vault: SessionVault) -> str:
     """Replace each (non-overlapping, sorted) span with its session token."""
     out, pos = [], 0
     for s in spans:
-        out.append(text[pos:s.start])
-        out.append(vault.token_for(s.type, text[s.start:s.end]))
+        out.append(text[pos : s.start])
+        out.append(vault.token_for(s.type, text[s.start : s.end]))
         pos = s.end
     out.append(text[pos:])
     return "".join(out)
@@ -30,10 +31,25 @@ def mask_text(text: str, spans: list[Span], vault: SessionVault) -> str:
 
 # ---------------------------------------------------------------- value parsing (local only)
 
-_MULT = {"k": 1e3, "thousand": 1e3, "ألف": 1e3, "الف": 1e3, "m": 1e6, "mn": 1e6, "million": 1e6,
-         "مليون": 1e6, "bn": 1e9, "billion": 1e9, "مليار": 1e9}
-_CURRENCY = [("USD", r"USD|US\$|\$|dollars?|دولار"), ("EUR", r"EUR|€"), ("GBP", r"GBP|£"),
-             ("AED", r"AED|Dhs?|dirhams?|درهم")]
+_MULT = {
+    "k": 1e3,
+    "thousand": 1e3,
+    "ألف": 1e3,
+    "الف": 1e3,
+    "m": 1e6,
+    "mn": 1e6,
+    "million": 1e6,
+    "مليون": 1e6,
+    "bn": 1e9,
+    "billion": 1e9,
+    "مليار": 1e9,
+}
+_CURRENCY = [
+    ("USD", r"USD|US\$|\$|dollars?|دولار"),
+    ("EUR", r"EUR|€"),
+    ("GBP", r"GBP|£"),
+    ("AED", r"AED|Dhs?|dirhams?|درهم"),
+]
 
 
 def parse_amount(value: str) -> tuple[str, float] | None:
@@ -43,7 +59,7 @@ def parse_amount(value: str) -> tuple[str, float] | None:
     if not m:
         return None
     number = float(m.group(0).replace(",", ""))
-    tail = f[m.end():].strip().lower()
+    tail = f[m.end() :].strip().lower()
     for word, mult in _MULT.items():
         if re.match(rf"{re.escape(word)}\b", tail) or tail.startswith(word + " "):
             number *= mult
@@ -57,11 +73,23 @@ def parse_amount(value: str) -> tuple[str, float] | None:
 
 
 _MONTHS = {}
-for i, names in enumerate([
-    ("january", "jan", "يناير"), ("february", "feb", "فبراير"), ("march", "mar", "مارس"),
-    ("april", "apr", "أبريل"), ("may", "مايو"), ("june", "jun", "يونيو"), ("july", "jul", "يوليو"),
-    ("august", "aug", "أغسطس"), ("september", "sep", "sept", "سبتمبر"), ("october", "oct", "أكتوبر"),
-    ("november", "nov", "نوفمبر"), ("december", "dec", "ديسمبر")], start=1):
+for i, names in enumerate(
+    [
+        ("january", "jan", "يناير"),
+        ("february", "feb", "فبراير"),
+        ("march", "mar", "مارس"),
+        ("april", "apr", "أبريل"),
+        ("may", "مايو"),
+        ("june", "jun", "يونيو"),
+        ("july", "jul", "يوليو"),
+        ("august", "aug", "أغسطس"),
+        ("september", "sep", "sept", "سبتمبر"),
+        ("october", "oct", "أكتوبر"),
+        ("november", "nov", "نوفمبر"),
+        ("december", "dec", "ديسمبر"),
+    ],
+    start=1,
+):
     for n in names:
         _MONTHS[fold(n)] = i
 
@@ -86,6 +114,7 @@ def parse_date(value: str) -> date | None:
 
 
 # ---------------------------------------------------------------- rank tags
+
 
 def compute_rank_tags(tokens: set[str], vault: SessionVault) -> dict[str, str]:
     """Rank tags for the AMOUNT and DATE tokens present in one outbound payload."""

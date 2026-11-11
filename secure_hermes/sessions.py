@@ -14,6 +14,7 @@ apart:
   calls) gets a session of its own. A new session is always classified on its full content, so
   splitting sessions never lowers protection.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -42,7 +43,7 @@ def scoped(owner: str, session_id: str) -> str:
 def unscoped(owner: str, internal_id: str) -> str:
     """The id as the client named it (inverse of :func:`scoped`)."""
     prefix = owner + ":"
-    return internal_id[len(prefix):] if internal_id.startswith(prefix) else internal_id
+    return internal_id[len(prefix) :] if internal_id.startswith(prefix) else internal_id
 
 
 def _text(content) -> str:
@@ -77,8 +78,7 @@ def conversation_session(runtime_session: str, messages, conversation: str | Non
     """Per-conversation session id under a runtime-level id (see the module docstring)."""
     if conversation:
         return f"{runtime_session}.c{_digest(conversation)}"
-    first = next((m.get("content") for m in messages or [] if isinstance(m, dict) and m.get("role") == "user"),
-                 None)
+    first = next((m.get("content") for m in messages or [] if isinstance(m, dict) and m.get("role") == "user"), None)
     if first is None:
         return f"{runtime_session}.a{secrets.token_hex(6)}"
     return f"{runtime_session}.{_digest(_text(first))}"

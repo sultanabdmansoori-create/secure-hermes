@@ -1,4 +1,5 @@
 """Attachment model, errors, and file-type detection by content (magic numbers, not names)."""
+
 from __future__ import annotations
 
 import gzip
@@ -20,13 +21,33 @@ class AttachmentError(Exception):
 
 
 KIND_LABELS = {
-    "pdf": "PDF", "docx": "Word document", "pptx": "PowerPoint deck", "xlsx": "Excel workbook",
-    "doc": "Word 97-2003 document", "xls": "Excel 97-2003 workbook", "ppt": "PowerPoint 97-2003 deck",
-    "odt": "OpenDocument text", "ods": "OpenDocument spreadsheet", "odp": "OpenDocument presentation",
-    "rtf": "Rich Text document", "epub": "EPUB book", "msg": "Outlook message", "email": "E-mail message",
-    "sqlite": "SQLite database", "parquet": "Parquet table", "csv": "CSV table", "json": "JSON", "html": "Web page",
-    "xml": "XML", "text": "Text", "image": "Image", "audio": "Audio recording", "video": "Video",
-    "zip": "ZIP archive", "tar": "TAR archive", "gzip": "Gzip file",
+    "pdf": "PDF",
+    "docx": "Word document",
+    "pptx": "PowerPoint deck",
+    "xlsx": "Excel workbook",
+    "doc": "Word 97-2003 document",
+    "xls": "Excel 97-2003 workbook",
+    "ppt": "PowerPoint 97-2003 deck",
+    "odt": "OpenDocument text",
+    "ods": "OpenDocument spreadsheet",
+    "odp": "OpenDocument presentation",
+    "rtf": "Rich Text document",
+    "epub": "EPUB book",
+    "msg": "Outlook message",
+    "email": "E-mail message",
+    "sqlite": "SQLite database",
+    "parquet": "Parquet table",
+    "csv": "CSV table",
+    "json": "JSON",
+    "html": "Web page",
+    "xml": "XML",
+    "text": "Text",
+    "image": "Image",
+    "audio": "Audio recording",
+    "video": "Video",
+    "zip": "ZIP archive",
+    "tar": "TAR archive",
+    "gzip": "Gzip file",
 }
 
 
@@ -59,21 +80,45 @@ class Attachment:
     def summary(self) -> dict:
         """Metadata only (no text), for the portal's attachment chip and logs."""
         eff = self.effective_level
-        return {"name": self.name, "kind": self.kind, "kind_label": KIND_LABELS.get(self.kind, self.kind),
-                "size": self.size, "pages": self.pages, "unit": self.unit,
-                "label": self.label.name if self.label is not None else None, "label_source": self.label_source,
-                "level": eff.name if eff is not None else None, "elements": self.elements,
-                "images_read": self.images_read, "parts": self.parts, "chars": len(self.text),
-                "warnings": self.warnings}
+        return {
+            "name": self.name,
+            "kind": self.kind,
+            "kind_label": KIND_LABELS.get(self.kind, self.kind),
+            "size": self.size,
+            "pages": self.pages,
+            "unit": self.unit,
+            "label": self.label.name if self.label is not None else None,
+            "label_source": self.label_source,
+            "level": eff.name if eff is not None else None,
+            "elements": self.elements,
+            "images_read": self.images_read,
+            "parts": self.parts,
+            "chars": len(self.text),
+            "warnings": self.warnings,
+        }
 
 
 def sha256(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-_TEXT_EXT = {".csv": "csv", ".tsv": "csv", ".json": "json", ".jsonl": "json", ".ndjson": "json", ".geojson": "json",
-             ".html": "html", ".htm": "html", ".xhtml": "html", ".xml": "xml", ".svg": "xml", ".kml": "xml",
-             ".eml": "email", ".mht": "email", ".mhtml": "email"}
+_TEXT_EXT = {
+    ".csv": "csv",
+    ".tsv": "csv",
+    ".json": "json",
+    ".jsonl": "json",
+    ".ndjson": "json",
+    ".geojson": "json",
+    ".html": "html",
+    ".htm": "html",
+    ".xhtml": "html",
+    ".xml": "xml",
+    ".svg": "xml",
+    ".kml": "xml",
+    ".eml": "email",
+    ".mht": "email",
+    ".mhtml": "email",
+}
 _AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", ".wma", ".aiff", ".aif", ".amr"}
 _VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".wmv", ".3gp", ".mpeg", ".mpg"}
 
@@ -82,7 +127,7 @@ def sniff(name: str, data: bytes) -> str:
     """Return the attachment kind, or raise AttachmentError for what is refused."""
     head = data[:32]
     lower = name.lower()
-    ext = lower[lower.rfind("."):] if "." in lower else ""
+    ext = lower[lower.rfind(".") :] if "." in lower else ""
     if not data:
         raise AttachmentError(422, "SH_DOC_EMPTY", f"{name}: the file is empty.")
     if head.startswith(b"%PDF"):
@@ -97,9 +142,14 @@ def sniff(name: str, data: bytes) -> str:
         return _zip_kind(name, data)
     if head.startswith(b"\xd0\xcf\x11\xe0"):
         return _ole_kind(name, data)
-    if head[:4] in (b"\x89PNG", b"GIF8") or head[:3] == b"\xff\xd8\xff" or head[:4] in (b"II*\x00", b"MM\x00*") \
-            or (head[:4] == b"RIFF" and data[8:12] == b"WEBP") or head[:2] == b"BM" \
-            or (data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"avif", b"hevc")):
+    if (
+        head[:4] in (b"\x89PNG", b"GIF8")
+        or head[:3] == b"\xff\xd8\xff"
+        or head[:4] in (b"II*\x00", b"MM\x00*")
+        or (head[:4] == b"RIFF" and data[8:12] == b"WEBP")
+        or head[:2] == b"BM"
+        or (data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"avif", b"hevc"))
+    ):
         return "image"
     if _is_media(head, data, ext):
         return _media_kind(head, data, ext)
@@ -107,12 +157,18 @@ def sniff(name: str, data: bytes) -> str:
         return "tar"
     if head.startswith(b"\x1f\x8b"):
         return "gzip"
-    if head[:2] == b"MZ" or head[:4] == b"\x7fELF" or head[:4] in (b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe",
-                                                                   b"\xce\xfa\xed\xfe"):
+    if (
+        head[:2] == b"MZ"
+        or head[:4] == b"\x7fELF"
+        or head[:4] in (b"\xca\xfe\xba\xbe", b"\xcf\xfa\xed\xfe", b"\xce\xfa\xed\xfe")
+    ):
         raise AttachmentError(415, "SH_DOC_TYPE_REFUSED", f"{name}: executable programs are refused.")
     if head.startswith((b"Rar!", b"7z\xbc\xaf\x27\x1c")):
-        raise AttachmentError(415, "SH_DOC_TYPE_REFUSED",
-                              f"{name}: RAR and 7z archives are not supported. Use ZIP or attach the files themselves.")
+        raise AttachmentError(
+            415,
+            "SH_DOC_TYPE_REFUSED",
+            f"{name}: RAR and 7z archives are not supported. Use ZIP or attach the files themselves.",
+        )
     if _decodes(data):
         if ext in _TEXT_EXT:
             return _TEXT_EXT[ext]
@@ -143,16 +199,23 @@ def _decodes(data: bytes) -> bool:
 
 
 def _is_media(head: bytes, data: bytes, ext: str) -> bool:
-    return (head.startswith((b"ID3", b"OggS", b"fLaC", b"\x1aE\xdf\xa3", b"#!AMR", b"FORM"))
-            or (head[:4] == b"RIFF" and data[8:12] in (b"WAVE", b"AVI "))
-            or data[4:8] == b"ftyp"
-            or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0 and ext in _AUDIO_EXT)
-            or head.startswith(b"\x30\x26\xb2\x75") or ext in _AUDIO_EXT | _VIDEO_EXT)
+    return (
+        head.startswith((b"ID3", b"OggS", b"fLaC", b"\x1aE\xdf\xa3", b"#!AMR", b"FORM"))
+        or (head[:4] == b"RIFF" and data[8:12] in (b"WAVE", b"AVI "))
+        or data[4:8] == b"ftyp"
+        or (len(head) > 1 and head[0] == 0xFF and head[1] & 0xE0 == 0xE0 and ext in _AUDIO_EXT)
+        or head.startswith(b"\x30\x26\xb2\x75")
+        or ext in _AUDIO_EXT | _VIDEO_EXT
+    )
 
 
 def _media_kind(head: bytes, data: bytes, ext: str) -> str:
-    if ext in _AUDIO_EXT or head.startswith((b"ID3", b"fLaC", b"#!AMR", b"FORM")) \
-            or (head[:4] == b"RIFF" and data[8:12] == b"WAVE") or data[8:11] in (b"M4A", b"M4B"):
+    if (
+        ext in _AUDIO_EXT
+        or head.startswith((b"ID3", b"fLaC", b"#!AMR", b"FORM"))
+        or (head[:4] == b"RIFF" and data[8:12] == b"WAVE")
+        or data[8:11] in (b"M4A", b"M4B")
+    ):
         return "audio"
     if ext in (".ogg", ".oga", ".opus"):
         return "audio"
@@ -193,8 +256,9 @@ def _ole_kind(name: str, data: bytes) -> str:
     with ole:
         streams = {"/".join(s) for s in ole.listdir()}
     if "EncryptedPackage" in streams or "EncryptionInfo" in streams:
-        raise AttachmentError(422, "SH_DOC_ENCRYPTED",
-                              f"{name}: the file is password-protected. Remove the password and attach it again.")
+        raise AttachmentError(
+            422, "SH_DOC_ENCRYPTED", f"{name}: the file is password-protected. Remove the password and attach it again."
+        )
     if any(s.startswith("__substg1.0_") for s in streams):
         return "msg"
     if "WordDocument" in streams:

@@ -4,6 +4,7 @@ Contract (sh.sanitize/1): the result carries the masked messages, the level and 
 from, the decision, and span *counts*; it never returns original values to its caller's logs.
 Every failure path raises the level or forces the local-only lane, never pass-through.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -64,8 +65,12 @@ class SanitizeResult:
             return TOKEN_RE.sub(lambda m: vault.derived_formula(m.group(0)) or m.group(0), text)
 
         # Ranks compare the values the user and the tools supplied, not ones the model computed.
-        tokens = {m.group(0) for s in segs if roles[s.msg] != "assistant"
-                  for m in TOKEN_RE.finditer(as_written(s.masked) if roles[s.msg] == "tool" else s.masked)}
+        tokens = {
+            m.group(0)
+            for s in segs
+            if roles[s.msg] != "assistant"
+            for m in TOKEN_RE.finditer(as_written(s.masked) if roles[s.msg] == "tool" else s.masked)
+        }
         tags = compute_rank_tags(tokens, vault)
         out = []
         for s in segs:
@@ -146,8 +151,9 @@ def _mask_with_echoes(text: str, spans: list[Span], regions: list[tuple[int, int
     """``mask_text`` plus the echo regions, each replaced by the model's own text."""
     if not regions:
         return mask_text(text, spans, vault)
-    items = sorted([(s.start, s.end, None, s) for s in spans] + [(a, b, m, None) for a, b, m in regions],
-                   key=lambda x: x[0])
+    items = sorted(
+        [(s.start, s.end, None, s) for s in spans] + [(a, b, m, None) for a, b, m in regions], key=lambda x: x[0]
+    )
     out, pos = [], 0
     for start, end, replacement, span in items:
         out.append(text[pos:start])
@@ -179,8 +185,15 @@ def escalate(level: Level, distribution: dict[Level, float] | None) -> tuple[Lev
 
 
 class Sanitizer:
-    def __init__(self, policy: Policy, dictionary: Dictionary, allowlist: Allowlist, ner, local_model: LocalModel,
-                 cache_size: int = 4096):
+    def __init__(
+        self,
+        policy: Policy,
+        dictionary: Dictionary,
+        allowlist: Allowlist,
+        ner,
+        local_model: LocalModel,
+        cache_size: int = 4096,
+    ):
         self.policy = policy
         self.dictionary = dictionary
         self.allowlist = allowlist
@@ -199,10 +212,17 @@ class Sanitizer:
             self._cache.move_to_end(key)
             return cached
         text = blank_escapes(text)  # same offsets; "\\nAE28 …" must not hide an IBAN from \b
-        spans = (detect_rules(text) + detect_arabic_org_heads(text) + detect_arabic_org_sector(text)
-                 + self.dictionary.detect(text))
-        spans += [s for s in self.ner(text) if not self.allowlist.allows(text[s.start:s.end])
-                  and plausible_span(text[s.start:s.end], s.type)]
+        spans = (
+            detect_rules(text)
+            + detect_arabic_org_heads(text)
+            + detect_arabic_org_sector(text)
+            + self.dictionary.detect(text)
+        )
+        spans += [
+            s
+            for s in self.ner(text)
+            if not self.allowlist.allows(text[s.start : s.end]) and plausible_span(text[s.start : s.end], s.type)
+        ]
         self._cache[key] = spans
         if len(self._cache) > self._cache_size:
             self._cache.popitem(last=False)
@@ -210,26 +230,52 @@ class Sanitizer:
 
     # ---------------------------------------------------------------- main entry
 
-    async def sanitize(self, messages: list[dict], vault: SessionVault, *, new_session: bool,
-                       task_type: str | None = None) -> SanitizeResult:
+    async def sanitize(
+        self, messages: list[dict], vault: SessionVault, *, new_session: bool, task_type: str | None = None
+    ) -> SanitizeResult:
+        """The privacy steps of one turn (§D): detect, floors, classify, decide, mask."""
         t_start = time.perf_counter()
         segmented = segment_messages(messages)  # raises MessageFormatError on bad input
-        segs = segmented.segments
         timings: dict[str, float] = {}
-        force_local: str | None = None
 
         # Step 3 (deterministic + NER) runs first: its findings set rule floors and give the
         # classifier the "already masked" list.
         t0 = time.perf_counter()
-        try:
-            detected = await asyncio.to_thread(lambda: [self.detect(s.text) for s in segs])
-        except DetectorUnavailable as exc:
-            log.error("detector unavailable, failing closed: %s", exc)
-            detected = [detect_rules(s.text) + self.dictionary.detect(s.text) for s in segs]
-            force_local = "detector_unavailable"
+        detected, force_local = await self._detect_segments(segmented.segments)
         timings["detect_ms"] = (time.perf_counter() - t0) * 1000
 
-        # Step 1: labels and rule floors (deterministic, can only raise).
+        level, source = self._floors(segmented.segments, detected, vault)  # step 1
+        level, source, confidence, llm_terms, failure = await self._classify(  # step 2
+            messages, segmented, detected, vault, new_session, level, source, timings
+        )
+        vault.raise_level(level)
+
+        decision, reason = self._decide(level, segmented, task_type, force_local or failure)
+        merged, stats = self._mask(segmented, detected, llm_terms, vault, decision)  # steps 3b + 5
+        timings["sanitize_ms"] = (time.perf_counter() - t_start) * 1000
+        return SanitizeResult(
+            level=level,
+            level_source=source,
+            confidence=confidence,
+            profile=self.policy.profile(level),
+            decision=decision,
+            reason=reason,
+            segmented=segmented,
+            spans=merged,
+            span_stats=stats,
+            timings_ms=timings,
+        )
+
+    async def _detect_segments(self, segs) -> tuple[list[list[Span]], str | None]:
+        """Rules, dictionaries and NER on every segment. NER down: rules only, and the turn goes local."""
+        try:
+            return await asyncio.to_thread(lambda: [self.detect(s.text) for s in segs]), None
+        except DetectorUnavailable as exc:
+            log.error("detector unavailable, failing closed: %s", exc)
+            return [detect_rules(s.text) + self.dictionary.detect(s.text) for s in segs], "detector_unavailable"
+
+    def _floors(self, segs, detected: list[list[Span]], vault: SessionVault) -> tuple[Level, str]:
+        """Step 1: the session's level, labels and rule floors (deterministic; they can only raise)."""
         level, source = vault.max_level, "session" if vault.max_level > Level.OPEN else "none"
         label = self.policy.label_level("\n".join(s.text for s in segs))
         if label is not None and label > level:
@@ -241,109 +287,131 @@ class Sanitizer:
                 floor = self.policy.floor_for_span_type(sp.type)
                 if floor > level:
                     level, source = floor, f"rule:{sp.type}"
+        return level, source
 
-        # Step 2: the local classifier on this turn's new content: the whole history on a new
-        # session, or after a turn that could not be classified (ADR-27).
+    async def _classify(
+        self,
+        messages,
+        segmented,
+        detected,
+        vault: SessionVault,
+        new_session: bool,
+        level: Level,
+        source: str,
+        timings: dict[str, float],
+    ):
+        """Step 2: the local classifier on this turn's new content, or on the whole history for a new
+        session or after a turn that could not be classified (ADR-27).
+
+        Returns (level, source, confidence, residual spans, failure reason or None). The classifier
+        judges the conversation, not the agent's own system prompt: Hermes's prompt carries host
+        names, home-directory paths and product text, and with it a public question was rated
+        Sensitive at 0.6 confidence, raised to Secret and kept local (portal, 2026-11-08). The system
+        prompt is still detected and masked, and its rule floors still apply (ADR-18).
+        """
+        segs = segmented.segments
         first_new = 0 if new_session or vault.classify_all_next else new_content_start(messages)
-        # The classifier judges the conversation, not the agent's own system prompt. Hermes's prompt
-        # carries host names, home-directory paths and product text; with it, a public question was
-        # rated Sensitive at 0.6 confidence, raised to Secret, and kept local (portal, 2026-11-08).
-        # The system prompt is still detected and masked, and its rule floors still apply.
         roles = [m["role"] for m in segmented.template]
-        new_segs = [i for i, s in enumerate(segs)
-                    if s.msg >= first_new and s.text.strip() and roles[s.msg] != "system"]
-        confidence: float | None = None
-        llm_terms: list[tuple[str, str]] = []
-        if new_segs:
-            text = "\n\n".join(segs[i].text for i in new_segs)
-            truncated = len(text) > _CLASSIFY_CHAR_CAP
-            text = text[-_CLASSIFY_CHAR_CAP:]
-            already = [segs[i].text[s.start:s.end] for i in new_segs for s in detected[i]]
-            t0 = time.perf_counter()
-            try:
-                assessment = await self.local.assess(text, already)
-                confidence = assessment.confidence
-                llm_terms = [(t, ty) for t, ty in assessment.spans
-                             if not self.allowlist.allows(t) and plausible_span(t, ty)]
-                proposed = assessment.level
-                note = ""
-                if confidence < self.policy.current().confidence_threshold:
-                    # Low confidence: fail toward the higher level the model actually weighed (ADR-25).
-                    proposed, note = escalate(proposed, assessment.distribution)
-                if truncated:
-                    proposed = max(proposed, self.policy.current().default_level)
-                if proposed > level or source == "none":
-                    level, source = max(level, proposed), f"classifier{note}"
-                vault.classify_all_next = False
-            except (LocalModelUnavailable, LocalModelInvalid) as exc:
-                log.warning("classifier failed, failing closed: %s", exc)
-                # This turn stays local; its level is unknown, so the next turn classifies it again
-                # with the rest of the conversation instead of only its own new text (ADR-27).
-                vault.classify_all_next = True
-                force_local = force_local or ("classifier_unavailable" if isinstance(exc, LocalModelUnavailable)
-                                              else "classifier_invalid")
-                level = max(level, self.policy.current().default_level)
-                source = source if source != "none" else "default"
+        new_segs = [i for i, s in enumerate(segs) if s.msg >= first_new and s.text.strip() and roles[s.msg] != "system"]
+        if not new_segs:
+            return level, ("session" if source == "none" else source), None, [], None
+        text = "\n\n".join(segs[i].text for i in new_segs)
+        truncated = len(text) > _CLASSIFY_CHAR_CAP
+        text = text[-_CLASSIFY_CHAR_CAP:]
+        already = [segs[i].text[s.start : s.end] for i in new_segs for s in detected[i]]
+        t0 = time.perf_counter()
+        try:
+            assessment = await self.local.assess(text, already)
+        except (LocalModelUnavailable, LocalModelInvalid) as exc:
+            log.warning("classifier failed, failing closed: %s", exc)
+            # This turn stays local; its level is unknown, so the next turn classifies it again
+            # with the rest of the conversation instead of only its own new text (ADR-27).
+            vault.classify_all_next = True
             timings["classify_ms"] = (time.perf_counter() - t0) * 1000
-        elif source == "none":
-            source = "session"
-        vault.raise_level(level)
+            failure = "classifier_unavailable" if isinstance(exc, LocalModelUnavailable) else "classifier_invalid"
+            return (
+                max(level, self.policy.current().default_level),
+                source if source != "none" else "default",
+                None,
+                [],
+                failure,
+            )
+        timings["classify_ms"] = (time.perf_counter() - t0) * 1000
+        vault.classify_all_next = False
+        confidence = assessment.confidence
+        llm_terms = [(t, ty) for t, ty in assessment.spans if not self.allowlist.allows(t) and plausible_span(t, ty)]
+        proposed, note = assessment.level, ""
+        if confidence < self.policy.current().confidence_threshold:
+            # Low confidence: fail toward the higher level the model actually weighed (ADR-25).
+            proposed, note = escalate(proposed, assessment.distribution)
+        if truncated:
+            proposed = max(proposed, self.policy.current().default_level)
+        if proposed > level or source == "none":
+            level, source = max(level, proposed), f"classifier{note}"
+        return level, source, confidence, llm_terms, None
 
-        # Decision (ADR-5), before masking: Open and local-only turns need no tokens.
+    def _decide(self, level: Level, segmented, task_type: str | None, force_local: str | None) -> tuple[Decision, str]:
+        """Decision (ADR-5), before masking: Open and local-only turns need no tokens."""
         decision = self.policy.decide(level, task_type=task_type, has_images=segmented.has_images)
-        reason = "policy"
-        if segmented.has_images:
-            reason = "images_not_redacted"
-        if any(LOCAL_ONLY_MARKER in s.text for s in segs):
+        reason = "images_not_redacted" if segmented.has_images else "policy"
+        if any(LOCAL_ONLY_MARKER in s.text for s in segmented.segments):
             # The user asked for a sovereign (local-only) answer, e.g. the portal's Sovereign switch.
             # A marker can only make a turn more restrictive, so anyone may send it.
             force_local = force_local or "user_requested_local"
         if force_local:
             decision, reason = Decision.LOCAL_ONLY, force_local
+        return decision, reason
 
-        # Steps 3b + 5: add residual (LLM) and session-consistency spans, merge, mask.
+    def _mask(self, segmented, detected, llm_terms, vault: SessionVault, decision: Decision):
+        """Steps 3b + 5: add residual (LLM) and session-consistency spans, merge, mask.
+
+        Masked turns mask every segment. Open turns mask only the agent's system prompt (host names,
+        home paths, injected memory), which is context about the user, not content they rated Open.
+        """
+        segs = segmented.segments
         merged: list[list[Span]] = [[] for _ in segs]
         stats: dict[tuple[str, str], list[float]] = {}
-        # Masked turns mask every segment. Open turns mask only the agent's system prompt (host names,
-        # home paths, injected memory), which is context about the user, not content they rated Open.
+        if decision not in (Decision.MASKED_EGRESS, Decision.GUARDED_EGRESS):
+            return merged, stats
         mask_roles = {"system", "user", "assistant", "tool"} if decision == Decision.MASKED_EGRESS else {"system"}
-        if decision in (Decision.MASKED_EGRESS, Decision.GUARDED_EGRESS):
-            seg_roles = [segmented.template[s.msg]["role"] for s in segs]
-            # A word the cloud model wrote itself this session (a table header, "Winner") is not
-            # masked when a statistical detector proposes it again, e.g. in a tool result that
-            # echoes the model's file back (ADR-23). Rules, dictionaries and vault values still are.
-            authored = vault.authored
-            llm_dict = {t: ty for t, ty in llm_terms if not authored(t)}
-            # Text the gateway restored from the model's own output goes back as the model wrote it,
-            # in its tool calls and in tool results that echo them, instead of being detected again.
-            echoes = vault.echoes() if any(r in ("assistant", "tool") for r in seg_roles) else []
-            regions = [echo_regions(seg.text, echoes) if seg_roles[i] in ("assistant", "tool") else []
-                       for i, seg in enumerate(segs)]
-            per_segment = [_outside([sp for sp in detected[i]
-                                     if sp.source not in _STATISTICAL or not authored(seg.text[sp.start:sp.end])]
-                                    + find_terms(seg.text, llm_dict, "llm", 0.9), regions[i])
-                           for i, seg in enumerate(segs)]
-            # Every value found anywhere in this request, or already in the session vault, is
-            # masked in every segment. NER is context-dependent: in the 2026-11-08 load test a name
-            # it found in one message was missed in another, and the guard caught it.
-            terms = {orig: ty for _, ty, orig in vault.items()}
-            for i, seg in enumerate(segs):
-                for sp in merge(per_segment[i]):
-                    terms.setdefault(seg.text[sp.start:sp.end], sp.type)
-            for i, seg in enumerate(segs):
-                if seg_roles[i] not in mask_roles:
-                    continue
-                spans = per_segment[i] + _outside(find_terms(seg.text, terms, "session", 1.0), regions[i])
-                merged[i] = merge(spans)
-                seg.masked = _mask_with_echoes(seg.text, merged[i], regions[i], vault)
-                for sp in merged[i]:
-                    entry = stats.setdefault((sp.type, sp.source), [0, 0.0])
-                    entry[0] += 1
-                    entry[1] += sp.score
-        timings["sanitize_ms"] = (time.perf_counter() - t_start) * 1000
-        return SanitizeResult(level=level, level_source=source, confidence=confidence,
-                              profile=self.policy.profile(level), decision=decision, reason=reason,
-                              segmented=segmented, spans=merged, span_stats=stats, timings_ms=timings)
+        seg_roles = [segmented.template[s.msg]["role"] for s in segs]
+        # A word the cloud model wrote itself this session (a table header, "Winner") is not
+        # masked when a statistical detector proposes it again, e.g. in a tool result that
+        # echoes the model's file back (ADR-23). Rules, dictionaries and vault values still are.
+        authored = vault.authored
+        llm_dict = {t: ty for t, ty in llm_terms if not authored(t)}
+        # Text the gateway restored from the model's own output goes back as the model wrote it,
+        # in its tool calls and in tool results that echo them, instead of being detected again.
+        echoes = vault.echoes() if any(r in ("assistant", "tool") for r in seg_roles) else []
+        regions = [
+            echo_regions(seg.text, echoes) if seg_roles[i] in ("assistant", "tool") else []
+            for i, seg in enumerate(segs)
+        ]
+        per_segment = [
+            _outside(
+                [sp for sp in detected[i] if sp.source not in _STATISTICAL or not authored(seg.text[sp.start : sp.end])]
+                + find_terms(seg.text, llm_dict, "llm", 0.9),
+                regions[i],
+            )
+            for i, seg in enumerate(segs)
+        ]
+        # Every value found anywhere in this request, or already in the session vault, is masked
+        # in every segment. NER is context-dependent: in the 2026-11-08 load test a name it found in
+        # one message was missed in another, and the guard caught it.
+        terms = {orig: ty for _, ty, orig in vault.items()}
+        for i, seg in enumerate(segs):
+            for sp in merge(per_segment[i]):
+                terms.setdefault(seg.text[sp.start : sp.end], sp.type)
+        for i, seg in enumerate(segs):
+            if seg_roles[i] not in mask_roles:
+                continue
+            merged[i] = merge(per_segment[i] + _outside(find_terms(seg.text, terms, "session", 1.0), regions[i]))
+            seg.masked = _mask_with_echoes(seg.text, merged[i], regions[i], vault)
+            for sp in merged[i]:
+                entry = stats.setdefault((sp.type, sp.source), [0, 0.0])
+                entry[0] += 1
+                entry[1] += sp.score
+        return merged, stats
 
     def remask(self, result: SanitizeResult, extra: dict[int, list[Span]], vault: SessionVault) -> None:
         """Mask what the egress guard found, everywhere it occurs.
@@ -357,7 +425,7 @@ class Sanitizer:
         values: dict[str, str] = {}
         for i, spans in extra.items():
             for s in spans:
-                values[segs[i].masked[s.start:s.end]] = s.type
+                values[segs[i].masked[s.start : s.end]] = s.type
         for i, seg in enumerate(segs):
             tokens = [(m.start(), m.end()) for m in TOKEN_RE.finditer(seg.masked)]
             found = list(extra.get(i, [])) + find_terms(seg.masked, values, "guard", 1.0)

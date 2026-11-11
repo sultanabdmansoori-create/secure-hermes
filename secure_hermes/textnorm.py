@@ -9,6 +9,7 @@ Two forms are used:
   collapsed). It is not offset-preserving and is only used to compare values, e.g. in the
   egress guard's vault match.
 """
+
 from __future__ import annotations
 
 import base64

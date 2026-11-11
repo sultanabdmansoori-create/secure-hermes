@@ -4,6 +4,7 @@ Dictionaries hold names the organisation knows are sensitive, such as project co
 vendor-registry entries. The allowlist holds public product and vendor names that statistical
 detectors would otherwise flag in every Hermes system prompt (e.g. "Hermes", "Nous Research").
 """
+
 from __future__ import annotations
 
 import json

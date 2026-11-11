@@ -1,4 +1,5 @@
 """Restoration: exactness, withholding, calculations and streaming equivalence (G4)."""
+
 from __future__ import annotations
 
 import json
@@ -101,8 +102,10 @@ def test_tool_arguments_stay_valid_json():
     assert json.loads(args) == {"query": 'Quote "Co" \\ LLC contract', "n": 3}
 
 
-_alphabet = st.sampled_from(list("ab xX_[]()<>:*.,0123456789") + ["PERSON", "AMOUNT", "[PERSON_1]", "[AMOUNT_1]",
-                                                                   " (higher amount)", "<calc: ", "_1", "[ORG 1]"])
+_alphabet = st.sampled_from(
+    list("ab xX_[]()<>:*.,0123456789")
+    + ["PERSON", "AMOUNT", "[PERSON_1]", "[AMOUNT_1]", " (higher amount)", "<calc: ", "_1", "[ORG 1]"]
+)
 
 
 def test_streaming_never_splits_a_word():

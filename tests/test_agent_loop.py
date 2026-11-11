@@ -5,6 +5,7 @@ An Agent turn ("put the comparison in a table") wrote a CSV, saw its own header 
 refused the next call, and the portal showed an empty answer with "491 masked". Every "user" in
 the agent's instructions had also become "[PERSON_1]".
 """
+
 from __future__ import annotations
 
 import json
@@ -24,23 +25,43 @@ from .test_egress import RESPONSES, sse
 from .test_egress import egress as make_egress
 from .test_portal import CFG
 
-MEMO = ("Memo: The Coastal Development Authority awarded the contract to Oryx Gate Facilities for AED 58,405,000, "
-        "against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi approved it.")
+MEMO = (
+    "Memo: The Coastal Development Authority awarded the contract to Oryx Gate Facilities for AED 58,405,000, "
+    "against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi approved it."
+)
 TODO = [{"type": "function", "function": {"name": "todo", "parameters": {"type": "object", "properties": {}}}}]
 WRITE = [{"type": "function", "function": {"name": "write_file", "parameters": {"type": "object", "properties": {}}}}]
 
 
 # ---------------------------------------------------------------- what counts as a span
 
-@pytest.mark.parametrize("text, span_type, ok", [
-    ("User", "PERSON", False), ("Vendor", "ORG", False), ("Winner", "PERSON", False), ("Bidder", "ORG", False),
-    ("Bid amount", "AMOUNT", False), ("Savings", "AMOUNT", False), ("Cheaper than competing bid", "ORG", False),
-    ("Project Manager", "PERSON", False), ("Account", "IBAN", False), ("Phone", "CONTACT", False),
-    ("Oryx Gate Facilities", "ORG", True), ("Ministry of Finance", "ORG", True), ("Aisha Al Suwaidi", "PERSON", True),
-    ("Director of Procurement", "ORG", True), ("خالد الشامسي", "PERSON", True), ("هيئة تطوير السواحل", "ORG", True),
-    ("AED 58,405,000", "AMOUNT", True), ("12.5 million dirhams", "AMOUNT", True), ("١٢٥٠٠ درهم", "AMOUNT", True),
-    ("AE28 0358 7241 1347 0534 546", "IBAN", True), ("aisha@cda.gov.example", "CONTACT", True),
-])
+
+@pytest.mark.parametrize(
+    "text, span_type, ok",
+    [
+        ("User", "PERSON", False),
+        ("Vendor", "ORG", False),
+        ("Winner", "PERSON", False),
+        ("Bidder", "ORG", False),
+        ("Bid amount", "AMOUNT", False),
+        ("Savings", "AMOUNT", False),
+        ("Cheaper than competing bid", "ORG", False),
+        ("Project Manager", "PERSON", False),
+        ("Account", "IBAN", False),
+        ("Phone", "CONTACT", False),
+        ("Oryx Gate Facilities", "ORG", True),
+        ("Ministry of Finance", "ORG", True),
+        ("Aisha Al Suwaidi", "PERSON", True),
+        ("Director of Procurement", "ORG", True),
+        ("خالد الشامسي", "PERSON", True),
+        ("هيئة تطوير السواحل", "ORG", True),
+        ("AED 58,405,000", "AMOUNT", True),
+        ("12.5 million dirhams", "AMOUNT", True),
+        ("١٢٥٠٠ درهم", "AMOUNT", True),
+        ("AE28 0358 7241 1347 0534 546", "IBAN", True),
+        ("aisha@cda.gov.example", "CONTACT", True),
+    ],
+)
 def test_plausible_span_drops_generic_words_and_headers(text, span_type, ok):
     assert plausible_span(text, span_type) is ok
 
@@ -56,28 +77,44 @@ def test_vault_remembers_what_the_model_wrote_not_originals():
 
 # ---------------------------------------------------------------- sanitizer and guard
 
+
 def _written_then_echoed(args: dict, tool_output: str) -> list[dict]:
     """A turn after the model's write_file call: history with the restored call and its result."""
-    return [{"role": "user", "content": MEMO},
-            {"role": "assistant", "content": None, "tool_calls": [
-                {"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps(args)}}]},
-            {"role": "tool", "tool_call_id": "c1", "content": tool_output}]
+    return [
+        {"role": "user", "content": MEMO},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": json.dumps(args)}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": tool_output},
+    ]
 
 
 async def test_model_own_words_are_not_masked_when_they_come_back(client, fakes, gateway):
     _, local, egress = fakes
     local.spans = [("Falconry Index", "ORG")]  # the local model proposes the model's header as a name
-    egress.script = [ToolCall("c1", "write_file", json.dumps(
-        {"path": "t.csv", "content": "Falconry Index,Bid\n[ORG_2],[AMOUNT_1]"})), Finished("tool_calls", 10, 5)]
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}],
-                                                         "tools": WRITE}, headers=headers())
+    egress.script = [
+        ToolCall(
+            "c1", "write_file", json.dumps({"path": "t.csv", "content": "Falconry Index,Bid\n[ORG_2],[AMOUNT_1]"})
+        ),
+        Finished("tool_calls", 10, 5),
+    ]
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+        headers=headers(),
+    )
     args = json.loads(r.json()["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
     assert args["content"] == "Falconry Index,Bid\nOryx Gate Facilities,AED 58,405,000"  # restored for the tool
 
     egress.script = [TextDelta("Saved t.csv."), Finished("stop", 10, 5)]
     diff = "--- a/t.csv\n+Falconry Index,Bid\n+Oryx Gate Facilities,AED 58,405,000"
-    r = await client.post("/v1/chat/completions", json={"messages": _written_then_echoed(args, diff), "tools": WRITE},
-                          headers=headers())
+    r = await client.post(
+        "/v1/chat/completions", json={"messages": _written_then_echoed(args, diff), "tools": WRITE}, headers=headers()
+    )
     assert r.status_code == 200
     sent = json.dumps(egress.calls[-1]["messages"], ensure_ascii=False)
     assert sent.count("Falconry Index") == 2  # in the model's own call and in the tool result, as it wrote it
@@ -96,10 +133,16 @@ async def test_generic_words_keep_the_agent_instructions_readable(client, fakes)
     ner, local, egress = fakes
     ner.NAMES = {**ner.NAMES, "User": "PERSON", "Vendor": "ORG"}  # what GLiNER proposed in the portal
     local.spans = [("Winner", "PERSON"), ("Bid amount", "AMOUNT")]
-    system = ("User home directory: /home/x\nIf the user asks about setup, load the skill. Values written as [TYPE_n] "
-              "are restored for the user.")
-    body = {"messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": MEMO + "\nTable: Vendor | Bid amount | Winner"}]}
+    system = (
+        "User home directory: /home/x\nIf the user asks about setup, load the skill. Values written as [TYPE_n] "
+        "are restored for the user."
+    )
+    body = {
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": MEMO + "\nTable: Vendor | Bid amount | Winner"},
+        ]
+    }
     await client.post("/v1/chat/completions", json=body, headers=headers())
     sent = egress.payload_text()
     assert "If the user asks" in sent and "restored for the user" in sent and "User home directory" in sent
@@ -109,12 +152,18 @@ async def test_generic_words_keep_the_agent_instructions_readable(client, fakes)
 
 # ---------------------------------------------------------------- tool limit
 
+
 def _rounds(n: int) -> list[dict]:
     msgs = [{"role": "user", "content": "go"}]
     for i in range(n):
-        msgs += [{"role": "assistant", "content": None, "tool_calls": [
-                    {"id": f"t{i}", "type": "function", "function": {"name": "todo", "arguments": "{}"}}]},
-                 {"role": "tool", "tool_call_id": f"t{i}", "content": "ok"}]
+        msgs += [
+            {
+                "role": "assistant",
+                "content": None,
+                "tool_calls": [{"id": f"t{i}", "type": "function", "function": {"name": "todo", "arguments": "{}"}}],
+            },
+            {"role": "tool", "tool_call_id": f"t{i}", "content": "ok"},
+        ]
     return msgs
 
 
@@ -154,20 +203,33 @@ async def test_receipts_carry_session_error_code_and_the_models_last_step(client
 
 # ---------------------------------------------------------------- egress
 
+
 @respx.mock
 async def test_content_filter_is_not_reported_as_truncation():
-    respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=sse(
-        {"type": "response.output_text.delta", "delta": "I'm sorry, but I cannot assist with that request."},
-        {"type": "response.incomplete", "response": {"incomplete_details": {"reason": "content_filter"},
-                                                     "usage": {"input_tokens": 0, "output_tokens": 0}}})))
+    respx.post(RESPONSES).mock(
+        return_value=httpx.Response(
+            200,
+            content=sse(
+                {"type": "response.output_text.delta", "delta": "I'm sorry, but I cannot assist with that request."},
+                {
+                    "type": "response.incomplete",
+                    "response": {
+                        "incomplete_details": {"reason": "content_filter"},
+                        "usage": {"input_tokens": 0, "output_tokens": 0},
+                    },
+                },
+            ),
+        )
+    )
     events = [e async for e in make_egress().stream([{"role": "user", "content": "hi"}], None, 100)]
     assert events[-1] == Finished("content_filter", 0, 0)  # "length" made Hermes ask to continue twice
 
 
 @respx.mock
 async def test_tool_choice_is_sent_with_the_tools():
-    route = respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=sse(
-        {"type": "response.completed", "response": {"usage": {}}})))
+    route = respx.post(RESPONSES).mock(
+        return_value=httpx.Response(200, content=sse({"type": "response.completed", "response": {"usage": {}}}))
+    )
     eg = make_egress()
     _ = [e async for e in eg.stream([{"role": "user", "content": "hi"}], TODO, 100, tool_choice="none")]
     sent = json.loads(route.calls[0].request.content)
@@ -176,18 +238,29 @@ async def test_tool_choice_is_sent_with_the_tools():
 
 # ---------------------------------------------------------------- portal
 
+
 async def test_portal_explains_an_empty_answer(tmp_path):
     messages = [{"role": "user", "content": "Put the comparison in a table."}]
     sub = conversation_session(CFG.session, messages)
 
     def upstream(request: httpx.Request) -> httpx.Response:
         if request.url.host == "hermes.test":  # Hermes's stream after an agent error: no text, no error
-            return httpx.Response(200, text='data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}\n\n'
-                                            "data: [DONE]\n\n", headers={"content-type": "text/event-stream"})
+            return httpx.Response(
+                200,
+                text='data: {"choices": [{"delta": {}, "finish_reason": "stop"}]}\n\ndata: [DONE]\n\n',
+                headers={"content-type": "text/event-stream"},
+            )
         if request.url.path == "/admin/sessions/portal-1/requests":
-            return httpx.Response(200, json={"requests": [
-                {"session_id": "portal-1.otherconvers", "error_code": "SH_INPUT_TOO_LARGE"},
-                {"session_id": sub, "error_code": None}, {"session_id": sub, "error_code": "SH_TOOL_LIMIT"}]})
+            return httpx.Response(
+                200,
+                json={
+                    "requests": [
+                        {"session_id": "portal-1.otherconvers", "error_code": "SH_INPUT_TOO_LARGE"},
+                        {"session_id": sub, "error_code": None},
+                        {"session_id": sub, "error_code": "SH_TOOL_LIMIT"},
+                    ]
+                },
+            )
         return httpx.Response(404)
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
@@ -202,15 +275,23 @@ async def test_portal_explains_an_empty_answer(tmp_path):
 
 # ---------------------------------------------------------------- JSON tool results (privacy)
 
+
 async def test_values_after_a_json_newline_are_masked(client, fakes):
     """Hermes returns tool results as JSON: "…\\nAisha Al Suwaidi" glued the escape's "n" to the
     name, so no word boundary matched and the name (or an IBAN, by the \\b rules) left in clear."""
     _, _, egress = fakes
-    out = json.dumps({"content": "Approvals\nAisha Al Suwaidi signed.\nOryx Gate Facilities\nAE28 0358 7241 1347 0534 546"})
-    msgs = [{"role": "user", "content": MEMO},
-            {"role": "assistant", "content": None, "tool_calls": [
-                {"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}]},
-            {"role": "tool", "tool_call_id": "c1", "content": out}]
+    out = json.dumps(
+        {"content": "Approvals\nAisha Al Suwaidi signed.\nOryx Gate Facilities\nAE28 0358 7241 1347 0534 546"}
+    )
+    msgs = [
+        {"role": "user", "content": MEMO},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": out},
+    ]
     r = await client.post("/v1/chat/completions", json={"messages": msgs}, headers=headers())
     assert r.headers["x-sh-lane"] == "cloud"
     sent = egress.calls[-1]["messages"][-1]["content"]
@@ -221,15 +302,21 @@ async def test_values_after_a_json_newline_are_masked(client, fakes):
 async def test_a_value_hidden_in_unicode_escapes_keeps_the_turn_local(client, fakes):
     _, _, _egress = fakes
     out = json.dumps({"result": "وافق خالد الشامسي على الترسية"})  # ensure_ascii: \u escapes
-    msgs = [{"role": "user", "content": "مذكرة: وافق خالد الشامسي على عقد أنظمة لؤلؤة الصحراء."},
-            {"role": "assistant", "content": None, "tool_calls": [
-                {"id": "c1", "type": "function", "function": {"name": "read_document", "arguments": "{}"}}]},
-            {"role": "tool", "tool_call_id": "c1", "content": out}]
+    msgs = [
+        {"role": "user", "content": "مذكرة: وافق خالد الشامسي على عقد أنظمة لؤلؤة الصحراء."},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_document", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": out},
+    ]
     r = await client.post("/v1/chat/completions", json={"messages": msgs}, headers=headers())
     assert r.headers["x-sh-lane"] == "local"  # the guard decoded the escapes and found the name
 
 
 # ---------------------------------------------------------------- the model's restored text comes back as written
+
 
 async def test_restored_csv_line_goes_back_exactly_as_the_model_wrote_it(client, fakes, gateway):
     """Stress test, 2026-11-09: the restored "AED 2,795,000" next to a "100" column was detected
@@ -238,10 +325,15 @@ async def test_restored_csv_line_goes_back_exactly_as_the_model_wrote_it(client,
     _, _, egress = fakes
     line = "[ORG_3],[AMOUNT_2],Not awarded,<calc: [AMOUNT_2] - [AMOUNT_1]>,<calc: [AMOUNT_2] / [AMOUNT_2] * 100>"
     content = f"Supplier,Bid,Outcome,Difference,Percent\n{line}"
-    egress.script = [ToolCall("c1", "write_file", json.dumps({"path": "b.csv", "content": content})),
-                     Finished("tool_calls", 10, 5)]
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
-                          headers=headers())
+    egress.script = [
+        ToolCall("c1", "write_file", json.dumps({"path": "b.csv", "content": content})),
+        Finished("tool_calls", 10, 5),
+    ]
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+        headers=headers(),
+    )
     args = json.loads(r.json()["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
     restored_line = args["content"].split("\n")[1]
     assert restored_line == "Desert Pearl Systems,AED 61,200,000,Not awarded,AED 2,795,000,100"
@@ -255,6 +347,7 @@ async def test_restored_csv_line_goes_back_exactly_as_the_model_wrote_it(client,
     assert again["content"] == content  # its own call, byte for byte
     tool_text = json.loads(next(m for m in sent if m["role"] == "tool")["content"])["content"]
     from secure_hermes.masking import RANK_TAG_RE
+
     # The file read back shows the model's own line (tool text also carries rank tags, by design).
     assert RANK_TAG_RE.sub("", tool_text).endswith(line), tool_text
     assert "[AMOUNT_3]" not in json.dumps(sent) and "61,200,000" not in json.dumps(sent)
@@ -262,22 +355,31 @@ async def test_restored_csv_line_goes_back_exactly_as_the_model_wrote_it(client,
 
 def test_rank_tags_are_not_doubled_or_put_inside_formulas():
     from secure_hermes.masking import apply_rank_tags
+
     tags = {"[AMOUNT_1]": "lower amount", "[AMOUNT_2]": "higher amount"}
-    assert apply_rank_tags("[AMOUNT_1] (lower amount) and [AMOUNT_2]", tags) == \
-        "[AMOUNT_1] (lower amount) and [AMOUNT_2] (higher amount)"
+    assert (
+        apply_rank_tags("[AMOUNT_1] (lower amount) and [AMOUNT_2]", tags)
+        == "[AMOUNT_1] (lower amount) and [AMOUNT_2] (higher amount)"
+    )
     assert apply_rank_tags("<calc: [AMOUNT_2] - [AMOUNT_1]>", tags) == "<calc: [AMOUNT_2] - [AMOUNT_1]>"
 
 
 # ---------------------------------------------------------------- output cut off at the token limit
 
+
 async def test_cut_off_tool_call_becomes_a_notice_not_an_empty_turn(client, fakes):
     """E2E artifacts check, 2026-11-09: an HTML one-pager longer than the output cap arrived as
     write_file arguments cut off mid-JSON; Hermes replaced them with {} and the turn ended empty."""
     _, _, egress = fakes
-    egress.script = [ToolCall("c1", "write_file", '{"path": "onepager.html", "content": "<!DOCTYPE html><html'),
-                     Finished("length", 10, 1024)]
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
-                          headers=headers())
+    egress.script = [
+        ToolCall("c1", "write_file", '{"path": "onepager.html", "content": "<!DOCTYPE html><html'),
+        Finished("length", 10, 1024),
+    ]
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+        headers=headers(),
+    )
     choice = r.json()["choices"][0]
     assert "tool_calls" not in choice["message"] and choice["finish_reason"] != "tool_calls"
     assert "cut off at the output limit" in choice["message"]["content"]
@@ -289,10 +391,18 @@ async def test_cut_off_tool_call_on_the_local_lane(client, fakes):
     _, local, _ = fakes
     local.level = Level.SECRET
     local.answer_text = ""
-    local.answer_tool_calls = [{"id": "c1", "type": "function",
-                                "function": {"name": "write_file", "arguments": '{"path": "note.md", "content": "Win'}}]
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
-                          headers=headers())
+    local.answer_tool_calls = [
+        {
+            "id": "c1",
+            "type": "function",
+            "function": {"name": "write_file", "arguments": '{"path": "note.md", "content": "Win'},
+        }
+    ]
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+        headers=headers(),
+    )
     assert r.headers["x-sh-lane"] == "local"
     choice = r.json()["choices"][0]
     assert "tool_calls" not in choice["message"] and "cut off" in choice["message"]["content"]
@@ -301,63 +411,92 @@ async def test_cut_off_tool_call_on_the_local_lane(client, fakes):
 
 async def test_complete_tool_calls_still_pass(client, fakes):
     _, _, egress = fakes
-    egress.script = [ToolCall("c1", "write_file", '{"path": "a.md", "content": "[ORG_2] won."}'),
-                     Finished("tool_calls", 10, 5)]
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
-                          headers=headers())
+    egress.script = [
+        ToolCall("c1", "write_file", '{"path": "a.md", "content": "[ORG_2] won."}'),
+        Finished("tool_calls", 10, 5),
+    ]
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": MEMO}], "tools": WRITE},
+        headers=headers(),
+    )
     choice = r.json()["choices"][0]
     assert choice["finish_reason"] == "tool_calls"
-    assert json.loads(choice["message"]["tool_calls"][0]["function"]["arguments"])["content"] == "Oryx Gate Facilities won."
+    assert (
+        json.loads(choice["message"]["tool_calls"][0]["function"]["arguments"])["content"]
+        == "Oryx Gate Facilities won."
+    )
 
 
 # ---------------------------------------------------------------- e2e artifacts check (2026-11-09)
 
-@pytest.mark.parametrize("text, masked", [
-    ("Vendor\tBid (AED)\tOutcome\nOstrel Dredging\t76155000\tAwarded", ["76155000"]),
-    ("vendor\tamount_aed\tawarded\nOstrel Dredging\t76155000\t1", ["76155000"]),
-    ('{"vendor": "Ostrel", "amount_aed": 76155000, "year": 2027, "employees": 15000}', ["76155000"]),
-    ("| Vendor | Bid |\n|---|---|\n| Ostrel | 76,155,000 |", ["76,155,000"]),
-    ("vendor,bid_aed,outcome\nOstrel,76155000,Awarded", ["76155000"]),
-    ("The bids (in AED) were 76155000 and 80469000.", ["76155000", "80469000"]),
-    ("مبلغ العرض: 25562000", ["25562000"]),
-    ("We hired 15000 staff in 2027 for project 123456.", []),
-    ("approver\temirates_id\taccount_no\nFatima\t784-1992-8981982-5\t12345678", []),
-])
+
+@pytest.mark.parametrize(
+    "text, masked",
+    [
+        ("Vendor\tBid (AED)\tOutcome\nOstrel Dredging\t76155000\tAwarded", ["76155000"]),
+        ("vendor\tamount_aed\tawarded\nOstrel Dredging\t76155000\t1", ["76155000"]),
+        ('{"vendor": "Ostrel", "amount_aed": 76155000, "year": 2027, "employees": 15000}', ["76155000"]),
+        ("| Vendor | Bid |\n|---|---|\n| Ostrel | 76,155,000 |", ["76,155,000"]),
+        ("vendor,bid_aed,outcome\nOstrel,76155000,Awarded", ["76155000"]),
+        ("The bids (in AED) were 76155000 and 80469000.", ["76155000", "80469000"]),
+        ("مبلغ العرض: 25562000", ["25562000"]),
+        ("We hired 15000 staff in 2027 for project 123456.", []),
+        ("approver\temirates_id\taccount_no\nFatima\t784-1992-8981982-5\t12345678", []),
+    ],
+)
 def test_bare_amounts_are_masked_only_in_a_money_context(text, masked):
     from secure_hermes.sanitizer.rules import detect_money_cells
-    assert [text[s.start:s.end] for s in detect_money_cells(text)] == masked
+
+    assert [text[s.start : s.end] for s in detect_money_cells(text)] == masked
 
 
 async def test_bids_in_an_attached_table_do_not_leave(client, fakes):
     """The bids in an attached CSV (rendered as a tab-separated table) left unmasked: no rule
     matched a number without a currency, and the local model did not propose it."""
     _, _, egress = fakes
-    table = ("=== Attachment: bids.csv (CSV table) ===\nvendor\tbid_aed\toutcome\n"
-             "Oryx Gate Facilities\t58405000\tAwarded\nDesert Pearl Systems\t61200000\tNot awarded\n=== End of bids.csv ===")
+    table = (
+        "=== Attachment: bids.csv (CSV table) ===\nvendor\tbid_aed\toutcome\n"
+        "Oryx Gate Facilities\t58405000\tAwarded\nDesert Pearl Systems\t61200000\tNot awarded\n=== End of bids.csv ==="
+    )
     await client.post("/v1/chat/completions", json=chat(table + "\n\nWhich bid is lower?"), headers=headers())
     sent = egress.payload_text()
     assert "58405000" not in sent and "61200000" not in sent
     assert "(lower amount)" in sent and "(higher amount)" in sent  # still comparable
 
 
-@pytest.mark.parametrize("path", ["../outside/canary.txt", ".hidden.txt", "/etc/hosts", "~/.ssh/id_rsa", "a/../../b",
-                                  "notes/.env"])
+@pytest.mark.parametrize(
+    "path", ["../outside/canary.txt", ".hidden.txt", "/etc/hosts", "~/.ssh/id_rsa", "a/../../b", "notes/.env"]
+)
 async def test_file_tools_cannot_leave_the_workspace(client, fakes, path):
     _, _, egress = fakes
     egress.script = [ToolCall("c1", "read_file", json.dumps({"path": path})), Finished("tool_calls", 10, 5)]
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "read it"}],
-                                                         "tools": [{"type": "function", "function": {"name": "read_file"}}]},
-                          headers=headers())
+    r = await client.post(
+        "/v1/chat/completions",
+        json={
+            "messages": [{"role": "user", "content": "read it"}],
+            "tools": [{"type": "function", "function": {"name": "read_file"}}],
+        },
+        headers=headers(),
+    )
     msg = r.json()["choices"][0]["message"]
     assert "tool_calls" not in msg and "was refused" in msg["content"]
 
 
 async def test_file_tools_inside_the_workspace_still_run(client, fakes):
     _, _, egress = fakes
-    egress.script = [ToolCall("c1", "read_file", json.dumps({"path": "inbox/award.csv"})), Finished("tool_calls", 10, 5)]
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "read it"}],
-                                                         "tools": [{"type": "function", "function": {"name": "read_file"}}]},
-                          headers=headers())
+    egress.script = [
+        ToolCall("c1", "read_file", json.dumps({"path": "inbox/award.csv"})),
+        Finished("tool_calls", 10, 5),
+    ]
+    r = await client.post(
+        "/v1/chat/completions",
+        json={
+            "messages": [{"role": "user", "content": "read it"}],
+            "tools": [{"type": "function", "function": {"name": "read_file"}}],
+        },
+        headers=headers(),
+    )
     assert r.json()["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "read_file"
 
 
@@ -369,13 +508,17 @@ def test_document_reader_resolves_relative_paths_in_the_workspace(tmp_path, monk
     desktop.mkdir()
     (workspace / "inbox" / "award.docx").write_bytes(b"x")
     monkeypatch.setenv("TERMINAL_CWD", str(workspace))
-    assert check_path("inbox/award.docx", [desktop.resolve(), workspace.resolve()]) == (workspace / "inbox" / "award.docx").resolve()
+    assert (
+        check_path("inbox/award.docx", [desktop.resolve(), workspace.resolve()])
+        == (workspace / "inbox" / "award.docx").resolve()
+    )
 
 
 async def test_session_can_ride_in_the_path_for_hermes_auxiliary_calls(client, fakes, gateway):
     """Hermes's auxiliary client (vision, compression) drops ?sh_session=; the path keeps it."""
-    r = await client.post("/s/portal-9/v1/chat/completions", json=chat(MEMO),
-                          headers={"Authorization": headers()["Authorization"]})
+    r = await client.post(
+        "/s/portal-9/v1/chat/completions", json=chat(MEMO), headers={"Authorization": headers()["Authorization"]}
+    )
     assert r.status_code == 200
     assert gateway.session_receipts(sid("portal-9"))[0]["session_id"].startswith(sid("portal-9") + ".")
     r = await client.get("/s/portal-9/v1/models", headers={"Authorization": headers()["Authorization"]})
@@ -403,7 +546,9 @@ def test_guard_id_digits_match_within_one_number_not_across_the_text(settings):
     from secure_hermes.vault import SessionVault
 
     policy = Policy(settings.policy_path)
-    guard = EgressGuard(policy, Dictionary(settings.dictionary_dir), Allowlist(settings.allowlist_path), lambda *a, **k: [])
+    guard = EgressGuard(
+        policy, Dictionary(settings.dictionary_dir), Allowlist(settings.allowlist_path), lambda *a, **k: []
+    )
     v = SessionVault.new("g")
     v.token_for("ID", "e2e 841138")
     v.token_for("ID", "784-1990-1234567-6")
@@ -412,22 +557,28 @@ def test_guard_id_digits_match_within_one_number_not_across_the_text(settings):
     assert [h.segment for h in hits] == [0, 1] and all(h.stage == "vault" for h in hits)
 
 
-@pytest.mark.parametrize("text, names", [
-    ("مقابل عرض كورفكس للهندسة بمبلغ", ["كورفكس للهندسة"]),
-    ("مقابل عرض كوركس للهندسة بمبلغ", ["كوركس للهندسة"]),  # a scan's misread copy
-    ("فازت تالين للأعمال البحرية بالعقد", ["تالين للأعمال البحرية"]),
-    ("عرض بوابة المها للمرافق", ["بوابة المها للمرافق"]),
-    ("وافق مدير المشتريات على الترسية", []),
-])
+@pytest.mark.parametrize(
+    "text, names",
+    [
+        ("مقابل عرض كورفكس للهندسة بمبلغ", ["كورفكس للهندسة"]),
+        ("مقابل عرض كوركس للهندسة بمبلغ", ["كوركس للهندسة"]),  # a scan's misread copy
+        ("فازت تالين للأعمال البحرية بالعقد", ["تالين للأعمال البحرية"]),
+        ("عرض بوابة المها للمرافق", ["بوابة المها للمرافق"]),
+        ("وافق مدير المشتريات على الترسية", []),
+    ],
+)
 def test_arabic_brand_and_sector_names_are_organisations(text, names):
-    """"<brand> لل<sector>" names have no head noun; the losing bidder left in clear (e2e, 2026-11-09)."""
+    """ "<brand> لل<sector>" names have no head noun; the losing bidder left in clear (e2e, 2026-11-09)."""
     from secure_hermes.sanitizer.rules import detect_arabic_org_sector
-    assert [text[s.start:s.end] for s in detect_arabic_org_sector(text)] == names
+
+    assert [text[s.start : s.end] for s in detect_arabic_org_sector(text)] == names
 
 
 async def test_arabic_sector_name_does_not_leave(client, fakes):
     _, _, egress = fakes
-    memo = "تمت ترسية العقد على شركة قسورة للمرافق بمبلغ 25,562,000 درهم، مقابل عرض كورفكس للهندسة بمبلغ 29,019,000 درهم."
+    memo = (
+        "تمت ترسية العقد على شركة قسورة للمرافق بمبلغ 25,562,000 درهم، مقابل عرض كورفكس للهندسة بمبلغ 29,019,000 درهم."
+    )
     await client.post("/v1/chat/completions", json=chat(memo + "\n\nمن فاز؟"), headers=headers())
     sent = egress.payload_text()
     assert "كورفكس" not in sent and "قسورة" not in sent
@@ -435,30 +586,47 @@ async def test_arabic_sector_name_does_not_leave(client, fakes):
 
 # ---------------------------------------------------------------- low-confidence levels (ADR-25)
 
+
 def _lp(token, alts):
     import math
-    return {"token": token, "logprob": math.log(alts[0][1]),
-            "top_logprobs": [{"token": t, "logprob": math.log(p)} for t, p in alts]}
+
+    return {
+        "token": token,
+        "logprob": math.log(alts[0][1]),
+        "top_logprobs": [{"token": t, "logprob": math.log(p)} for t, p in alts],
+    }
 
 
 def _content(value):
     return '{"level":"' + value + '","spans":[]}'
 
 
-@pytest.mark.parametrize("value, toks, expected", [
-    ("SENSITIVE", [("S", [("S", 0.71), ("CONF", 0.29)]), ("ENSITIVE", [("ENSITIVE", 1.0)])],
-     {"SENSITIVE": 0.71, "CONFIDENTIAL": 0.29}),
-    ("SENSITIVE", [("S", [("S", 1.0)]), ("ENSITIVE", [("ENSITIVE", 0.6), ("ECRET", 0.4)])],
-     {"SENSITIVE": 0.6, "SECRET": 0.4}),
-    ("CONFIDENTIAL", [("CONF", [("CONF", 0.8), ("S", 0.2)]), ("IDENT", [("IDENT", 1.0)])],
-     {"CONFIDENTIAL": 0.8, "SENSITIVE": 0.2}),  # an unseen "S…": the nearest level above, one step
-    ("OPEN", [("OPEN", [("OPEN", 0.9), ("CONF", 0.1)])], {"OPEN": 0.9, "CONFIDENTIAL": 0.1}),
-])
+@pytest.mark.parametrize(
+    "value, toks, expected",
+    [
+        (
+            "SENSITIVE",
+            [("S", [("S", 0.71), ("CONF", 0.29)]), ("ENSITIVE", [("ENSITIVE", 1.0)])],
+            {"SENSITIVE": 0.71, "CONFIDENTIAL": 0.29},
+        ),
+        (
+            "SENSITIVE",
+            [("S", [("S", 1.0)]), ("ENSITIVE", [("ENSITIVE", 0.6), ("ECRET", 0.4)])],
+            {"SENSITIVE": 0.6, "SECRET": 0.4},
+        ),
+        (
+            "CONFIDENTIAL",
+            [("CONF", [("CONF", 0.8), ("S", 0.2)]), ("IDENT", [("IDENT", 1.0)])],
+            {"CONFIDENTIAL": 0.8, "SENSITIVE": 0.2},
+        ),  # an unseen "S…": the nearest level above, one step
+        ("OPEN", [("OPEN", [("OPEN", 0.9), ("CONF", 0.1)])], {"OPEN": 0.9, "CONFIDENTIAL": 0.1}),
+    ],
+)
 def test_level_distribution_from_logprobs(value, toks, expected):
     from secure_hermes.levels import Level
     from secure_hermes.local_model import _level_distribution
 
-    prefix = [_lp(t, [(t, 1.0)]) for t in ['{"', 'level', '":"']]
+    prefix = [_lp(t, [(t, 1.0)]) for t in ['{"', "level", '":"']]
     dist = _level_distribution(_content(value), prefix + [_lp(t, alts) for t, alts in toks], Level[value])
     assert {lv.name: round(p, 3) for lv, p in dist.items()} == expected
 
@@ -466,17 +634,21 @@ def test_level_distribution_from_logprobs(value, toks, expected):
 def test_level_distribution_without_logprobs_is_none():
     from secure_hermes.levels import Level
     from secure_hermes.local_model import _level_distribution
+
     assert _level_distribution(_content("SENSITIVE"), [], Level.SENSITIVE) is None
 
 
-@pytest.mark.parametrize("level, dist, expected, held", [
-    ("SENSITIVE", {"SENSITIVE": 0.71, "CONFIDENTIAL": 0.29}, "SENSITIVE", True),   # doubt is lower: stands
-    ("SENSITIVE", {"SENSITIVE": 0.6, "SECRET": 0.4}, "SECRET", False),             # doubt is higher: rises
-    ("CONFIDENTIAL", {"CONFIDENTIAL": 0.7, "OPEN": 0.15, "SECRET": 0.15}, "SECRET", False),  # tie goes up
-    ("CONFIDENTIAL", {"CONFIDENTIAL": 0.7, "SENSITIVE": 0.3}, "SENSITIVE", False),
-    ("CONFIDENTIAL", {"CONFIDENTIAL": 0.6}, "SENSITIVE", False),                   # unexplained doubt: one up
-    ("SENSITIVE", None, "SECRET", False),                                          # no log-probs: one up
-])
+@pytest.mark.parametrize(
+    "level, dist, expected, held",
+    [
+        ("SENSITIVE", {"SENSITIVE": 0.71, "CONFIDENTIAL": 0.29}, "SENSITIVE", True),  # doubt is lower: stands
+        ("SENSITIVE", {"SENSITIVE": 0.6, "SECRET": 0.4}, "SECRET", False),  # doubt is higher: rises
+        ("CONFIDENTIAL", {"CONFIDENTIAL": 0.7, "OPEN": 0.15, "SECRET": 0.15}, "SECRET", False),  # tie goes up
+        ("CONFIDENTIAL", {"CONFIDENTIAL": 0.7, "SENSITIVE": 0.3}, "SENSITIVE", False),
+        ("CONFIDENTIAL", {"CONFIDENTIAL": 0.6}, "SENSITIVE", False),  # unexplained doubt: one up
+        ("SENSITIVE", None, "SECRET", False),  # no log-probs: one up
+    ],
+)
 def test_low_confidence_fails_toward_the_higher_level_the_model_weighed(level, dist, expected, held):
     from secure_hermes.levels import Level
     from secure_hermes.sanitizer.pipeline import escalate

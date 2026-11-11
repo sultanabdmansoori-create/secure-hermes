@@ -9,6 +9,7 @@
 * ``StreamRestorer`` does the same over a stream, holding back only an unfinished token or
   formula at the end of the buffer, so a token split across chunks is still restored exactly.
 """
+
 from __future__ import annotations
 
 import ast
@@ -55,9 +56,11 @@ def restore_loose(text: str, vault: SessionVault) -> str:
     """Display-only pass for the model's reasoning summary, which paraphrases tokens ("org3" for
     [ORG_3]). Replaces a loose form only when that exact token exists in the session's vault;
     never used on answers or tool arguments."""
+
     def sub(m: re.Match) -> str:
         original = vault.reveal(f"[{m.group('t').upper()}_{int(m.group('n'))}]")
         return original if original is not None else m.group(0)
+
     return _LOOSE_RE.sub(sub, text)
 
 
@@ -79,7 +82,7 @@ def restore_text(text: str, vault: SessionVault, stats: RestoreStats | None = No
     out: list[str] = []
     last = len(context)
     for m in TOLERANT_RE.finditer(full, len(context)):
-        out.append(full[last:m.start()])
+        out.append(full[last : m.start()])
         out.append(_replace_token(m, vault, stats))
         last = m.end()
     out.append(full[last:])
@@ -101,8 +104,9 @@ def _replace_token(m: re.Match, vault: SessionVault, stats: RestoreStats) -> str
     return original
 
 
-def restore_tool_arguments(arguments: str, vault: SessionVault, stats: RestoreStats,
-                           pairs: list[tuple[str, str]] | None = None) -> str:
+def restore_tool_arguments(
+    arguments: str, vault: SessionVault, stats: RestoreStats, pairs: list[tuple[str, str]] | None = None
+) -> str:
     """Restore tokens inside a tool call's JSON arguments, keeping the JSON valid.
 
     Each string value is restored on its own and the object is re-serialised, so an original
@@ -213,6 +217,7 @@ def _eval_calc(expr: str, vault: SessionVault, stats: RestoreStats) -> str:
 
 
 # ---------------------------------------------------------------- streaming
+
 
 class StreamRestorer:
     """Incremental restorer. ``feed`` returns text that is safe to emit now; ``flush`` the rest.

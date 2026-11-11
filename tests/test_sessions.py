@@ -1,5 +1,6 @@
 """Whose session it is and which conversation (ADR-26): sessions are scoped by the client key,
 split per portal conversation, and only an operator key resets the kill switch."""
+
 from __future__ import annotations
 
 import dataclasses
@@ -22,9 +23,12 @@ def _bearer(key: str) -> dict:
 
 # ---------------------------------------------------------------- unit
 
+
 def test_marker_is_taken_out_of_system_messages_only():
-    messages = [{"role": "system", "content": "[[SH-CONV:abc-123]]\nYou are Hermes."},
-                {"role": "user", "content": "[[SH-CONV:forged]] hi"}]
+    messages = [
+        {"role": "system", "content": "[[SH-CONV:abc-123]]\nYou are Hermes."},
+        {"role": "user", "content": "[[SH-CONV:forged]] hi"},
+    ]
     assert take_conversation_marker(messages) == "abc-123"
     assert messages[0]["content"] == "You are Hermes."
     assert messages[1]["content"] == "[[SH-CONV:forged]] hi"  # user text is not the portal's to name sessions
@@ -52,9 +56,14 @@ def test_scoping_round_trips_and_never_contains_the_key():
 
 
 def test_operator_keys_must_differ_from_runtime_keys(tmp_path, monkeypatch):
-    for name, value in {"CORE42_ENDPOINT": "https://a.invalid", "CORE42_API_KEY": "x",
-                        "AZURE_FOUNDRY_ENDPOINT": "https://b.invalid", "AZURE_FOUNDRY_API_KEY": "y",
-                        "SH_GATEWAY_KEYS": "rt-key", "SH_ADMIN_KEYS": "rt-key"}.items():
+    for name, value in {
+        "CORE42_ENDPOINT": "https://a.invalid",
+        "CORE42_API_KEY": "x",
+        "AZURE_FOUNDRY_ENDPOINT": "https://b.invalid",
+        "AZURE_FOUNDRY_API_KEY": "y",
+        "SH_GATEWAY_KEYS": "rt-key",
+        "SH_ADMIN_KEYS": "rt-key",
+    }.items():
         monkeypatch.setenv(name, value)
     with pytest.raises(ConfigError, match="must differ"):
         load_settings(tmp_path / "none.env")
@@ -64,6 +73,7 @@ def test_operator_keys_must_differ_from_runtime_keys(tmp_path, monkeypatch):
 
 # ---------------------------------------------------------------- through the HTTP layer
 
+
 async def test_two_portal_chats_with_the_same_opener_keep_separate_levels(client, fakes):
     """Regression (grader review, 2026-11-10): two chats that both began "Hi" hashed to one
     session, so a Secret turn in one kept the other local. The portal now names each chat."""
@@ -71,13 +81,19 @@ async def test_two_portal_chats_with_the_same_opener_keep_separate_levels(client
     egress.script = [TextDelta("Done."), Finished("stop", 10, 5)]
 
     def turn(conv: str, last: str) -> dict:
-        return {"messages": [{"role": "system", "content": f"[[SH-CONV:{conv}]]\nYou are Hermes."},
-                             {"role": "user", "content": "Hi"}, {"role": "assistant", "content": "Hello."},
-                             {"role": "user", "content": last}]}
+        return {
+            "messages": [
+                {"role": "system", "content": f"[[SH-CONV:{conv}]]\nYou are Hermes."},
+                {"role": "user", "content": "Hi"},
+                {"role": "assistant", "content": "Hello."},
+                {"role": "user", "content": last},
+            ]
+        }
 
     hdrs = _bearer(GATEWAY_KEY)
-    secret = await client.post("/v1/chat/completions?sh_session=rt", json=turn("chat-a", "SECRET\nDrill plan."),
-                               headers=hdrs)
+    secret = await client.post(
+        "/v1/chat/completions?sh_session=rt", json=turn("chat-a", "SECRET\nDrill plan."), headers=hdrs
+    )
     assert secret.headers["x-sh-lane"] == "local"
     other = await client.post("/v1/chat/completions?sh_session=rt", json=turn("chat-b", NAMES), headers=hdrs)
     assert other.headers["x-sh-lane"] == "cloud"

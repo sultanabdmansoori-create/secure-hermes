@@ -8,6 +8,7 @@ Each transition is checkpointed (content-free) with its audit event. Models only
 levels, spans and tool calls; this module and the policy decide. Every error path ends local or
 blocked, never in pass-through.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -52,18 +53,34 @@ log = logging.getLogger(__name__)
 class GatewayError(Exception):
     """An OpenAI-style error that Hermes shows to the user unchanged."""
 
-    def __init__(self, status: int, code: str, message: str, *, type_: str = "policy_block",
-                 retryable: bool = False, request_id: str | None = None):
+    def __init__(
+        self,
+        status: int,
+        code: str,
+        message: str,
+        *,
+        type_: str = "policy_block",
+        retryable: bool = False,
+        request_id: str | None = None,
+    ):
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
         self.type, self.retryable, self.request_id = type_, retryable, request_id
 
     def body(self) -> dict:
-        return {"error": {"type": self.type, "code": self.code, "retryable": self.retryable,
-                          "request_id": self.request_id, "message": self.message}}
+        return {
+            "error": {
+                "type": self.type,
+                "code": self.code,
+                "retryable": self.retryable,
+                "request_id": self.request_id,
+                "message": self.message,
+            }
+        }
 
 
 # ---------------------------------------------------------------- events the HTTP layer renders
+
 
 @dataclass
 class TextOut:
@@ -122,9 +139,18 @@ def new_request_id() -> str:
 
 
 class Gateway:
-    def __init__(self, settings: Settings, policy: Policy, sanitizer: Sanitizer, guard: EgressGuard,
-                 egress: CloudEgress, local: LocalModel, vaults: VaultStore, audit: AuditStore,
-                 documents: DocumentService | None = None):
+    def __init__(
+        self,
+        settings: Settings,
+        policy: Policy,
+        sanitizer: Sanitizer,
+        guard: EgressGuard,
+        egress: CloudEgress,
+        local: LocalModel,
+        vaults: VaultStore,
+        audit: AuditStore,
+        documents: DocumentService | None = None,
+    ):
         self.settings = settings
         self.documents = documents
         self.policy = policy
@@ -161,9 +187,12 @@ class Gateway:
         # another round after that is refused.
         iterations = _tool_iterations(messages or [])
         if iterations > doc.max_tool_iterations:
-            raise self._block(request_id, 422, "SH_TOOL_LIMIT",
-                              f"This turn reached the limit of {doc.max_tool_iterations} tool calls. "
-                              "Nothing was sent outside.")
+            raise self._block(
+                request_id,
+                422,
+                "SH_TOOL_LIMIT",
+                f"This turn reached the limit of {doc.max_tool_iterations} tool calls. Nothing was sent outside.",
+            )
         final = bool(tools) and iterations >= doc.max_tool_iterations
         if final:
             self.audit.event("policy", "tool.limit_final_call", request_id, {"iterations": iterations})
@@ -174,61 +203,102 @@ class Gateway:
             try:
                 messages = await self._attachments_to_text(messages)
             except AttachmentError as exc:
-                raise self._block(request_id, exc.status, exc.code, f"{exc.message} Nothing was sent outside.",
-                                  type_="invalid_request_error") from exc
+                raise self._block(
+                    request_id,
+                    exc.status,
+                    exc.code,
+                    f"{exc.message} Nothing was sent outside.",
+                    type_="invalid_request_error",
+                ) from exc
             self.audit.checkpoint(request_id, "ATTACHMENTS_READ", (time.perf_counter() - t_att) * 1000)
 
         vault, created = self.vaults.get_or_create(session_id)
         t0 = time.perf_counter()
         try:
-            result = await asyncio.wait_for(self.sanitizer.sanitize(messages, vault, new_session=created),
-                                            self.settings.sanitize_budget_s)
+            result = await asyncio.wait_for(
+                self.sanitizer.sanitize(messages, vault, new_session=created), self.settings.sanitize_budget_s
+            )
         except MessageFormatError as exc:
             raise self._block(request_id, 400, "SH_BAD_MESSAGES", str(exc), type_="invalid_request_error") from exc
         except (TimeoutError, VaultError) as exc:
             # Sanitizer too slow or vault write failed: we cannot vouch for a masked payload.
             log.error("sanitize failed (%s): routing local-only", type(exc).__name__)
             vault.classify_all_next = True  # never classified: the next turn classifies all of it (ADR-27)
-            return self._local_turn(request_id, session_id, vault, Level.SECRET, messages, tools, max_tokens,
-                                    "sanitize_timeout" if isinstance(exc, asyncio.TimeoutError) else "vault_error")
+            return self._local_turn(
+                request_id,
+                session_id,
+                vault,
+                Level.SECRET,
+                messages,
+                tools,
+                max_tokens,
+                "sanitize_timeout" if isinstance(exc, asyncio.TimeoutError) else "vault_error",
+            )
         if self._kill_switch_tripped and result.decision == Decision.MASKED_EGRESS:
             result.decision, result.reason = Decision.LOCAL_ONLY, "kill_switch"
 
-        self.audit.checkpoint(request_id, "SANITIZED", (time.perf_counter() - t0) * 1000,
-                              level=result.level.name, level_source=result.level_source, profile=result.profile,
-                              decision=result.decision.value, reason=result.reason)
+        self.audit.checkpoint(
+            request_id,
+            "SANITIZED",
+            (time.perf_counter() - t0) * 1000,
+            level=result.level.name,
+            level_source=result.level_source,
+            profile=result.profile,
+            decision=result.decision.value,
+            reason=result.reason,
+        )
         self.audit.span_stats(request_id, result.span_stats)
 
         allowed_tools = None if final else self._allowed_tools(tools, result.level)
         if result.decision == Decision.LOCAL_ONLY:
-            return self._local_turn(request_id, session_id, vault, result.level, messages, allowed_tools,
-                                    max_tokens, result.reason)
+            return self._local_turn(
+                request_id, session_id, vault, result.level, messages, allowed_tools, max_tokens, result.reason
+            )
         if result.decision == Decision.BLOCK:
-            raise self._block(request_id, 403, "SH_POLICY_BLOCK",
-                              "Policy blocks this request. Nothing was sent outside.")
+            raise self._block(
+                request_id, 403, "SH_POLICY_BLOCK", "Policy blocks this request. Nothing was sent outside."
+            )
 
         outbound, reason = self._guarded_payload(request_id, result, vault)
         if outbound is None:
-            return self._local_turn(request_id, session_id, vault, result.level, messages, allowed_tools,
-                                    max_tokens, reason)
-        size = (estimate_tokens(json.dumps(outbound, ensure_ascii=False))
-                + estimate_tokens(json.dumps(allowed_tools or [])))
+            return self._local_turn(
+                request_id, session_id, vault, result.level, messages, allowed_tools, max_tokens, reason
+            )
+        size = estimate_tokens(json.dumps(outbound, ensure_ascii=False)) + estimate_tokens(
+            json.dumps(allowed_tools or [])
+        )
         if size > doc.max_input_tokens:
-            raise self._block(request_id, 413, "SH_INPUT_TOO_LARGE",
-                              f"The request is about {size} tokens; the limit per model call is "
-                              f"{doc.max_input_tokens}. "
-                              "Nothing was sent outside.")
+            raise self._block(
+                request_id,
+                413,
+                "SH_INPUT_TOO_LARGE",
+                f"The request is about {size} tokens; the limit per model call is "
+                f"{doc.max_input_tokens}. "
+                "Nothing was sent outside.",
+            )
         self.audit.checkpoint(request_id, "EGRESS_CHECKED")
         if final:
             # The tools stay declared (the history refers to them) but tool_choice forbids new calls.
             allowed_tools = self._allowed_tools(tools, result.level)
             outbound = [*outbound, {"role": "system", "content": _FINAL_CALL_NOTE.format(n=doc.max_tool_iterations)}]
         self._remember_sent(session_id, request_id, outbound)
-        return PreparedTurn(request_id, session_id, vault, result.level, "cloud", reason, messages, allowed_tools,
-                            max_tokens, outbound=outbound, final=final)
+        return PreparedTurn(
+            request_id,
+            session_id,
+            vault,
+            result.level,
+            "cloud",
+            reason,
+            messages,
+            allowed_tools,
+            max_tokens,
+            outbound=outbound,
+            final=final,
+        )
 
-    def _guarded_payload(self, request_id: str, result: SanitizeResult,
-                         vault: SessionVault) -> tuple[list[dict] | None, str]:
+    def _guarded_payload(
+        self, request_id: str, result: SanitizeResult, vault: SessionVault
+    ) -> tuple[list[dict] | None, str]:
         """Run the egress guard; re-mask once; return the final payload or (None, reason)."""
         segs = result.segmented.segments
         for attempt in (1, 2):
@@ -236,9 +306,18 @@ class Gateway:
             if not hits:
                 break
             severe = [h for h in hits if h.stage == "vault" or h.span_type in ("ID", "IBAN", "TRN", "ENCODED")]
-            self.audit.event("guard", "guard.hit", request_id,
-                             {"attempt": attempt, "count": len(hits), "severe": len(severe),
-                              "types": sorted({h.span_type for h in hits}), "stages": sorted({h.stage for h in hits})})
+            self.audit.event(
+                "guard",
+                "guard.hit",
+                request_id,
+                {
+                    "attempt": attempt,
+                    "count": len(hits),
+                    "severe": len(severe),
+                    "types": sorted({h.span_type for h in hits}),
+                    "stages": sorted({h.stage for h in hits}),
+                },
+            )
             if severe:
                 self._record_severe_hit(request_id)
             if attempt == 2 or any(h.span is None for h in hits):
@@ -295,14 +374,21 @@ class Gateway:
             text = "\n".join(x for x in (_text_of(prev.get("content")), *calls) if x)
             if text:
                 shown.append({"role": "assistant", "text": text})
-        shown += [{"role": m["role"], "text": _text_of(m.get("content"))} for m in outbound[start:]
-                  if _text_of(m.get("content"))]
+        shown += [
+            {"role": m["role"], "text": _text_of(m.get("content"))}
+            for m in outbound[start:]
+            if _text_of(m.get("content"))
+        ]
         self._sent.setdefault(session_id, deque(maxlen=50)).append((request_id, shown))
 
     def session_receipts(self, session_id: str, since: float = 0.0) -> list[dict]:
         """Content-free records for a session's requests, plus the masked text that left."""
-        sent = {rid: shown for sid, items in self._sent.items()
-                if sid == session_id or sid.startswith(session_id + ".") for rid, shown in items}
+        sent = {
+            rid: shown
+            for sid, items in self._sent.items()
+            if sid == session_id or sid.startswith(session_id + ".")
+            for rid, shown in items
+        }
         records = self.audit.session_requests(session_id, since)
         for r in records:
             r["sent_to_cloud"] = sent.get(r["request_id"])
@@ -326,8 +412,12 @@ class Gateway:
         if entry is None:
             if not text:
                 return
-            entry = by_req[turn.request_id] = {"request_id": turn.request_id, "ts": time.time(), "text": "",
-                                               "done": False}
+            entry = by_req[turn.request_id] = {
+                "request_id": turn.request_id,
+                "ts": time.time(),
+                "text": "",
+                "done": False,
+            }
             while len(by_req) > 50:
                 del by_req[next(iter(by_req))]
         entry["text"] += text
@@ -349,8 +439,9 @@ class Gateway:
         self.audit.event("admin", "kill_switch.reset", None)
 
     def _local_turn(self, request_id, session_id, vault, level, messages, tools, max_tokens, reason) -> PreparedTurn:
-        self.audit.checkpoint(request_id, "LOCAL_ANSWERING", error_code=None, decision=Decision.LOCAL_ONLY.value,
-                              reason=reason)
+        self.audit.checkpoint(
+            request_id, "LOCAL_ANSWERING", error_code=None, decision=Decision.LOCAL_ONLY.value, reason=reason
+        )
         return PreparedTurn(request_id, session_id, vault, level, "local", reason, messages, tools, max_tokens)
 
     def _allowed_tools(self, tools: list[dict] | None, level: Level) -> list[dict] | None:
@@ -359,8 +450,9 @@ class Gateway:
         allowed = [t for t in tools if self.policy.allow_tool(t["function"]["name"], level)]
         return allowed or None
 
-    def _block(self, request_id: str, status: int, code: str, message: str, *,
-               type_: str = "policy_block") -> GatewayError:
+    def _block(
+        self, request_id: str, status: int, code: str, message: str, *, type_: str = "policy_block"
+    ) -> GatewayError:
         self.audit.checkpoint(request_id, "BLOCKED", error_code=code)
         return GatewayError(status, code, message, type_=type_, request_id=request_id)
 
@@ -376,8 +468,13 @@ class Gateway:
                 # Every route failed before its first token: nothing was received, so the local
                 # model answers instead (§K "then local-only or an explicit error").
                 log.warning("egress failed before first token, answering locally: %s", exc)
-                self.audit.checkpoint(turn.request_id, "LOCAL_ANSWERING", error_code=exc.code or "egress_failed",
-                                      decision=Decision.LOCAL_ONLY.value, reason="provider_unavailable")
+                self.audit.checkpoint(
+                    turn.request_id,
+                    "LOCAL_ANSWERING",
+                    error_code=exc.code or "egress_failed",
+                    decision=Decision.LOCAL_ONLY.value,
+                    reason="provider_unavailable",
+                )
                 turn.lane, turn.reason = "local", "provider_unavailable"
         async for ev in self._local(turn):
             yield ev
@@ -393,8 +490,9 @@ class Gateway:
         emitted_tool = False
         said = False
         try:
-            async for ev in self.egress.stream(turn.outbound, turn.tools, turn.max_tokens,
-                                               tool_choice="none" if turn.final else None):
+            async for ev in self.egress.stream(
+                turn.outbound, turn.tools, turn.max_tokens, tool_choice="none" if turn.final else None
+            ):
                 if isinstance(ev, RouteSelected):
                     model_name, attempts, started = ev.model.name, ev.attempts, True
                     self.audit.checkpoint(turn.request_id, "STREAMING", model_id=ev.model.name)
@@ -458,17 +556,30 @@ class Gateway:
                     if tail:
                         yield ReasonOut(tail)
                     self._think(turn, tail, done=True)
-                    self.audit.egress(turn.request_id, {"messages": turn.outbound, "tools": turn.tools},
-                                      provider="azure-foundry", model=model_name, input_tokens=ev.input_tokens,
-                                      output_tokens=ev.output_tokens,
-                                      cost_usd=route.cost_usd(ev.input_tokens, ev.output_tokens),
-                                      guard_result="pass", attempts=attempts)
+                    self.audit.egress(
+                        turn.request_id,
+                        {"messages": turn.outbound, "tools": turn.tools},
+                        provider="azure-foundry",
+                        model=model_name,
+                        input_tokens=ev.input_tokens,
+                        output_tokens=ev.output_tokens,
+                        cost_usd=route.cost_usd(ev.input_tokens, ev.output_tokens),
+                        guard_result="pass",
+                        attempts=attempts,
+                    )
                     self.audit.checkpoint(turn.request_id, "DONE", (time.perf_counter() - turn.started) * 1000)
-                    self.audit.event("restore", "restore.stats", turn.request_id,
-                                     {"exact": restorer.stats.exact, "repaired": restorer.stats.repaired,
-                                      "withheld": restorer.stats.withheld, "calcs": restorer.stats.calcs})
-                    yield Done(finish, f"secure-hermes/cloud:{model_name}", "cloud",
-                               ev.input_tokens, ev.output_tokens)
+                    self.audit.event(
+                        "restore",
+                        "restore.stats",
+                        turn.request_id,
+                        {
+                            "exact": restorer.stats.exact,
+                            "repaired": restorer.stats.repaired,
+                            "withheld": restorer.stats.withheld,
+                            "calcs": restorer.stats.calcs,
+                        },
+                    )
+                    yield Done(finish, f"secure-hermes/cloud:{model_name}", "cloud", ev.input_tokens, ev.output_tokens)
         except ProviderError as exc:
             if not started:
                 raise EgressFailed(str(exc), code=exc.code) from exc
@@ -481,16 +592,20 @@ class Gateway:
         them with {} and the turn ended with no file and no answer (e2e artifacts check, 2026-11-09:
         an HTML one-pager longer than the 1,024-token cap)."""
         self.audit.event("policy", "tool.truncated", turn.request_id, {"tool": name})
-        return TextOut(f"\n[Secure Hermes: the model's '{name}' call was cut off at the output limit of "
-                       f"{turn.max_tokens} tokens, so it was not run. Ask for a shorter file, or for it in parts.]\n")
+        return TextOut(
+            f"\n[Secure Hermes: the model's '{name}' call was cut off at the output limit of "
+            f"{turn.max_tokens} tokens, so it was not run. Ask for a shorter file, or for it in parts.]\n"
+        )
 
     def _authorise_tool(self, turn: PreparedTurn, call_id: str, name: str, arguments: str) -> ToolOut | TextOut:
         if name in self.policy.current().workspace_tools and (bad := _outside_workspace(arguments)) is not None:
             # Hermes's file tools read anywhere (../, ~/.ssh, hidden files); its own guard only
             # protects its .env. The gateway authorises every call, so it confines them here.
             self.audit.event("policy", "tool.path_refused", turn.request_id, {"tool": name})
-            return TextOut(f"\n[Secure Hermes: '{name}' may only use files inside the agent's workspace, by a "
-                           f"relative path without '..' or hidden folders; '{bad}' was refused.]\n")
+            return TextOut(
+                f"\n[Secure Hermes: '{name}' may only use files inside the agent's workspace, by a "
+                f"relative path without '..' or hidden folders; '{bad}' was refused.]\n"
+            )
         if self.policy.allow_tool(name, turn.level):
             return ToolOut(call_id, name, arguments)
         self.audit.event("policy", "tool.denied", turn.request_id, {"tool": name, "level": turn.level.name})
@@ -501,10 +616,14 @@ class Gateway:
             res = await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
         except (LocalModelUnavailable, LocalModelInvalid) as exc:
             self.audit.checkpoint(turn.request_id, "BLOCKED", error_code="SH_LOCAL_ONLY_UNAVAILABLE")
-            raise GatewayError(503, "SH_LOCAL_ONLY_UNAVAILABLE",
-                               f"This request must be answered locally ({turn.reason}), but the local model is "
-                               "unavailable. Nothing was sent outside.", retryable=True,
-                               request_id=turn.request_id) from exc
+            raise GatewayError(
+                503,
+                "SH_LOCAL_ONLY_UNAVAILABLE",
+                f"This request must be answered locally ({turn.reason}), but the local model is "
+                "unavailable. Nothing was sent outside.",
+                retryable=True,
+                request_id=turn.request_id,
+            ) from exc
         msg = res["message"]
         if msg.get("content"):
             yield TextOut(msg["content"])
@@ -519,22 +638,35 @@ class Gateway:
             emitted_tool = emitted_tool or isinstance(out, ToolOut)
             yield out
         usage = res.get("usage") or {}
-        self.audit.checkpoint(turn.request_id, "LOCAL_DONE", (time.perf_counter() - turn.started) * 1000,
-                              model_id=f"local:{res.get('model')}")
+        self.audit.checkpoint(
+            turn.request_id,
+            "LOCAL_DONE",
+            (time.perf_counter() - turn.started) * 1000,
+            model_id=f"local:{res.get('model')}",
+        )
         finish = "tool_calls" if emitted_tool else res.get("finish_reason", "stop")
         if finish == "tool_calls" and not emitted_tool:
             finish = "stop"
-        yield Done(finish, f"secure-hermes/local:{res.get('model')}", "local",
-                   int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)))
+        yield Done(
+            finish,
+            f"secure-hermes/local:{res.get('model')}",
+            "local",
+            int(usage.get("prompt_tokens", 0)),
+            int(usage.get("completion_tokens", 0)),
+        )
 
 
 # ---------------------------------------------------------------- helpers
 
-_FINAL_CALL_NOTE = ("Secure Hermes: this turn has used its {n} tool calls, so no more tools can run. Do not call "
-                    "a tool. Answer the user now from the results above, and say briefly if anything is left "
-                    "undone.")
-_FINAL_CALL_FALLBACK = ("[Secure Hermes: this turn used its {n} tool calls before the model finished. The steps above "
-                        "have run; ask again to continue.]")
+_FINAL_CALL_NOTE = (
+    "Secure Hermes: this turn has used its {n} tool calls, so no more tools can run. Do not call "
+    "a tool. Answer the user now from the results above, and say briefly if anything is left "
+    "undone."
+)
+_FINAL_CALL_FALLBACK = (
+    "[Secure Hermes: this turn used its {n} tool calls before the model finished. The steps above "
+    "have run; ask again to continue.]"
+)
 
 
 def _outside_workspace(arguments: str) -> str | None:
@@ -547,8 +679,12 @@ def _outside_workspace(arguments: str) -> str | None:
         return None
     text = str(path)
     parts = [p for p in re.split(r"[\\/]+", text) if p not in ("", ".")]
-    if (text.startswith(("/", "~", "\\")) or re.match(r"^[A-Za-z]:", text) or ".." in parts
-            or any(p.startswith(".") for p in parts)):
+    if (
+        text.startswith(("/", "~", "\\"))
+        or re.match(r"^[A-Za-z]:", text)
+        or ".." in parts
+        or any(p.startswith(".") for p in parts)
+    ):
         return text
     return None
 
@@ -583,10 +719,19 @@ def _validate_tools(tools, request_id: str) -> list[dict] | None:
     if tools is None:
         return None
     if not isinstance(tools, list) or not all(
-            isinstance(t, dict) and t.get("type", "function") == "function" and isinstance(t.get("function"), dict)
-            and t["function"].get("name") for t in tools):
-        raise GatewayError(400, "SH_BAD_TOOLS", "tools must be a list of function tools", type_="invalid_request_error",
-                           request_id=request_id)
+        isinstance(t, dict)
+        and t.get("type", "function") == "function"
+        and isinstance(t.get("function"), dict)
+        and t["function"].get("name")
+        for t in tools
+    ):
+        raise GatewayError(
+            400,
+            "SH_BAD_TOOLS",
+            "tools must be a list of function tools",
+            type_="invalid_request_error",
+            request_id=request_id,
+        )
     return tools
 
 
@@ -623,9 +768,12 @@ _ATTACHMENT_PARTS = {"image_url", "input_image", "image", "file", "input_file"}
 
 
 def _has_attachments(messages) -> bool:
-    return any(isinstance(m, dict) and isinstance(m.get("content"), list)
-               and any(isinstance(p, dict) and p.get("type") in _ATTACHMENT_PARTS for p in m["content"])
-               for m in messages or [])
+    return any(
+        isinstance(m, dict)
+        and isinstance(m.get("content"), list)
+        and any(isinstance(p, dict) and p.get("type") in _ATTACHMENT_PARTS for p in m["content"])
+        for m in messages or []
+    )
 
 
 def _decode_attachment(part: dict, index: int) -> tuple[str, bytes]:
@@ -636,16 +784,20 @@ def _decode_attachment(part: dict, index: int) -> tuple[str, bytes]:
         url = spec.get("file_data") or ""
         name = spec.get("filename") or f"attachment-{index}"
         if not url and spec.get("file_id"):
-            raise AttachmentError(422, "SH_REMOTE_ATTACHMENT", f"{name}: uploaded-file ids are not supported; send the "
-                                  "file content itself.")
+            raise AttachmentError(
+                422,
+                "SH_REMOTE_ATTACHMENT",
+                f"{name}: uploaded-file ids are not supported; send the file content itself.",
+            )
     else:
         ref = part.get("image_url", part.get("image"))
         url = ref.get("url", "") if isinstance(ref, dict) else (ref or "")
         name = f"image-{index}"
     if not url.startswith("data:"):
         if url.startswith(("http://", "https://")):
-            raise AttachmentError(422, "SH_REMOTE_ATTACHMENT", "links to remote images or files are not fetched; "
-                                  "attach the file itself.")
+            raise AttachmentError(
+                422, "SH_REMOTE_ATTACHMENT", "links to remote images or files are not fetched; attach the file itself."
+            )
         try:
             return name, base64.b64decode(url, validate=True)  # bare base64 (Responses API style)
         except (binascii.Error, ValueError) as exc:

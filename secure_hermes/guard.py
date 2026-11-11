@@ -11,6 +11,7 @@ Two independent stages, so one bug cannot silence both:
 A hit with known offsets can be re-masked once; a hit that cannot be located (e.g. found only
 after normalisation) sends the turn to the local-only lane.
 """
+
 from __future__ import annotations
 
 import re
@@ -90,8 +91,11 @@ class EgressGuard:
                     continue
                 n = norm(original)
                 d = digits_only(original)
-                if (_bounded_find(normed, n) or (decoded and n in decoded)
-                        or (span_type in _ID_TYPES and len(d) >= 7 and any(d in r for r in runs))):
+                if (
+                    _bounded_find(normed, n)
+                    or (decoded and n in decoded)
+                    or (span_type in _ID_TYPES and len(d) >= 7 and any(d in r for r in runs))
+                ):
                     hits.append(GuardHit(i, None, "vault", span_type))
         return hits
 
@@ -118,11 +122,14 @@ class EgressGuard:
                 # words ("Director of Procurement") as entities on 96/96 EXP-1 items; with tokens
                 # kept and a 0.5 threshold it flagged 0/96 (docs/DECISIONS.md ADR-12).
                 tokens = [(m.start(), m.end()) for m in TOKEN_RE.finditer(text)]
-                spans += [s for s in self.ner(text, threshold=self.ner_threshold)
-                          if all(s.end <= a or s.start >= b for a, b in tokens)
-                          and not self.allowlist.allows(text[s.start:s.end])
-                          and plausible_span(text[s.start:s.end], s.type)
-                          and not (exempt and exempt(text[s.start:s.end]))]
+                spans += [
+                    s
+                    for s in self.ner(text, threshold=self.ner_threshold)
+                    if all(s.end <= a or s.start >= b for a, b in tokens)
+                    and not self.allowlist.allows(text[s.start : s.end])
+                    and plausible_span(text[s.start : s.end], s.type)
+                    and not (exempt and exempt(text[s.start : s.end]))
+                ]
             else:
                 # Open turns are not masked; only the types that would have raised the level count.
                 spans = [s for s in spans if s.type in floored]

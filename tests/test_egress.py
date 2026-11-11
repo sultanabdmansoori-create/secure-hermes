@@ -1,4 +1,5 @@
 """Egress transports against mocked HTTP (respx): parsing, retries and route fallback."""
+
 from __future__ import annotations
 
 import json
@@ -31,14 +32,35 @@ def sse(*events: dict) -> bytes:
     return "".join(f"data: {json.dumps(e)}\n\n" for e in events).encode() + b"data: [DONE]\n\n"
 
 
-RESP_OK = sse({"type": "response.created"},
-              {"type": "response.output_text.delta", "delta": "Hello "},
-              {"type": "response.output_text.delta", "delta": "[PERSON_1]"},
-              {"type": "response.completed", "response": {"usage": {"input_tokens": 50, "output_tokens": 7}}})
-CHAT_TOOL = sse({"choices": [], "prompt_filter_results": []},
-                {"choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "id": "c1", "function": {"name": "read_file", "arguments": "{\"pa"}}]}}]},
-                {"choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "function": {"arguments": "th\": \"x\"}"}}]}, "finish_reason": "tool_calls"}]},
-                {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 9}})
+RESP_OK = sse(
+    {"type": "response.created"},
+    {"type": "response.output_text.delta", "delta": "Hello "},
+    {"type": "response.output_text.delta", "delta": "[PERSON_1]"},
+    {"type": "response.completed", "response": {"usage": {"input_tokens": 50, "output_tokens": 7}}},
+)
+CHAT_TOOL = sse(
+    {"choices": [], "prompt_filter_results": []},
+    {
+        "choices": [
+            {
+                "index": 0,
+                "delta": {
+                    "tool_calls": [{"index": 0, "id": "c1", "function": {"name": "read_file", "arguments": '{"pa'}}]
+                },
+            }
+        ]
+    },
+    {
+        "choices": [
+            {
+                "index": 0,
+                "delta": {"tool_calls": [{"index": 0, "function": {"arguments": 'th": "x"}'}}]},
+                "finish_reason": "tool_calls",
+            }
+        ]
+    },
+    {"choices": [], "usage": {"prompt_tokens": 40, "completion_tokens": 9}},
+)
 
 
 def egress() -> CloudEgress:
@@ -63,12 +85,16 @@ async def test_responses_transport_parses_text_and_usage():
 
 @respx.mock
 async def test_reasoning_summary_is_requested_and_streamed():
-    stream = sse({"type": "response.reasoning_summary_text.delta", "delta": "Compare "},
-                 {"type": "response.reasoning_summary_text.delta", "delta": "[ORG_1]."},
-                 {"type": "response.output_item.done", "item": {"type": "reasoning", "summary": [
-                     {"type": "summary_text", "text": "Compare [ORG_1]."}]}},
-                 {"type": "response.output_text.delta", "delta": "Pick [ORG_1]."},
-                 {"type": "response.completed", "response": {"usage": {"input_tokens": 9, "output_tokens": 4}}})
+    stream = sse(
+        {"type": "response.reasoning_summary_text.delta", "delta": "Compare "},
+        {"type": "response.reasoning_summary_text.delta", "delta": "[ORG_1]."},
+        {
+            "type": "response.output_item.done",
+            "item": {"type": "reasoning", "summary": [{"type": "summary_text", "text": "Compare [ORG_1]."}]},
+        },
+        {"type": "response.output_text.delta", "delta": "Pick [ORG_1]."},
+        {"type": "response.completed", "response": {"usage": {"input_tokens": 9, "output_tokens": 4}}},
+    )
     route = respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=stream))
     events = await collect(egress())
     assert json.loads(route.calls[0].request.content)["reasoning"] == {"effort": "low", "summary": "detailed"}
@@ -78,10 +104,20 @@ async def test_reasoning_summary_is_requested_and_streamed():
 
 @respx.mock
 async def test_reasoning_summary_only_on_the_finished_item():
-    stream = sse({"type": "response.output_item.done", "item": {"type": "reasoning", "summary": [
-                     {"type": "summary_text", "text": "**Plan**"}, {"type": "summary_text", "text": "Check [AMOUNT_1]."}]}},
-                 {"type": "response.output_text.delta", "delta": "ok"},
-                 {"type": "response.completed", "response": {"usage": {}}})
+    stream = sse(
+        {
+            "type": "response.output_item.done",
+            "item": {
+                "type": "reasoning",
+                "summary": [
+                    {"type": "summary_text", "text": "**Plan**"},
+                    {"type": "summary_text", "text": "Check [AMOUNT_1]."},
+                ],
+            },
+        },
+        {"type": "response.output_text.delta", "delta": "ok"},
+        {"type": "response.completed", "response": {"usage": {}}},
+    )
     respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=stream))
     events = await collect(egress())
     assert [e.text for e in events if isinstance(e, ReasoningDelta)] == ["**Plan**\n\nCheck [AMOUNT_1]."]
@@ -115,11 +151,20 @@ async def test_network_error_is_retryable():
 
 
 def test_responses_input_conversion():
-    msgs = [{"role": "system", "content": "sys"}, {"role": "user", "content": "q"},
-            {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "function": {"name": "f", "arguments": "{}"}}]},
-            {"role": "tool", "tool_call_id": "c1", "content": "result"}]
+    msgs = [
+        {"role": "system", "content": "sys"},
+        {"role": "user", "content": "q"},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": "c1", "function": {"name": "f", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": "result"},
+    ]
     instructions, items = to_responses_input(msgs)
     assert instructions == "sys"
-    assert items == [{"role": "user", "content": "q"},
-                     {"type": "function_call", "call_id": "c1", "name": "f", "arguments": "{}"},
-                     {"type": "function_call_output", "call_id": "c1", "output": "result"}]
+    assert items == [
+        {"role": "user", "content": "q"},
+        {"type": "function_call", "call_id": "c1", "name": "f", "arguments": "{}"},
+        {"type": "function_call_output", "call_id": "c1", "output": "result"},
+    ]

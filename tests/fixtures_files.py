@@ -1,4 +1,5 @@
 """Build synthetic test files of every supported type, in memory. All content is fictitious."""
+
 from __future__ import annotations
 
 import io
@@ -45,9 +46,10 @@ def _with_msip(data: bytes, label_name: str) -> bytes:
         '<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/custom-properties" '
         'xmlns:vt="http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes">'
         f'<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="2" name="MSIP_Label_{LABEL_GUID}_Enabled">'
-        '<vt:lpwstr>true</vt:lpwstr></property>'
+        "<vt:lpwstr>true</vt:lpwstr></property>"
         f'<property fmtid="{{D5CDD505-2E9C-101B-9397-08002B2CF9AE}}" pid="3" name="MSIP_Label_{LABEL_GUID}_Name">'
-        f'<vt:lpwstr>{label_name}</vt:lpwstr></property></Properties>')
+        f"<vt:lpwstr>{label_name}</vt:lpwstr></property></Properties>"
+    )
     src = zipfile.ZipFile(io.BytesIO(data))
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
@@ -162,8 +164,12 @@ def eml() -> bytes:
     m["Subject"] = "Award memo for Operation Blue Falcon"
     m["Date"] = "Tue, 27 Jul 2027 09:00:00 +0400"
     m.set_content(f"Please find the memo attached.\nRegards, {NAME}")
-    m.add_attachment(docx(label="Highly Confidential", with_image=False), maintype="application",
-                     subtype="vnd.openxmlformats-officedocument.wordprocessingml.document", filename="memo.docx")
+    m.add_attachment(
+        docx(label="Highly Confidential", with_image=False),
+        maintype="application",
+        subtype="vnd.openxmlformats-officedocument.wordprocessingml.document",
+        filename="memo.docx",
+    )
     return bytes(m)
 
 
@@ -192,12 +198,18 @@ def epub() -> bytes:
     out = io.BytesIO()
     with zipfile.ZipFile(out, "w") as z:
         z.writestr(zipfile.ZipInfo("mimetype"), "application/epub+zip")
-        z.writestr("META-INF/container.xml", '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:'
-                   'xmlns:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type='
-                   '"application/oebps-package+xml"/></rootfiles></container>')
-        z.writestr("OEBPS/content.opf", '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><manifest>'
-                   '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine>'
-                   '<itemref idref="c1"/></spine></package>')
+        z.writestr(
+            "META-INF/container.xml",
+            '<?xml version="1.0"?><container xmlns="urn:oasis:names:tc:opendocument:'
+            'xmlns:container" version="1.0"><rootfiles><rootfile full-path="OEBPS/content.opf" media-type='
+            '"application/oebps-package+xml"/></rootfiles></container>',
+        )
+        z.writestr(
+            "OEBPS/content.opf",
+            '<?xml version="1.0"?><package xmlns="http://www.idpf.org/2007/opf"><manifest>'
+            '<item id="c1" href="c1.xhtml" media-type="application/xhtml+xml"/></manifest><spine>'
+            '<itemref idref="c1"/></spine></package>',
+        )
         z.writestr("OEBPS/c1.xhtml", f"<html><body><h1>Chapter 1</h1><p>{MEMO}</p></body></html>")
     return out.getvalue()
 
@@ -220,13 +232,17 @@ def tar_gz_of(files: dict[str, bytes]) -> bytes:
     return out.getvalue()
 
 
-HTML = (f"<!doctype html><html><head><title>Award</title><script>steal()</script><style>p{{}}</style></head><body>"
-        f"<p>{MEMO}</p><table><tr><td>{NAME}</td><td>{EID}</td></tr></table><img alt='seal of the authority'>"
-        "</body></html>").encode()
+HTML = (
+    f"<!doctype html><html><head><title>Award</title><script>steal()</script><style>p{{}}</style></head><body>"
+    f"<p>{MEMO}</p><table><tr><td>{NAME}</td><td>{EID}</td></tr></table><img alt='seal of the authority'>"
+    "</body></html>"
+).encode()
 CSV = f"name,emirates_id,iban\n{NAME},{EID},{IBAN}\n".encode()
 JSON = json.dumps({"approver": NAME, "vendor": ORG, "emirates_id": EID}).encode()
-XML_BOMB = (b'<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;">]>'
-            b"<root>&lol2;</root>")
+XML_BOMB = (
+    b'<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol"><!ENTITY lol2 "&lol;&lol;&lol;&lol;">]>'
+    b"<root>&lol2;</root>"
+)
 SVG = f'<svg xmlns="http://www.w3.org/2000/svg"><text x="1" y="1">{NAME}</text></svg>'.encode()
 EXE = b"MZ\x90\x00" + b"\x00" * 100
 RAR = b"Rar!\x1a\x07\x00" + b"\x00" * 50

@@ -4,6 +4,7 @@ The policy sees metadata only (levels, span types, tool names, flags), never con
 may *propose* a level or spans; only this module and the gateway's state machine decide what
 leaves the network.
 """
+
 from __future__ import annotations
 
 import json
@@ -60,8 +61,9 @@ class PolicyDoc:
             max_input_tokens=int(data["max_input_tokens"]),
             max_output_tokens=int(data["max_output_tokens"]),
             visual_floors={k: Level.parse(v) for k, v in data.get("visual_floors", {}).items()},
-            msip_labels={k.lower(): Level.parse(v) for k, v in data.get("msip_labels", {}).items()
-                         if not k.startswith("_")},
+            msip_labels={
+                k.lower(): Level.parse(v) for k, v in data.get("msip_labels", {}).items() if not k.startswith("_")
+            },
             attachments=dict(data.get("attachments", {})),
             workspace_tools=frozenset(data.get("workspace_tools", [])),
         )

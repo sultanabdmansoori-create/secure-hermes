@@ -4,6 +4,7 @@ audit log (architecture §H). No column holds message text, original values or t
 The architecture uses PostgreSQL 17; this deliverable uses SQLite with the same tables (ADR-8),
 behind this one class, so the swap is local to this file.
 """
+
 from __future__ import annotations
 
 import hashlib
@@ -55,24 +56,30 @@ class AuditStore:
 
     # ---------------------------------------------------------------- writes
 
-    def open_request(self, request_id: str, session_id: str, turn_id: str | None, release_id: str,
-                     policy_version: str) -> None:
+    def open_request(
+        self, request_id: str, session_id: str, turn_id: str | None, release_id: str, policy_version: str
+    ) -> None:
         with self._lock, self._db:
             self._db.execute("BEGIN")
             self._db.execute(
                 "INSERT INTO request (request_id, session_id, turn_id, release_id, policy_version, created_at)"
-                " VALUES (?,?,?,?,?,?)", (request_id, session_id, turn_id, release_id, policy_version, time.time()))
+                " VALUES (?,?,?,?,?,?)",
+                (request_id, session_id, turn_id, release_id, policy_version, time.time()),
+            )
             self._append_event("gateway", "request.open", request_id, {})
 
-    def checkpoint(self, request_id: str, state: str, duration_ms: float | None = None,
-                   error_code: str | None = None, **fields) -> None:
+    def checkpoint(
+        self, request_id: str, state: str, duration_ms: float | None = None, error_code: str | None = None, **fields
+    ) -> None:
         """Record a state transition and its audit event in one transaction."""
         with self._lock, self._db:
             self._db.execute("BEGIN")
             seq = self._seq.get(request_id, 0) + 1
             self._seq[request_id] = seq
-            self._db.execute("INSERT INTO request_state VALUES (?,?,?,?,?,?)",
-                             (request_id, seq, state, time.time(), duration_ms, error_code))
+            self._db.execute(
+                "INSERT INTO request_state VALUES (?,?,?,?,?,?)",
+                (request_id, seq, state, time.time(), duration_ms, error_code),
+            )
             if fields:
                 unknown = set(fields) - _REQUEST_FIELDS
                 if unknown:
@@ -88,15 +95,39 @@ class AuditStore:
         with self._lock, self._db:
             self._db.executemany(
                 "INSERT OR REPLACE INTO span_stat VALUES (?,?,?,?,?)",
-                [(request_id, t, s, int(c), (total / c) if c else None) for (t, s), (c, total) in stats.items()])
+                [(request_id, t, s, int(c), (total / c) if c else None) for (t, s), (c, total) in stats.items()],
+            )
 
-    def egress(self, request_id: str, payload: dict, *, provider: str, model: str, input_tokens: int,
-               output_tokens: int, cost_usd: float, guard_result: str, attempts: int) -> None:
+    def egress(
+        self,
+        request_id: str,
+        payload: dict,
+        *,
+        provider: str,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        cost_usd: float,
+        guard_result: str,
+        attempts: int,
+    ) -> None:
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         with self._lock, self._db:
-            self._db.execute("INSERT OR REPLACE INTO egress_record VALUES (?,?,?,?,?,?,?,?,?,?)",
-                             (request_id, digest, input_tokens, output_tokens, provider, model, cost_usd,
-                              guard_result, attempts, time.time()))
+            self._db.execute(
+                "INSERT OR REPLACE INTO egress_record VALUES (?,?,?,?,?,?,?,?,?,?)",
+                (
+                    request_id,
+                    digest,
+                    input_tokens,
+                    output_tokens,
+                    provider,
+                    model,
+                    cost_usd,
+                    guard_result,
+                    attempts,
+                    time.time(),
+                ),
+            )
 
     def event(self, actor: str, action: str, object_ref: str | None, detail: dict | None = None) -> None:
         with self._lock, self._db:
@@ -109,9 +140,10 @@ class AuditStore:
         ts = time.time()
         body = json.dumps([ts, actor, action, object_ref, detail], sort_keys=True)
         digest = hashlib.sha256((prev + body).encode()).hexdigest()
-        self._db.execute("INSERT INTO audit_event (ts, actor, action, object_ref, detail, prev_hash, hash)"
-                         " VALUES (?,?,?,?,?,?,?)",
-                         (ts, actor, action, object_ref, json.dumps(detail, sort_keys=True), prev, digest))
+        self._db.execute(
+            "INSERT INTO audit_event (ts, actor, action, object_ref, detail, prev_hash, hash) VALUES (?,?,?,?,?,?,?)",
+            (ts, actor, action, object_ref, json.dumps(detail, sort_keys=True), prev, digest),
+        )
 
     # ---------------------------------------------------------------- reads and maintenance
 
@@ -119,7 +151,8 @@ class AuditStore:
         """Recompute every hash; False if any audit row was altered, removed or reordered."""
         prev = GENESIS
         for ts, actor, action, ref, detail, prev_hash, digest in self._db.execute(
-                "SELECT ts, actor, action, object_ref, detail, prev_hash, hash FROM audit_event ORDER BY event_id"):
+            "SELECT ts, actor, action, object_ref, detail, prev_hash, hash FROM audit_event ORDER BY event_id"
+        ):
             body = json.dumps([ts, actor, action, ref, json.loads(detail)], sort_keys=True)
             if prev_hash != prev or hashlib.sha256((prev + body).encode()).hexdigest() != digest:
                 return False
@@ -127,8 +160,12 @@ class AuditStore:
         return True
 
     def states(self, request_id: str) -> list[str]:
-        return [r[0] for r in self._db.execute(
-            "SELECT state FROM request_state WHERE request_id = ? ORDER BY seq", (request_id,))]
+        return [
+            r[0]
+            for r in self._db.execute(
+                "SELECT state FROM request_state WHERE request_id = ? ORDER BY seq", (request_id,)
+            )
+        ]
 
     def request(self, request_id: str) -> dict | None:
         cur = self._db.execute("SELECT * FROM request WHERE request_id = ?", (request_id,))
@@ -144,24 +181,50 @@ class AuditStore:
             " e.input_tokens, e.output_tokens, e.cost_usd, e.attempts FROM request r"
             " LEFT JOIN egress_record e USING (request_id)"
             " WHERE (r.session_id = ? OR substr(r.session_id, 1, ?) = ?) AND r.created_at >= ?"
-            " ORDER BY r.created_at", (session_id, len(session_id) + 1, session_id + ".", since)).fetchall()
-        for (rid, sid, created, level, source, decision, reason, model, tin, tout, cost, attempts) in rows:
-            spans = {t: int(c) for t, c in self._db.execute(
-                "SELECT type, SUM(count) FROM span_stat WHERE request_id = ? GROUP BY type", (rid,))}
-            states = [s for (s,) in self._db.execute(
-                "SELECT state FROM request_state WHERE request_id = ? ORDER BY seq", (rid,))]
+            " ORDER BY r.created_at",
+            (session_id, len(session_id) + 1, session_id + ".", since),
+        ).fetchall()
+        for rid, sid, created, level, source, decision, reason, model, tin, tout, cost, attempts in rows:
+            spans = {
+                t: int(c)
+                for t, c in self._db.execute(
+                    "SELECT type, SUM(count) FROM span_stat WHERE request_id = ? GROUP BY type", (rid,)
+                )
+            }
+            states = [
+                s
+                for (s,) in self._db.execute(
+                    "SELECT state FROM request_state WHERE request_id = ? ORDER BY seq", (rid,)
+                )
+            ]
             err = self._db.execute(
                 "SELECT error_code FROM request_state WHERE request_id = ? AND error_code IS NOT NULL"
                 " ORDER BY seq DESC",
-                (rid,)).fetchone()
+                (rid,),
+            ).fetchone()
             total = self._db.execute(
-                "SELECT duration_ms FROM request_state WHERE request_id = ? AND state IN ('DONE','LOCAL_DONE')",
-                (rid,)).fetchone()
-            out.append({"request_id": rid, "session_id": sid, "created_at": created, "level": level,
-                        "level_source": source, "error_code": err[0] if err else None,
-                        "decision": decision, "reason": reason, "model": model, "masked_spans": spans,
-                        "input_tokens": tin, "output_tokens": tout, "cost_usd": cost, "attempts": attempts,
-                        "states": states, "duration_ms": total[0] if total else None})
+                "SELECT duration_ms FROM request_state WHERE request_id = ? AND state IN ('DONE','LOCAL_DONE')", (rid,)
+            ).fetchone()
+            out.append(
+                {
+                    "request_id": rid,
+                    "session_id": sid,
+                    "created_at": created,
+                    "level": level,
+                    "level_source": source,
+                    "error_code": err[0] if err else None,
+                    "decision": decision,
+                    "reason": reason,
+                    "model": model,
+                    "masked_spans": spans,
+                    "input_tokens": tin,
+                    "output_tokens": tout,
+                    "cost_usd": cost,
+                    "attempts": attempts,
+                    "states": states,
+                    "duration_ms": total[0] if total else None,
+                }
+            )
         return out
 
     def purge(self, older_than_s: float = 30 * 86_400) -> int:

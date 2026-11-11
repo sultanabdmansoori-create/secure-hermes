@@ -1,4 +1,5 @@
 """Unit tests: recognisers, vault, rank tags, policy, segmentation and the audit store."""
+
 from __future__ import annotations
 
 import base64
@@ -25,30 +26,34 @@ from .conftest import set_policy
 
 
 def found(text: str) -> list[tuple[str, str]]:
-    return [(text[s.start:s.end], s.type) for s in detect_rules(text)]
+    return [(text[s.start : s.end], s.type) for s in detect_rules(text)]
 
 
 # ---------------------------------------------------------------- recognisers
+
 
 def test_checksums():
     assert luhn_valid("784199012345676") and not luhn_valid("784199012345674")
     assert iban_valid("AE07 0331 2345 6789 0123 456") and not iban_valid("AE08 0331 2345 6789 0123 456")
 
 
-@pytest.mark.parametrize("text, expected", [
-    ("ID 784-1990-1234567-6 on file", ("784-1990-1234567-6", "ID")),
-    ("IBAN AE07 0331 2345 6789 0123 456.", ("AE07 0331 2345 6789 0123 456", "IBAN")),
-    ("TRN 100123456789012", ("100123456789012", "TRN")),
-    ("call +971 50 447 8229 now", ("+971 50 447 8229", "CONTACT")),
-    ("or 050 447 8229", ("050 447 8229", "CONTACT")),
-    ("mail ops.cell@cda.gov.example.", ("ops.cell@cda.gov.example", "CONTACT")),
-    ("for AED 58,405,000, against", ("AED 58,405,000", "AMOUNT")),
-    ("worth USD 5.2 million total", ("USD 5.2 million", "AMOUNT")),
-    ("بقيمة ٥٨٬٤٠٥٬٠٠٠ درهم.", ("٥٨٬٤٠٥٬٠٠٠ درهم", "AMOUNT")),
-    ("on 27 July 2027.", ("27 July 2027", "DATE")),
-    ("بتاريخ ٣ مارس ٢٠٢٧", ("٣ مارس ٢٠٢٧", "DATE")),
-    ("due 2027-07-27", ("2027-07-27", "DATE")),
-])
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("ID 784-1990-1234567-6 on file", ("784-1990-1234567-6", "ID")),
+        ("IBAN AE07 0331 2345 6789 0123 456.", ("AE07 0331 2345 6789 0123 456", "IBAN")),
+        ("TRN 100123456789012", ("100123456789012", "TRN")),
+        ("call +971 50 447 8229 now", ("+971 50 447 8229", "CONTACT")),
+        ("or 050 447 8229", ("050 447 8229", "CONTACT")),
+        ("mail ops.cell@cda.gov.example.", ("ops.cell@cda.gov.example", "CONTACT")),
+        ("for AED 58,405,000, against", ("AED 58,405,000", "AMOUNT")),
+        ("worth USD 5.2 million total", ("USD 5.2 million", "AMOUNT")),
+        ("بقيمة ٥٨٬٤٠٥٬٠٠٠ درهم.", ("٥٨٬٤٠٥٬٠٠٠ درهم", "AMOUNT")),
+        ("on 27 July 2027.", ("27 July 2027", "DATE")),
+        ("بتاريخ ٣ مارس ٢٠٢٧", ("٣ مارس ٢٠٢٧", "DATE")),
+        ("due 2027-07-27", ("2027-07-27", "DATE")),
+    ],
+)
 def test_rules_find_values(text, expected):
     assert expected in found(text)
 
@@ -60,7 +65,7 @@ def test_invalid_checksum_still_masked_at_lower_score():
 
 def test_base64_smuggled_identifier_is_detected():
     blob = base64.b64encode(b"Emirates ID 784-1990-1234567-4").decode()
-    assert ("ENCODED" in {t for _, t in found(f"payload {blob} end")})
+    assert "ENCODED" in {t for _, t in found(f"payload {blob} end")}
     assert found(f"harmless {base64.b64encode(b'just some ordinary text here').decode()}") == []
 
 
@@ -70,7 +75,7 @@ def test_plain_text_has_no_rule_hits():
 
 def test_arabic_head_noun_expansion_catches_common_word_company():
     text = "قدمت تقنيات الرمال والبحر عرضاً بقيمة كبيرة"
-    assert [(text[s.start:s.end]) for s in detect_arabic_org_heads(text)] == ["تقنيات الرمال والبحر"]
+    assert [(text[s.start : s.end]) for s in detect_arabic_org_heads(text)] == ["تقنيات الرمال والبحر"]
 
 
 def test_arabic_head_noun_after_determiner_is_not_a_name():
@@ -86,12 +91,17 @@ def test_fold_is_offset_preserving_and_norm_compares():
 
 
 def test_merge_prefers_longest_then_deterministic():
-    spans = [Span(0, 5, "PERSON", "ner"), Span(0, 10, "ORG", "ner"), Span(12, 15, "DATE", "llm"),
-             Span(12, 15, "DATE", "rule")]
+    spans = [
+        Span(0, 5, "PERSON", "ner"),
+        Span(0, 10, "ORG", "ner"),
+        Span(12, 15, "DATE", "llm"),
+        Span(12, 15, "DATE", "rule"),
+    ]
     assert merge(spans) == [Span(0, 10, "ORG", "ner"), Span(12, 15, "DATE", "rule")]
 
 
 # ---------------------------------------------------------------- vault
+
 
 def test_tokens_are_deterministic_and_typed():
     v = SessionVault.new("s1")
@@ -125,6 +135,7 @@ def test_vault_store_ttl_purge():
 
 # ---------------------------------------------------------------- rank tags
 
+
 def _tags(values: dict[str, str]):
     v = SessionVault.new("s")
     toks = {v.token_for(t.split(":")[0], val) for t, val in values.items()}
@@ -134,7 +145,9 @@ def _tags(values: dict[str, str]):
 def test_rank_tags_two_amounts():
     _v, tags = _tags({"AMOUNT:a": "AED 58,405,000", "AMOUNT:b": "61,200,000 درهم"})
     assert tags == {"[AMOUNT_1]": "lower amount", "[AMOUNT_2]": "higher amount"}
-    assert apply_rank_tags("[AMOUNT_1] vs [AMOUNT_2]", tags) == "[AMOUNT_1] (lower amount) vs [AMOUNT_2] (higher amount)"
+    assert (
+        apply_rank_tags("[AMOUNT_1] vs [AMOUNT_2]", tags) == "[AMOUNT_1] (lower amount) vs [AMOUNT_2] (higher amount)"
+    )
 
 
 def test_rank_tags_many_dates_and_currencies():
@@ -152,6 +165,7 @@ def test_value_parsers():
 
 # ---------------------------------------------------------------- policy
 
+
 def test_policy_decisions(settings, config_dir):
     p = Policy(settings.policy_path)
     assert p.decide(Level.OPEN) == Decision.GUARDED_EGRESS
@@ -168,6 +182,7 @@ def test_policy_hot_reload_kill_switch(settings, config_dir):
     assert p.decide(Level.CONFIDENTIAL) == Decision.MASKED_EGRESS
     set_policy(config_dir, egress_enabled=False)
     import os
+
     os.utime(settings.policy_path, (time.time() + 5, time.time() + 5))
     assert p.decide(Level.CONFIDENTIAL) == Decision.LOCAL_ONLY
 
@@ -184,11 +199,20 @@ def test_labels_and_tools(settings):
 
 # ---------------------------------------------------------------- segments
 
+
 def test_segments_rebuild_and_drop_unknown_fields():
-    msgs = [{"role": "user", "content": "hi", "name": "Aisha"},
-            {"role": "assistant", "content": None, "reasoning_content": "secret thoughts",
-             "tool_calls": [{"id": "t", "function": {"name": "read_file", "arguments": "{\"p\": \"\\u0639\\u0644\\u064a\"}"}}]},
-            {"role": "tool", "tool_call_id": "t", "content": [{"type": "text", "text": "file"}]}]
+    msgs = [
+        {"role": "user", "content": "hi", "name": "Aisha"},
+        {
+            "role": "assistant",
+            "content": None,
+            "reasoning_content": "secret thoughts",
+            "tool_calls": [
+                {"id": "t", "function": {"name": "read_file", "arguments": '{"p": "\\u0639\\u0644\\u064a"}'}}
+            ],
+        },
+        {"role": "tool", "tool_call_id": "t", "content": [{"type": "text", "text": "file"}]},
+    ]
     seg = segment_messages(msgs)
     assert [s.text for s in seg.segments] == ["hi", "علي", "file"]  # escaped Arabic is decoded for detection
     out = seg.rebuild(["HI", "[PERSON_1]", "FILE"])
@@ -198,13 +222,18 @@ def test_segments_rebuild_and_drop_unknown_fields():
 
 
 def test_segments_reject_malformed():
-    for bad in ([], [{"role": "user", "content": 5}], [{"role": "tool", "content": "x"}],
-                [{"role": "user", "content": [{"type": "audio"}]}]):
+    for bad in (
+        [],
+        [{"role": "user", "content": 5}],
+        [{"role": "tool", "content": "x"}],
+        [{"role": "user", "content": [{"type": "audio"}]}],
+    ):
         with pytest.raises(MessageFormatError):
             segment_messages(bad)
 
 
 # ---------------------------------------------------------------- audit
+
 
 def test_audit_chain_detects_tampering(tmp_path):
     a = AuditStore(tmp_path / "a.db")
@@ -226,16 +255,30 @@ def test_audit_rejects_unknown_fields_and_purges(tmp_path):
 
 def test_audit_schema_has_no_content_columns(tmp_path):
     a = AuditStore(tmp_path / "a.db")
-    cols = {r[1] for t in ("request", "request_state", "span_stat", "egress_record", "audit_event")
-            for r in a._db.execute(f"PRAGMA table_info({t})")}
+    cols = {
+        r[1]
+        for t in ("request", "request_state", "span_stat", "egress_record", "audit_event")
+        for r in a._db.execute(f"PRAGMA table_info({t})")
+    }
     assert not cols & {"content", "text", "message", "prompt", "answer", "value", "original"}
 
 
-@pytest.mark.parametrize("text, ok", [
-    ("27 July 2027", True), ("July", True), ("2027", True), ("12/06", True), ("2027-06-12", True),
-    ("3 مارس 2027", True), ("مارس", True),
-    ("14-month delivery", False), ("10 months", False), ("next Tuesday", False), ("three weeks", False),
-])
+@pytest.mark.parametrize(
+    "text, ok",
+    [
+        ("27 July 2027", True),
+        ("July", True),
+        ("2027", True),
+        ("12/06", True),
+        ("2027-06-12", True),
+        ("3 مارس 2027", True),
+        ("مارس", True),
+        ("14-month delivery", False),
+        ("10 months", False),
+        ("next Tuesday", False),
+        ("three weeks", False),
+    ],
+)
 def test_dates_need_a_month_year_or_numeric_day(text, ok):
     assert looks_like_date(text) is ok and plausible_span(text, "DATE") is ok
 

@@ -3,6 +3,7 @@
 Everything runs on this machine with no network: LibreOffice headless with a throwaway profile,
 ffmpeg for decoding, and faster-whisper with a locally cached model.
 """
+
 from __future__ import annotations
 
 import io
@@ -19,16 +20,24 @@ from .types import AttachmentError
 log = logging.getLogger(__name__)
 
 # LibreOffice target format per source kind (converted, then parsed by the OOXML extractors).
-SOFFICE_TARGET = {"doc": "docx", "rtf": "docx", "odt": "docx", "xls": "xlsx", "ods": "xlsx",
-                  "ppt": "pptx", "odp": "pptx"}
+SOFFICE_TARGET = {
+    "doc": "docx",
+    "rtf": "docx",
+    "odt": "docx",
+    "xls": "xlsx",
+    "ods": "xlsx",
+    "ppt": "pptx",
+    "odp": "pptx",
+}
 
 
 def soffice_convert(kind: str, data: bytes, timeout_s: int = 120) -> bytes:
     """Convert a legacy or OpenDocument file to its OOXML equivalent with LibreOffice headless."""
     exe = shutil.which("soffice") or shutil.which("libreoffice")
     if not exe:
-        raise AttachmentError(415, "SH_DOC_CONVERTER_MISSING",
-                              f".{kind} files need LibreOffice on the server, which is not installed.")
+        raise AttachmentError(
+            415, "SH_DOC_CONVERTER_MISSING", f".{kind} files need LibreOffice on the server, which is not installed."
+        )
     target = SOFFICE_TARGET[kind]
     with tempfile.TemporaryDirectory(prefix="sh-soffice-") as tmp:
         src = os.path.join(tmp, f"input.{kind}")
@@ -36,8 +45,18 @@ def soffice_convert(kind: str, data: bytes, timeout_s: int = 120) -> bytes:
             f.write(data)
         # Isolated profile: parallel-safe, no user state. as_uri() percent-encodes spaces in the path.
         profile = Path(tmp, "profile").as_uri()
-        cmd = [exe, f"-env:UserInstallation={profile}", "--headless", "--norestore", "--nologo",
-               "--convert-to", target, "--outdir", tmp, src]
+        cmd = [
+            exe,
+            f"-env:UserInstallation={profile}",
+            "--headless",
+            "--norestore",
+            "--nologo",
+            "--convert-to",
+            target,
+            "--outdir",
+            tmp,
+            src,
+        ]
         try:
             subprocess.run(cmd, capture_output=True, timeout=timeout_s, check=False)
         except subprocess.TimeoutExpired as exc:
@@ -50,6 +69,7 @@ def soffice_convert(kind: str, data: bytes, timeout_s: int = 120) -> bytes:
 
 
 # ---------------------------------------------------------------- media
+
 
 def _ffmpeg() -> str:
     exe = shutil.which("ffmpeg")
@@ -65,8 +85,21 @@ def media_duration(data: bytes) -> float | None:
     with tempfile.NamedTemporaryFile(prefix="sh-media-", suffix=".bin") as f:
         f.write(data)
         f.flush()
-        r = subprocess.run([probe, "-v", "error", "-show_entries", "format=duration", "-of",
-                            "default=noprint_wrappers=1:nokey=1", f.name], capture_output=True, text=True, timeout=60)
+        r = subprocess.run(
+            [
+                probe,
+                "-v",
+                "error",
+                "-show_entries",
+                "format=duration",
+                "-of",
+                "default=noprint_wrappers=1:nokey=1",
+                f.name,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
     try:
         return float(r.stdout.strip())
     except ValueError:
@@ -80,8 +113,27 @@ def decode_audio(data: bytes, max_seconds: int):
     with tempfile.NamedTemporaryFile(prefix="sh-media-", suffix=".bin") as f:
         f.write(data)
         f.flush()
-        r = subprocess.run([_ffmpeg(), "-v", "error", "-i", f.name, "-t", str(max_seconds), "-vn", "-f", "s16le",
-                            "-ac", "1", "-ar", "16000", "-"], capture_output=True, timeout=600)
+        r = subprocess.run(
+            [
+                _ffmpeg(),
+                "-v",
+                "error",
+                "-i",
+                f.name,
+                "-t",
+                str(max_seconds),
+                "-vn",
+                "-f",
+                "s16le",
+                "-ac",
+                "1",
+                "-ar",
+                "16000",
+                "-",
+            ],
+            capture_output=True,
+            timeout=600,
+        )
     if r.returncode != 0 and not r.stdout:
         return None  # no audio track, or undecodable
     return np.frombuffer(r.stdout, np.int16).astype(np.float32) / 32768.0
@@ -95,8 +147,26 @@ def video_frames(data: bytes, duration: float | None, count: int = 4) -> list[tu
         f.write(data)
         f.flush()
         for t in times:
-            r = subprocess.run([_ffmpeg(), "-v", "error", "-ss", f"{t:.2f}", "-i", f.name, "-frames:v", "1",
-                                "-f", "image2pipe", "-vcodec", "png", "-"], capture_output=True, timeout=120)
+            r = subprocess.run(
+                [
+                    _ffmpeg(),
+                    "-v",
+                    "error",
+                    "-ss",
+                    f"{t:.2f}",
+                    "-i",
+                    f.name,
+                    "-frames:v",
+                    "1",
+                    "-f",
+                    "image2pipe",
+                    "-vcodec",
+                    "png",
+                    "-",
+                ],
+                capture_output=True,
+                timeout=120,
+            )
             if r.returncode == 0 and r.stdout:
                 frames.append((f"frame at {int(t) // 60:02d}:{int(t) % 60:02d}", r.stdout))
     return frames
@@ -110,8 +180,11 @@ def image_to_png_with_ffmpeg(data: bytes) -> bytes | None:
     with tempfile.NamedTemporaryFile(prefix="sh-img-", suffix=".bin") as f:
         f.write(data)
         f.flush()
-        r = subprocess.run([exe, "-v", "error", "-i", f.name, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png",
-                            "-"], capture_output=True, timeout=120)
+        r = subprocess.run(
+            [exe, "-v", "error", "-i", f.name, "-frames:v", "1", "-f", "image2pipe", "-vcodec", "png", "-"],
+            capture_output=True,
+            timeout=120,
+        )
     return r.stdout if r.returncode == 0 and r.stdout else None
 
 
@@ -133,8 +206,9 @@ class Transcriber:
 
                     self._model = WhisperModel(self.model_name, device="cpu", compute_type="int8")
                 except Exception as exc:  # package or cached model missing
-                    raise AttachmentError(503, "SH_TRANSCRIBER_UNAVAILABLE",
-                                          "local speech transcription is not available on this server") from exc
+                    raise AttachmentError(
+                        503, "SH_TRANSCRIBER_UNAVAILABLE", "local speech transcription is not available on this server"
+                    ) from exc
             segments, info = self._model.transcribe(samples, beam_size=1, vad_filter=True)
             lines = [f"[{int(s.start) // 60:02d}:{int(s.start) % 60:02d}] {s.text.strip()}" for s in segments]
         return "\n".join(lines), info.language

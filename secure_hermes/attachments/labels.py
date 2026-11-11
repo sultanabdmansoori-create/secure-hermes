@@ -3,6 +3,7 @@
 Labels can only raise a level. A label GUID listed in policy wins; otherwise the label's name
 decides (English or Arabic); an unknown label is treated as Confidential, the DoH default.
 """
+
 from __future__ import annotations
 
 from ..levels import Level

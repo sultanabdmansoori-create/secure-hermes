@@ -1,6 +1,7 @@
 """The local-lane client over HTTP (Core42 here, vLLM in the architecture): the request it sends,
 how it parses the schema answer and its log-probs, and every failure it must turn into an
 exception the gateway fails closed on (FR1, FR4)."""
+
 from __future__ import annotations
 
 import json
@@ -19,14 +20,27 @@ EP = AzureEndpoint("https://core42.invalid", "k-123", "2024-10-21")
 def _tokens(content: str, cuts: list[str], alts: dict[int, list[tuple[str, float]]]) -> list[dict]:
     """Log-prob entries for ``content`` split into ``cuts``; ``alts[i]`` are token i's top alternatives."""
     assert "".join(cuts) == content
-    return [{"token": c, "logprob": math.log(dict(alts.get(i, [(c, 1.0)])).get(c, 1.0)),
-             "top_logprobs": [{"token": t, "logprob": math.log(p)} for t, p in alts.get(i, [(c, 1.0)])]}
-            for i, c in enumerate(cuts)]
+    return [
+        {
+            "token": c,
+            "logprob": math.log(dict(alts.get(i, [(c, 1.0)])).get(c, 1.0)),
+            "top_logprobs": [{"token": t, "logprob": math.log(p)} for t, p in alts.get(i, [(c, 1.0)])],
+        }
+        for i, c in enumerate(cuts)
+    ]
 
 
 def _completion(content: str, logprobs: list[dict] | None = None, finish: str = "stop") -> dict:
-    return {"choices": [{"message": {"role": "assistant", "content": content}, "finish_reason": finish,
-                         "logprobs": {"content": logprobs or []}}], "usage": {"prompt_tokens": 9}}
+    return {
+        "choices": [
+            {
+                "message": {"role": "assistant", "content": content},
+                "finish_reason": finish,
+                "logprobs": {"content": logprobs or []},
+            }
+        ],
+        "usage": {"prompt_tokens": 9},
+    }
 
 
 def _model(handler) -> tuple[LocalModel, list[httpx.Request]]:
@@ -40,10 +54,18 @@ def _model(handler) -> tuple[LocalModel, list[httpx.Request]]:
     return LocalModel(EP, "detect-dep", "answer-dep", client=client), seen
 
 
-CONTENT = json.dumps({"level": "CONFIDENTIAL", "spans": [
-    {"text": "Oryx Gate Facilities", "type": "ORG"}, {"text": "x", "type": "NOT_A_TYPE"},
-    {"text": "  ", "type": "PERSON"}]}, separators=(",", ":"))
-CUTS = ['{"level":"', "CONF", "IDENT", "IAL", CONTENT[len('{"level":"CONFIDENTIAL'):]]
+CONTENT = json.dumps(
+    {
+        "level": "CONFIDENTIAL",
+        "spans": [
+            {"text": "Oryx Gate Facilities", "type": "ORG"},
+            {"text": "x", "type": "NOT_A_TYPE"},
+            {"text": "  ", "type": "PERSON"},
+        ],
+    },
+    separators=(",", ":"),
+)
+CUTS = ['{"level":"', "CONF", "IDENT", "IAL", CONTENT[len('{"level":"CONFIDENTIAL') :]]
 
 
 async def test_assess_sends_one_schema_call_and_reads_the_level_distribution():
@@ -84,12 +106,15 @@ async def test_invalid_output_is_retried_once():
     assert (await model.assess("hi", [])).level is Level.OPEN and len(seen) == 2
 
 
-@pytest.mark.parametrize("bad", [
-    _completion("not json"),
-    _completion('{"level":"TOP SECRET","spans":[]}'),
-    _completion('{"level":"OPEN","spans":[]}', finish="length"),  # truncated: never trusted
-    {"choices": []},
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        _completion("not json"),
+        _completion('{"level":"TOP SECRET","spans":[]}'),
+        _completion('{"level":"OPEN","spans":[]}', finish="length"),  # truncated: never trusted
+        {"choices": []},
+    ],
+)
 async def test_invalid_output_twice_fails_closed(bad):
     model, seen = _model(lambda req, n: httpx.Response(200, json=bad))
     with pytest.raises(LocalModelInvalid):
@@ -97,11 +122,14 @@ async def test_invalid_output_twice_fails_closed(bad):
     assert len(seen) == 2
 
 
-@pytest.mark.parametrize(("response", "error"), [
-    (httpx.Response(500, text="upstream"), LocalModelUnavailable),
-    (httpx.Response(429, text="slow down"), LocalModelUnavailable),
-    (httpx.Response(400, text='{"error":{"code":"content_filter"}}'), LocalModelInvalid),
-])
+@pytest.mark.parametrize(
+    ("response", "error"),
+    [
+        (httpx.Response(500, text="upstream"), LocalModelUnavailable),
+        (httpx.Response(429, text="slow down"), LocalModelUnavailable),
+        (httpx.Response(400, text='{"error":{"code":"content_filter"}}'), LocalModelInvalid),
+    ],
+)
 async def test_http_errors_become_typed_failures(response, error):
     model, _ = _model(lambda req, n: response)
     with pytest.raises(error):
@@ -118,16 +146,24 @@ async def test_network_error_is_unavailable():
 
 
 async def test_answer_sends_only_known_message_fields():
-    reply = {"choices": [{"message": {"role": "assistant", "content": "Local answer."}, "finish_reason": "stop"}],
-             "usage": {"completion_tokens": 3}, "model": "gpt-5.1"}
+    reply = {
+        "choices": [{"message": {"role": "assistant", "content": "Local answer."}, "finish_reason": "stop"}],
+        "usage": {"completion_tokens": 3},
+        "model": "gpt-5.1",
+    }
     model, seen = _model(lambda req, n: httpx.Response(200, json=reply))
-    messages = [{"role": "developer", "content": "Be brief.", "reasoning_content": "x", "name": None},
-                {"role": "user", "content": "SECRET\nDrill plan."}]
+    messages = [
+        {"role": "developer", "content": "Be brief.", "reasoning_content": "x", "name": None},
+        {"role": "user", "content": "SECRET\nDrill plan."},
+    ]
     tools = [{"type": "function", "function": {"name": "read_file"}}]
     got = await model.answer(messages, tools, max_tokens=100)
     body = json.loads(seen[0].content)
     assert seen[0].url.path == "/openai/deployments/answer-dep/chat/completions"
-    assert body["messages"] == [{"role": "system", "content": "Be brief."}, {"role": "user", "content": "SECRET\nDrill plan."}]
+    assert body["messages"] == [
+        {"role": "system", "content": "Be brief."},
+        {"role": "user", "content": "SECRET\nDrill plan."},
+    ]
     assert body["tools"] == tools and body["max_completion_tokens"] == 256  # never below 256
     assert got["message"]["content"] == "Local answer." and got["model"] == "gpt-5.1"
 

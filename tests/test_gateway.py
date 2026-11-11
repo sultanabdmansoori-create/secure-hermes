@@ -2,6 +2,7 @@
 
 The central assertion everywhere: no original value appears in what the fake cloud received.
 """
+
 from __future__ import annotations
 
 import json
@@ -14,12 +15,23 @@ from secure_hermes.local_model import LocalModelInvalid, LocalModelUnavailable
 
 from .conftest import chat, headers, set_policy
 
-MEMO = ("Memo: The Coastal Development Authority awarded the contract for Project Mirage to Oryx Gate Facilities "
-        "for AED 58,405,000, against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi approved it on "
-        "27 July 2027. Contact aisha@cda.gov.example or +971 50 447 8229.\n\nQuestion: who won and for how much?")
-ORIGINALS = ["Coastal Development Authority", "Project Mirage", "Oryx Gate Facilities", "AED 58,405,000",
-             "Desert Pearl Systems", "AED 61,200,000", "Aisha Al Suwaidi", "27 July 2027",
-             "aisha@cda.gov.example", "+971 50 447 8229"]
+MEMO = (
+    "Memo: The Coastal Development Authority awarded the contract for Project Mirage to Oryx Gate Facilities "
+    "for AED 58,405,000, against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi approved it on "
+    "27 July 2027. Contact aisha@cda.gov.example or +971 50 447 8229.\n\nQuestion: who won and for how much?"
+)
+ORIGINALS = [
+    "Coastal Development Authority",
+    "Project Mirage",
+    "Oryx Gate Facilities",
+    "AED 58,405,000",
+    "Desert Pearl Systems",
+    "AED 61,200,000",
+    "Aisha Al Suwaidi",
+    "27 July 2027",
+    "aisha@cda.gov.example",
+    "+971 50 447 8229",
+]
 
 
 def echo_tokens(messages):
@@ -29,8 +41,13 @@ def echo_tokens(messages):
 
     # Order in the memo: [ORG_1] authority, [ORG_2] winner, [AMOUNT_1] winning offer, [ORG_3], [AMOUNT_2], [PERSON_1]
     toks = re.findall(r"\[(?:ORG|AMOUNT|PERSON)_\d+\]", user)
-    return [TextDelta(f"Winner: {toks[1]} for "), TextDelta(toks[2][:5]), TextDelta(toks[2][5:] + " (lower amount)"),
-            TextDelta(", approved by [PERSON_1]. Saving: <calc: [AMOUNT_2] - [AMOUNT_1]>."), Finished("stop", 120, 30)]
+    return [
+        TextDelta(f"Winner: {toks[1]} for "),
+        TextDelta(toks[2][:5]),
+        TextDelta(toks[2][5:] + " (lower amount)"),
+        TextDelta(", approved by [PERSON_1]. Saving: <calc: [AMOUNT_2] - [AMOUNT_1]>."),
+        Finished("stop", 120, 30),
+    ]
 
 
 async def test_confidential_turn_masks_everything_and_restores(client, fakes, gateway):
@@ -44,8 +61,9 @@ async def test_confidential_turn_masks_everything_and_restores(client, fakes, ga
     assert leaked == [], f"originals reached the cloud: {leaked}"
     assert "(higher amount)" in sent and "(lower amount)" in sent  # rank tags were computed locally
     answer = r.json()["choices"][0]["message"]["content"]
-    assert answer == ("Winner: Oryx Gate Facilities for AED 58,405,000, approved by Aisha Al Suwaidi. "
-                      "Saving: AED 2,795,000.")
+    assert answer == (
+        "Winner: Oryx Gate Facilities for AED 58,405,000, approved by Aisha Al Suwaidi. Saving: AED 2,795,000."
+    )
     rid = r.headers["x-sh-request-id"]
     assert gateway.audit.states(rid) == ["RECEIVED", "SANITIZED", "EGRESS_CHECKED", "STREAMING", "DONE"]
     assert gateway.audit.verify_chain()
@@ -58,8 +76,9 @@ async def test_streaming_restores_tokens_split_across_chunks(client, fakes):
         assert r.status_code == 200
         lines = [ln async for ln in r.aiter_lines() if ln.startswith("data:")]
     assert lines[-1] == "data: [DONE]"
-    text = "".join((json.loads(ln[5:])["choices"] or [{}])[0].get("delta", {}).get("content") or ""
-                   for ln in lines[:-1])
+    text = "".join(
+        (json.loads(ln[5:])["choices"] or [{}])[0].get("delta", {}).get("content") or "" for ln in lines[:-1]
+    )
     assert "Oryx Gate Facilities for AED 58,405,000" in text and "[" not in text
 
 
@@ -154,8 +173,13 @@ async def test_provider_failure_mid_stream_reports_error(client, fakes):
 
 async def test_images_never_leave(client, fakes):
     _, _, egress = fakes
-    msg = {"role": "user", "content": [{"type": "text", "text": "What is in this scan?"},
-                                       {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}
+    msg = {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "What is in this scan?"},
+            {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}},
+        ],
+    }
     r = await client.post("/v1/chat/completions", json={"messages": [msg]}, headers=headers())
     assert r.headers["x-sh-lane"] == "local" and egress.calls == []
 
@@ -163,8 +187,10 @@ async def test_images_never_leave(client, fakes):
 async def test_tool_call_arguments_are_restored_and_policy_checked(client, fakes):
     _, _, egress = fakes
     egress.script = [ToolCall("c1", "session_search", '{"query": "[PERSON_1] award"}'), Finished("tool_calls", 5, 5)]
-    tools = [{"type": "function", "function": {"name": n, "parameters": {"type": "object"}}}
-             for n in ("session_search", "terminal")]
+    tools = [
+        {"type": "function", "function": {"name": n, "parameters": {"type": "object"}}}
+        for n in ("session_search", "terminal")
+    ]
     r = await client.post("/v1/chat/completions", json=chat(MEMO, tools=tools), headers=headers())
     call = r.json()["choices"][0]["message"]["tool_calls"][0]
     assert json.loads(call["function"]["arguments"]) == {"query": "Aisha Al Suwaidi award"}
@@ -184,9 +210,20 @@ async def test_history_tool_results_and_arguments_are_masked(client, fakes):
     messages = [
         {"role": "system", "content": "You are Hermes."},
         {"role": "user", "content": "Find the award memo."},
-        {"role": "assistant", "content": None, "tool_calls": [
-            {"id": "t1", "type": "function", "function": {"name": "read_file",
-                                                          "arguments": json.dumps({"path": "/uploads/Aisha Al Suwaidi.txt"})}}]},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [
+                {
+                    "id": "t1",
+                    "type": "function",
+                    "function": {
+                        "name": "read_file",
+                        "arguments": json.dumps({"path": "/uploads/Aisha Al Suwaidi.txt"}),
+                    },
+                }
+            ],
+        },
         {"role": "tool", "tool_call_id": "t1", "content": MEMO, "name": "Aisha Al Suwaidi"},
     ]
     r = await client.post("/v1/chat/completions", json={"messages": messages}, headers=headers())
@@ -205,8 +242,14 @@ async def test_unknown_and_foreign_tokens_are_withheld(client, fakes):
 
 
 async def test_tool_iteration_limit(client, fakes):
-    calls = [{"role": "assistant", "content": None, "tool_calls": [
-        {"id": f"t{i}", "type": "function", "function": {"name": "todo", "arguments": "{}"}}]} for i in range(9)]
+    calls = [
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": f"t{i}", "type": "function", "function": {"name": "todo", "arguments": "{}"}}],
+        }
+        for i in range(9)
+    ]
     msgs = [{"role": "user", "content": "go"}]
     for i, c in enumerate(calls):
         msgs += [c, {"role": "tool", "tool_call_id": f"t{i}", "content": "ok"}]
@@ -221,14 +264,17 @@ async def test_input_cap(client, fakes, config_dir):
     assert r.status_code == 413 and egress.calls == []
 
 
-@pytest.mark.parametrize("hdrs, body, status, code", [
-    ({"X-SH-Session": "s"}, chat("hi"), 401, "SH_UNAUTHORIZED"),
-    ({"Authorization": "Bearer wrong", "X-SH-Session": "s"}, chat("hi"), 401, "SH_UNAUTHORIZED"),
-    ({"Authorization": "Bearer test-key-123"}, chat("hi"), 400, "SH_SESSION_REQUIRED"),
-    (None, {"messages": []}, 400, "SH_BAD_MESSAGES"),
-    (None, {"messages": [{"role": "robot", "content": "x"}]}, 400, "SH_BAD_MESSAGES"),
-    (None, {"messages": [{"role": "user", "content": "x"}], "tools": [{"type": "web"}]}, 400, "SH_BAD_TOOLS"),
-])
+@pytest.mark.parametrize(
+    "hdrs, body, status, code",
+    [
+        ({"X-SH-Session": "s"}, chat("hi"), 401, "SH_UNAUTHORIZED"),
+        ({"Authorization": "Bearer wrong", "X-SH-Session": "s"}, chat("hi"), 401, "SH_UNAUTHORIZED"),
+        ({"Authorization": "Bearer test-key-123"}, chat("hi"), 400, "SH_SESSION_REQUIRED"),
+        (None, {"messages": []}, 400, "SH_BAD_MESSAGES"),
+        (None, {"messages": [{"role": "robot", "content": "x"}]}, 400, "SH_BAD_MESSAGES"),
+        (None, {"messages": [{"role": "user", "content": "x"}], "tools": [{"type": "web"}]}, 400, "SH_BAD_TOOLS"),
+    ],
+)
 async def test_invalid_requests(client, hdrs, body, status, code):
     r = await client.post("/v1/chat/completions", json=body, headers=hdrs or headers())
     assert r.status_code == status and r.json()["error"]["code"] == code
@@ -249,8 +295,13 @@ async def test_runtime_session_is_split_per_conversation(client, fakes, gateway)
     assert secret.headers["x-sh-lane"] == "local"
     other = await client.post("/v1/chat/completions?sh_session=rt1", json=chat(MEMO), headers=hdrs)
     assert other.headers["x-sh-lane"] == "cloud" and len(egress.calls) == 1
-    follow_up = {"messages": [{"role": "user", "content": "SECRET\nDrill plan."},
-                              {"role": "assistant", "content": "Noted."}, {"role": "user", "content": "And now?"}]}
+    follow_up = {
+        "messages": [
+            {"role": "user", "content": "SECRET\nDrill plan."},
+            {"role": "assistant", "content": "Noted."},
+            {"role": "user", "content": "And now?"},
+        ]
+    }
     again = await client.post("/v1/chat/completions?sh_session=rt1", json=follow_up, headers=hdrs)
     assert again.headers["x-sh-lane"] == "local"  # same conversation keeps its Secret level
     receipts = (await client.get("/admin/sessions/rt1/requests", headers=headers())).json()["requests"]
@@ -264,8 +315,9 @@ async def test_classifier_ignores_the_agent_system_prompt(client, fakes):
     _, local, egress = fakes
     local.level = Level.OPEN
     system = "You are Hermes Agent.\nUser home directory: /Users/Aisha Al Suwaidi\nHost: ops-laptop"
-    body = {"messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": "What is a data processor?"}]}
+    body = {
+        "messages": [{"role": "system", "content": system}, {"role": "user", "content": "What is a data processor?"}]
+    }
     r = await client.post("/v1/chat/completions", json=body, headers=headers("sys1"))
     assert r.headers["x-sh-level"] == "OPEN" and r.headers["x-sh-lane"] == "cloud"
     assert all("home directory" not in text for text in local.assess_calls)
@@ -285,8 +337,11 @@ async def test_implausible_model_spans_are_not_masked(client, fakes):
     """Regression (portal, 2026-11-08): the classifier proposed "approved" and "contract" as names."""
     _, local, egress = fakes
     local.spans = [("approved", "PERSON"), ("contract", "ORG"), ("Khalid Al Shamsi", "PERSON")]
-    r = await client.post("/v1/chat/completions",
-                          json=chat("Khalid Al Shamsi approved the contract for Project Mirage."), headers=headers("pl1"))
+    r = await client.post(
+        "/v1/chat/completions",
+        json=chat("Khalid Al Shamsi approved the contract for Project Mirage."),
+        headers=headers("pl1"),
+    )
     sent = egress.payload_text()
     assert r.status_code == 200 and "approved the contract" in sent and "Khalid Al Shamsi" not in sent
 
@@ -296,10 +351,13 @@ async def test_non_json_body(client):
     assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_JSON"
 
 
-@pytest.mark.parametrize("leak", [
-    " Signed: Aisha  Al\nSuwaidi",  # whitespace variant: found only after normalisation
-    " Ref 784 1990 1234567 6",  # an Emirates ID in the vault, reformatted: found by the digits-only probe
-])
+@pytest.mark.parametrize(
+    "leak",
+    [
+        " Signed: Aisha  Al\nSuwaidi",  # whitespace variant: found only after normalisation
+        " Ref 784 1990 1234567 6",  # an Emirates ID in the vault, reformatted: found by the digits-only probe
+    ],
+)
 async def test_guard_blocks_a_leak_the_sanitizer_missed(gateway, fakes, leak):
     """Simulate a sanitizer bug: a vault value survives in the masked text. The guard must catch it."""
     vault, _ = gateway.vaults.get_or_create("g1")
@@ -322,12 +380,16 @@ async def test_guard_remask_covers_every_occurrence(gateway, fakes):
     """Regression (evaluation 2026-11-08): re-masking only the hit offset left other occurrences of
     the same value, which the next vault match reported as a severe leak."""
     vault, _ = gateway.vaults.get_or_create("g3")
-    msgs = [{"role": "user", "content": MEMO}, {"role": "assistant", "content": "Noted."},
-            {"role": "user", "content": "Also ask Saeed Al Kaabi."}]
+    msgs = [
+        {"role": "user", "content": MEMO},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "Also ask Saeed Al Kaabi."},
+    ]
     result = await gateway.sanitizer.sanitize(msgs, vault, new_session=True)
     result.segmented.segments[0].masked += " cc: Saeed Al Kaabi"
     leak = result.segmented.segments[0].masked.rindex("Saeed")
     from secure_hermes.sanitizer.spans import Span
+
     gateway.sanitizer.remask(result, {0: [Span(leak, leak + len("Saeed Al Kaabi"), "PERSON", "guard")]}, vault)
     assert all("Saeed" not in s.masked for s in result.segmented.segments)
     assert gateway._severe_hits == []
@@ -344,9 +406,11 @@ async def test_value_found_in_one_message_is_masked_in_all(gateway):
 
     gateway.sanitizer.ner = context_ner
     vault, _ = gateway.vaults.get_or_create("g4")
-    msgs = [{"role": "user", "content": "Mariam Al Hammadi, Director of Operations, approved it."},
-            {"role": "assistant", "content": "Noted."},
-            {"role": "user", "content": "Did Mariam Al Hammadi sign the annex too?"}]
+    msgs = [
+        {"role": "user", "content": "Mariam Al Hammadi, Director of Operations, approved it."},
+        {"role": "assistant", "content": "Noted."},
+        {"role": "user", "content": "Did Mariam Al Hammadi sign the annex too?"},
+    ]
     result = await gateway.sanitizer.sanitize(msgs, vault, new_session=True)
     assert all("Mariam" not in s.masked for s in result.segmented.segments)
     assert gateway.guard.vault_match([s.masked for s in result.segmented.segments], vault) == []
@@ -364,15 +428,23 @@ async def test_session_receipt_shows_masked_text_never_originals(client, fakes):
 
 def think_then_answer(messages):
     toks = __import__("re").findall(r"\[(?:ORG|PERSON)_\d+\]", messages[-1]["content"])
-    return [ReasoningDelta(f"Comparing {toks[1][:4]}"), ReasoningDelta(f"{toks[1][4:]} with the other bid."),
-            TextDelta(f"Pick {toks[1]}."), Finished("stop", 50, 9)]
+    return [
+        ReasoningDelta(f"Comparing {toks[1][:4]}"),
+        ReasoningDelta(f"{toks[1][4:]} with the other bid."),
+        TextDelta(f"Pick {toks[1]}."),
+        Finished("stop", 50, 9),
+    ]
 
 
 async def test_reasoning_is_restored_streamed_and_kept_out_of_receipts(client, fakes):
     _, _, egress = fakes
     egress.script = think_then_answer
     async with client.stream("POST", "/v1/chat/completions", json=chat(MEMO, stream=True), headers=headers("th")) as r:
-        lines = [json.loads(ln[5:]) for ln in [x async for x in r.aiter_lines()] if ln.startswith("data:") and "[DONE]" not in ln]
+        lines = [
+            json.loads(ln[5:])
+            for ln in [x async for x in r.aiter_lines()]
+            if ln.startswith("data:") and "[DONE]" not in ln
+        ]
     deltas = [(c["choices"] or [{}])[0].get("delta", {}) for c in lines]
     thinking = "".join(d.get("reasoning_content") or "" for d in deltas)
     assert thinking == "Comparing Oryx Gate Facilities with the other bid."  # token split across deltas, restored
@@ -397,10 +469,15 @@ async def test_restored_reasoning_echoed_in_history_never_leaves(client, fakes):
     """Hermes keeps reasoning_content (real values) in its history; the gateway must not forward it."""
     _, _, egress = fakes
     body = chat(MEMO)
-    body["messages"] = [{"role": "user", "content": MEMO},
-                        {"role": "assistant", "content": "Pick the lower bid.",
-                         "reasoning_content": "Oryx Gate Facilities at AED 58,405,000 beats Desert Pearl Systems."},
-                        {"role": "user", "content": "And who approved it?"}]
+    body["messages"] = [
+        {"role": "user", "content": MEMO},
+        {
+            "role": "assistant",
+            "content": "Pick the lower bid.",
+            "reasoning_content": "Oryx Gate Facilities at AED 58,405,000 beats Desert Pearl Systems.",
+        },
+        {"role": "user", "content": "And who approved it?"},
+    ]
     r = await client.post("/v1/chat/completions", json=body, headers=headers("echo"))
     assert r.status_code == 200
     sent = egress.payload_text()
@@ -410,12 +487,22 @@ async def test_restored_reasoning_echoed_in_history_never_leaves(client, fakes):
 async def test_rank_tags_never_change_the_models_own_tool_call(client, fakes):
     """The model must see its earlier write_file call exactly as it wrote it (no rank tags added)."""
     _, _, egress = fakes
-    args = json.dumps({"path": "brief.md", "content": "Oryx Gate Facilities bid AED 58,405,000; Desert Pearl Systems bid AED 61,200,000."})
+    args = json.dumps(
+        {
+            "path": "brief.md",
+            "content": "Oryx Gate Facilities bid AED 58,405,000; Desert Pearl Systems bid AED 61,200,000.",
+        }
+    )
     body = chat(MEMO)
-    body["messages"] = [{"role": "user", "content": MEMO},
-                        {"role": "assistant", "content": None,
-                         "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": args}}]},
-                        {"role": "tool", "tool_call_id": "c1", "content": "{\"bytes_written\": 80}"}]
+    body["messages"] = [
+        {"role": "user", "content": MEMO},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "write_file", "arguments": args}}],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": '{"bytes_written": 80}'},
+    ]
     body["tools"] = [{"type": "function", "function": {"name": "write_file", "parameters": {"type": "object"}}}]
     r = await client.post("/v1/chat/completions", json=body, headers=headers("ranks"))
     assert r.status_code == 200
@@ -435,14 +522,18 @@ async def test_computed_values_come_back_to_the_model_as_its_formula(client, fak
             return [TextDelta("Saved."), Finished("stop", 9, 2)]
         args = json.dumps({"path": "brief.md", "content": "Premium: <calc: [AMOUNT_2] - [AMOUNT_1]>."})
         return [ToolCall("c1", "write_file", args), Finished("tool_calls", 9, 9)]
+
     egress.script = write_with_calc
     tools = [{"type": "function", "function": {"name": "write_file", "parameters": {"type": "object"}}}]
     body = {**chat(MEMO), "tools": tools}
     first = (await client.post("/v1/chat/completions", json=body, headers=headers("calc"))).json()
     call = first["choices"][0]["message"]["tool_calls"][0]
     assert "AED 2,795,000" in call["function"]["arguments"]  # computed locally for the tool
-    body["messages"] = [{"role": "user", "content": MEMO}, {"role": "assistant", "content": None, "tool_calls": [call]},
-                        {"role": "tool", "tool_call_id": call["id"], "content": "Premium: AED 2,795,000."}]
+    body["messages"] = [
+        {"role": "user", "content": MEMO},
+        {"role": "assistant", "content": None, "tool_calls": [call]},
+        {"role": "tool", "tool_call_id": call["id"], "content": "Premium: AED 2,795,000."},
+    ]
     await client.post("/v1/chat/completions", json=body, headers=headers("calc"))
     sent = egress.calls[-1]["messages"]
     again = next(m for m in sent if m["role"] == "assistant")["tool_calls"][0]["function"]["arguments"]
@@ -459,6 +550,7 @@ async def test_thinking_restores_paraphrased_tokens_for_display(client, fakes, g
     def paraphrase(messages):
         n = __import__("re").findall(r"\[ORG_(\d+)\]", messages[-1]["content"])[1]
         return [ReasoningDelta(f"Suggest org{n} for the lower price."), TextDelta("ok"), Finished("stop", 5, 1)]
+
     egress.script = paraphrase
     await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("loose"))
     got = (await client.get("/admin/sessions/loose/thinking", headers=headers())).json()["thinking"]
@@ -487,14 +579,24 @@ async def test_turn_the_classifier_could_not_judge_is_judged_with_the_next_one(c
     assert first.headers["x-sh-lane"] == "local" and not egress.calls
 
     local.assess_error, local.level = None, Level.SECRET  # the classifier now sees the plan again
-    follow_up = {"messages": [{"role": "user", "content": plan}, {"role": "assistant", "content": "Noted."},
-                              {"role": "user", "content": "Shorten it."}]}
+    follow_up = {
+        "messages": [
+            {"role": "user", "content": plan},
+            {"role": "assistant", "content": "Noted."},
+            {"role": "user", "content": "Shorten it."},
+        ]
+    }
     second = await client.post("/v1/chat/completions", json=follow_up, headers=headers("cf"))
     assert plan in local.assess_calls[-1]  # judged with the turn that was never classified
     assert second.headers["x-sh-lane"] == "local" and not egress.calls
 
     local.level = Level.CONFIDENTIAL
-    third = {"messages": [*follow_up["messages"], {"role": "assistant", "content": "Done."},
-                          {"role": "user", "content": "Thanks."}]}
+    third = {
+        "messages": [
+            *follow_up["messages"],
+            {"role": "assistant", "content": "Done."},
+            {"role": "user", "content": "Thanks."},
+        ]
+    }
     await client.post("/v1/chat/completions", json=third, headers=headers("cf"))
     assert local.assess_calls[-1] == "Thanks."  # back to new content only once a turn was classified

@@ -3,6 +3,7 @@
 The fakes stand in for Core42 (local lane) and Azure Foundry (cloud lane) so integration tests
 are deterministic and can force every failure branch. Live tests (``-m live``) use the real ones.
 """
+
 from __future__ import annotations
 
 import json
@@ -39,9 +40,17 @@ CLOUD_MODELS = (
 class FakeNer:
     """Deterministic NER: finds a fixed list of names. ``down=True`` simulates ner-svc outage."""
 
-    NAMES = {"Aisha Al Suwaidi": "PERSON", "Khalid Al Shamsi": "PERSON", "Oryx Gate Facilities": "ORG",
-             "Desert Pearl Systems": "ORG", "Coastal Development Authority": "ORG", "Ruwais": "LOC",
-             "خالد الشامسي": "PERSON", "أنظمة لؤلؤة الصحراء": "ORG", "Hermes": "ORG"}
+    NAMES = {
+        "Aisha Al Suwaidi": "PERSON",
+        "Khalid Al Shamsi": "PERSON",
+        "Oryx Gate Facilities": "ORG",
+        "Desert Pearl Systems": "ORG",
+        "Coastal Development Authority": "ORG",
+        "Ruwais": "LOC",
+        "خالد الشامسي": "PERSON",
+        "أنظمة لؤلؤة الصحراء": "ORG",
+        "Hermes": "ORG",
+    }
 
     def __init__(self):
         self.down = False
@@ -84,8 +93,12 @@ class FakeLocal:
         msg = {"role": "assistant", "content": self.answer_text}
         if self.answer_tool_calls:
             msg["tool_calls"] = self.answer_tool_calls
-        return {"message": msg, "finish_reason": "stop", "usage": {"prompt_tokens": 10, "completion_tokens": 5},
-                "model": "fake-local"}
+        return {
+            "message": msg,
+            "finish_reason": "stop",
+            "usage": {"prompt_tokens": 10, "completion_tokens": 5},
+            "model": "fake-local",
+        }
 
     async def health(self):
         return self.assess_error is None
@@ -146,13 +159,28 @@ def set_policy(config_dir: Path, **changes) -> None:
 @pytest.fixture
 def settings(tmp_path: Path, config_dir: Path) -> Settings:
     ep = AzureEndpoint("https://example.invalid", "x", "2024-10-21")
-    return Settings(local=ep, local_detect_deployment="d", local_answer_deployment="a",
-                    local_vision_deployment="v", transcription_model="small", cloud=ep,
-                    cloud_models=CLOUD_MODELS, gateway_keys=frozenset({GATEWAY_KEY, OTHER_KEY}), ner_enabled=False,
-                    ner_model="none", ner_threshold=0.4, guard_ner_threshold=0.5, policy_path=config_dir / "policy.json",
-                    dictionary_dir=config_dir / "dictionaries", allowlist_path=config_dir / "allowlist.json",
-                    db_path=tmp_path / "audit.db", release_id="test", admin_keys=frozenset({ADMIN_KEY}),
-                    uploads_dir=tmp_path / "uploads", workspace_dir=tmp_path / "workspace")
+    return Settings(
+        local=ep,
+        local_detect_deployment="d",
+        local_answer_deployment="a",
+        local_vision_deployment="v",
+        transcription_model="small",
+        cloud=ep,
+        cloud_models=CLOUD_MODELS,
+        gateway_keys=frozenset({GATEWAY_KEY, OTHER_KEY}),
+        ner_enabled=False,
+        ner_model="none",
+        ner_threshold=0.4,
+        guard_ner_threshold=0.5,
+        policy_path=config_dir / "policy.json",
+        dictionary_dir=config_dir / "dictionaries",
+        allowlist_path=config_dir / "allowlist.json",
+        db_path=tmp_path / "audit.db",
+        release_id="test",
+        admin_keys=frozenset({ADMIN_KEY}),
+        uploads_dir=tmp_path / "uploads",
+        workspace_dir=tmp_path / "workspace",
+    )
 
 
 @pytest.fixture
@@ -166,9 +194,16 @@ def gateway(settings, fakes) -> Gateway:
     policy = Policy(settings.policy_path)
     dictionary = Dictionary(settings.dictionary_dir)
     allowlist = Allowlist(settings.allowlist_path)
-    return Gateway(settings, policy, Sanitizer(policy, dictionary, allowlist, ner, local),
-                   EgressGuard(policy, dictionary, allowlist, ner), egress, local, VaultStore(),
-                   AuditStore(settings.db_path))
+    return Gateway(
+        settings,
+        policy,
+        Sanitizer(policy, dictionary, allowlist, ner, local),
+        EgressGuard(policy, dictionary, allowlist, ner),
+        egress,
+        local,
+        VaultStore(),
+        AuditStore(settings.db_path),
+    )
 
 
 @pytest.fixture

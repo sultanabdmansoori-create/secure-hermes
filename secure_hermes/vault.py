@@ -9,6 +9,7 @@ re-masked history byte-identical across turns and retries.
 The architecture keeps this in Valkey with keys wrapped by OpenBao (ADR-8 records the change to
 an in-process store for this deliverable). ``VaultStore`` is the seam where that swap happens.
 """
+
 from __future__ import annotations
 
 import hashlib

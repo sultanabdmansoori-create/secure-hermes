@@ -21,6 +21,7 @@ A thin backend-for-frontend; the browser never sees a key:
 Not built: OIDC login (bound to 127.0.0.1), per-user Hermes runtimes, server-side chat history
 (chats live in the browser's local storage on this machine; "Temporary" chats are not kept).
 """
+
 from __future__ import annotations
 
 import json
@@ -49,15 +50,19 @@ MAX_UPLOAD = 50 * 1024 * 1024
 
 # "table" used to be in the list of things to save as a file: in the portal on 2026-11-09, "put the
 # comparison in a table" became a CSV that the model rewrote until the tool limit (ADR-23).
-AGENT_PROMPT = ("You are working inside Secure Hermes for a government entity. Values written as [TYPE_n] are "
-                "withheld locally and restored for the user; keep them exactly as written. Use your tools when the "
-                "user refers to local files. Answer in the chat by default: this portal renders Markdown, so show "
-                "tables as Markdown tables. Only when the user asks for a file to keep (for example 'save', "
-                "'export', 'as a CSV / Word / Markdown file'), write it once with write_file using just a file name "
-                "such as award-brief.md (no folders), then say its name and show the key content; change a file "
-                "again only when the user asks. Answer in the user's language.")
-CHAT_PROMPT = ("You are working inside Secure Hermes. Answer directly and concisely in the user's language, without "
-               "using tools. Values written as [TYPE_n] are withheld locally; keep them exactly as written.")
+AGENT_PROMPT = (
+    "You are working inside Secure Hermes for a government entity. Values written as [TYPE_n] are "
+    "withheld locally and restored for the user; keep them exactly as written. Use your tools when the "
+    "user refers to local files. Answer in the chat by default: this portal renders Markdown, so show "
+    "tables as Markdown tables. Only when the user asks for a file to keep (for example 'save', "
+    "'export', 'as a CSV / Word / Markdown file'), write it once with write_file using just a file name "
+    "such as award-brief.md (no folders), then say its name and show the key content; change a file "
+    "again only when the user asks. Answer in the user's language."
+)
+CHAT_PROMPT = (
+    "You are working inside Secure Hermes. Answer directly and concisely in the user's language, without "
+    "using tools. Values written as [TYPE_n] are withheld locally; keep them exactly as written."
+)
 LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
 
 
@@ -76,11 +81,13 @@ class PortalSettings:
         missing = [k for k in ("SH_HERMES_API_KEY", "SH_GATEWAY_KEYS", "SH_PORTAL_SESSION") if not os.environ.get(k)]
         if missing:
             raise RuntimeError(f"portal: missing environment variables {missing} (start it with `make up`)")
-        return cls(hermes_url=os.environ.get("SH_HERMES_API_URL", "http://127.0.0.1:8642").rstrip("/"),
-                   hermes_key=os.environ["SH_HERMES_API_KEY"],
-                   gateway_url=os.environ.get("SH_GATEWAY_URL", "http://127.0.0.1:8787").rstrip("/"),
-                   gateway_key=os.environ["SH_GATEWAY_KEYS"].split(",")[0].strip(),
-                   session=os.environ["SH_PORTAL_SESSION"])
+        return cls(
+            hermes_url=os.environ.get("SH_HERMES_API_URL", "http://127.0.0.1:8642").rstrip("/"),
+            hermes_key=os.environ["SH_HERMES_API_KEY"],
+            gateway_url=os.environ.get("SH_GATEWAY_URL", "http://127.0.0.1:8787").rstrip("/"),
+            gateway_key=os.environ["SH_GATEWAY_KEYS"].split(",")[0].strip(),
+            session=os.environ["SH_PORTAL_SESSION"],
+        )
 
 
 def _validate(body) -> list[dict]:
@@ -90,8 +97,11 @@ def _validate(body) -> list[dict]:
         raise HTTPException(422, f"messages must be a list of 1-{MAX_MESSAGES} turns")
     clean = []
     for m in messages:
-        if (not isinstance(m, dict) or m.get("role") not in ("user", "assistant")
-                or not isinstance(m.get("content"), str)):
+        if (
+            not isinstance(m, dict)
+            or m.get("role") not in ("user", "assistant")
+            or not isinstance(m.get("content"), str)
+        ):
             raise HTTPException(422, "each message needs role user|assistant and string content")
         if len(m["content"]) > MAX_CHARS:
             raise HTTPException(413, f"a message is longer than {MAX_CHARS:,} characters")
@@ -113,8 +123,15 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
             await http.aclose()
 
     app = FastAPI(title="Secure Hermes portal", version="0.2.0", docs_url=None, redoc_url=None, lifespan=lifespan)
-    gw_auth = {"Authorization": f"Bearer {cfg.gateway_key}"}
+    _page_routes(app)
+    _status_routes(app, cfg, http)
+    _gateway_routes(app, cfg, http)
+    _chat_route(app, cfg, http)
+    _library_routes(app, cfg)
+    return app
 
+
+def _page_routes(app: FastAPI) -> None:
     @app.get("/")
     async def index():
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-store"})
@@ -126,6 +143,8 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
             raise HTTPException(404, "not found")
         return FileResponse(STATIC / name, media_type=_ASSETS[name], headers={"Cache-Control": "no-store"})
 
+
+def _status_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> None:
     @app.get("/api/health")
     async def health():
         out = {"session": cfg.session, "gateway": None, "hermes": False}
@@ -146,31 +165,38 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
             cfg_models = json.loads((REPO_ROOT / "config" / "models.json").read_text())
         except (OSError, ValueError):
             cfg_models = {"cloud": [], "local": {}}
-        return {"cloud": [m["name"] for m in cfg_models.get("cloud", [])],
-                "local": cfg_models.get("local", {}).get("answer"), "local_provider": "Core42 (UAE)",
-                "cloud_provider": "Azure AI Foundry"}
+        return {
+            "cloud": [m["name"] for m in cfg_models.get("cloud", [])],
+            "local": cfg_models.get("local", {}).get("answer"),
+            "local_provider": "Core42 (UAE)",
+            "cloud_provider": "Azure AI Foundry",
+        }
 
+
+async def _from_gateway(http: httpx.AsyncClient, cfg: PortalSettings, path: str, since: float) -> dict:
+    """GET one of the gateway's per-session views, with the gateway key the browser never sees."""
+    try:
+        r = await http.get(
+            f"{cfg.gateway_url}/admin/sessions/{cfg.session}/{path}",
+            params={"since": since},
+            headers={"Authorization": f"Bearer {cfg.gateway_key}"},
+            timeout=10,
+        )
+    except httpx.HTTPError as exc:
+        raise HTTPException(502, f"gateway unreachable: {type(exc).__name__}") from exc
+    if r.status_code != 200:
+        raise HTTPException(502, f"gateway returned HTTP {r.status_code}")
+    return r.json()
+
+
+def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> None:
     @app.get("/api/receipts")
     async def receipts(since: float = 0.0):
-        try:
-            r = await http.get(f"{cfg.gateway_url}/admin/sessions/{cfg.session}/requests", params={"since": since},
-                               headers=gw_auth, timeout=10)
-        except httpx.HTTPError as exc:
-            raise HTTPException(502, f"gateway unreachable: {type(exc).__name__}") from exc
-        if r.status_code != 200:
-            raise HTTPException(502, f"gateway returned HTTP {r.status_code}")
-        return JSONResponse(r.json())
+        return JSONResponse(await _from_gateway(http, cfg, "requests", since))
 
     @app.get("/api/thinking")
     async def thinking(since: float = 0.0):
-        try:
-            r = await http.get(f"{cfg.gateway_url}/admin/sessions/{cfg.session}/thinking", params={"since": since},
-                               headers=gw_auth, timeout=10)
-        except httpx.HTTPError as exc:
-            raise HTTPException(502, f"gateway unreachable: {type(exc).__name__}") from exc
-        if r.status_code != 200:
-            raise HTTPException(502, f"gateway returned HTTP {r.status_code}")
-        return JSONResponse(r.json(), headers={"Cache-Control": "no-store"})
+        return JSONResponse(await _from_gateway(http, cfg, "thinking", since), headers={"Cache-Control": "no-store"})
 
     @app.post("/api/upload")
     async def upload(request: Request):
@@ -185,13 +211,30 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
         if not files:
             raise HTTPException(400, "no files")
         try:
-            r = await http.post(f"{cfg.gateway_url}/v1/documents", files=files, headers=gw_auth, timeout=600)
+            r = await http.post(
+                f"{cfg.gateway_url}/v1/documents",
+                files=files,
+                headers={"Authorization": f"Bearer {cfg.gateway_key}"},
+                timeout=600,
+            )
         except httpx.HTTPError as exc:
             raise HTTPException(502, f"document service unreachable: {type(exc).__name__}") from exc
         if r.status_code != 200:
             raise HTTPException(502, f"document service returned HTTP {r.status_code}")
         return JSONResponse(r.json())
 
+
+def _system_prompt(body: dict, conversation: str | None) -> str:
+    """The portal's system prompt for a turn: mode, Sovereign marker, and the chat's session marker."""
+    system = CHAT_PROMPT if body.get("mode") == "chat" else AGENT_PROMPT
+    if body.get("sovereign"):
+        system = f"{LOCAL_ONLY_MARKER}\n{system}"
+    if conversation:  # the gateway's session for this chat (ADR-26); removed before classification
+        system = f"{CONVERSATION_MARKER.format(conversation)}\n{system}"
+    return system
+
+
+def _chat_route(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> None:
     @app.post("/api/chat")
     async def chat(request: Request):
         try:
@@ -202,14 +245,13 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
         conversation = body.get("conversation")
         if conversation is not None and not (isinstance(conversation, str) and CONVERSATION_ID_RE.match(conversation)):
             raise HTTPException(422, "conversation must be 1-64 letters, digits or hyphens")
-        system = CHAT_PROMPT if body.get("mode") == "chat" else AGENT_PROMPT
-        if body.get("sovereign"):
-            system = f"{LOCAL_ONLY_MARKER}\n{system}"
-        if conversation:  # the gateway's session for this chat (ADR-26); removed before classification
-            system = f"{CONVERSATION_MARKER.format(conversation)}\n{system}"
-        return StreamingResponse(_relay(http, cfg, [{"role": "system", "content": system}, *messages], conversation),
-                                 media_type="text/event-stream", headers={"Cache-Control": "no-store"})
+        turn = [{"role": "system", "content": _system_prompt(body, conversation)}, *messages]
+        return StreamingResponse(
+            _relay(http, cfg, turn, conversation), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+        )
 
+
+def _library_routes(app: FastAPI, cfg: PortalSettings) -> None:
     @app.get("/api/library")
     async def library_list():
         """Files Hermes created in its workspace, newest first (hidden files are never listed)."""
@@ -219,8 +261,16 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
             rel = path.relative_to(root)
             if path.is_file() and not any(part.startswith(".") for part in rel.parts):
                 st = path.stat()
-                items.append({"name": path.name, "path": str(rel), "format": path.suffix.lstrip(".").lower() or "file",
-                              "size": st.st_size, "created_at": st.st_mtime, "url": f"/api/library/file?path={rel}"})
+                items.append(
+                    {
+                        "name": path.name,
+                        "path": str(rel),
+                        "format": path.suffix.lstrip(".").lower() or "file",
+                        "size": st.st_size,
+                        "created_at": st.st_mtime,
+                        "url": f"/api/library/file?path={rel}",
+                    }
+                )
         items.sort(key=lambda i: i["created_at"], reverse=True)
         return {"items": items[:500]}
 
@@ -228,13 +278,15 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
     async def library_file(path: str):
         root = cfg.workspace.resolve()
         target = (root / path).resolve()
-        if (root not in target.parents or not target.is_file()
-                or any(p.startswith(".") for p in target.relative_to(root).parts)):
+        if (
+            root not in target.parents
+            or not target.is_file()
+            or any(p.startswith(".") for p in target.relative_to(root).parts)
+        ):
             raise HTTPException(404, "not found")
-        return FileResponse(target, media_type=mimetypes.guess_type(target.name)[0] or "application/octet-stream",
-                            filename=target.name)
-
-    return app
+        return FileResponse(
+            target, media_type=mimetypes.guess_type(target.name)[0] or "application/octet-stream", filename=target.name
+        )
 
 
 def _event(payload: dict) -> str:
@@ -246,22 +298,27 @@ _TOOL_FIELDS = ("tool", "emoji", "label", "toolCallId", "status")
 
 _STOPPED = {
     "SH_TOOL_LIMIT": "The agent reached its tool-call limit for this turn before it answered. Nothing more was "
-                     "sent outside. Ask again, or narrow the request.",
+    "sent outside. Ask again, or narrow the request.",
     "SH_INPUT_TOO_LARGE": "This conversation is now too long for one model call. Start a new chat, or attach less.",
     "SH_LOCAL_ONLY_UNAVAILABLE": "This turn has to be answered locally, but the local model is unavailable. Nothing "
-                                 "was sent outside. Try again shortly.",
+    "was sent outside. Try again shortly.",
     "SH_POLICY_BLOCK": "Policy blocks this request. Nothing was sent outside.",
 }
 
 
-async def _why_empty(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], since: float,
-                     conversation: str | None = None) -> str:
+async def _why_empty(
+    http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], since: float, conversation: str | None = None
+) -> str:
     """Explain a turn that ended without text. Hermes's streaming API reports an agent error as an
     ordinary empty answer, so the reason is read from the gateway's receipts for this conversation."""
     sub = conversation_session(cfg.session, messages, conversation)
     try:
-        r = await http.get(f"{cfg.gateway_url}/admin/sessions/{cfg.session}/requests", params={"since": since - 1},
-                           headers={"Authorization": f"Bearer {cfg.gateway_key}"}, timeout=10)
+        r = await http.get(
+            f"{cfg.gateway_url}/admin/sessions/{cfg.session}/requests",
+            params={"since": since - 1},
+            headers={"Authorization": f"Bearer {cfg.gateway_key}"},
+            timeout=10,
+        )
         recs = [x for x in r.json().get("requests", []) if x.get("session_id") in (None, sub)]
     except (httpx.HTTPError, ValueError):
         recs = []
@@ -280,8 +337,12 @@ async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[di
     yield _event({"started": started})
     body = {"model": "hermes-agent", "stream": True, "messages": messages}
     try:
-        async with http.stream("POST", f"{cfg.hermes_url}/v1/chat/completions", json=body,
-                               headers={"Authorization": f"Bearer {cfg.hermes_key}"}) as r:
+        async with http.stream(
+            "POST",
+            f"{cfg.hermes_url}/v1/chat/completions",
+            json=body,
+            headers={"Authorization": f"Bearer {cfg.hermes_key}"},
+        ) as r:
             if r.status_code != 200:
                 detail = (await r.aread()).decode("utf-8", "replace")[:300]
                 yield _event({"error": f"Hermes returned HTTP {r.status_code}", "detail": detail})

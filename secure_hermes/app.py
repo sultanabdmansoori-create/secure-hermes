@@ -11,6 +11,7 @@ GET  /healthz, /readyz           liveness; readiness of NER, local model and pol
 
 Sessions are scoped by the client key and split per conversation (secure_hermes.sessions, ADR-26).
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -54,28 +55,45 @@ def build_gateway(settings: Settings) -> Gateway:
     dictionary = Dictionary(settings.dictionary_dir)
     allowlist = Allowlist(settings.allowlist_path)
     ner = GlinerDetector(settings.ner_model, settings.ner_threshold) if settings.ner_enabled else DisabledNer()
-    local = LocalModel(settings.local, settings.local_detect_deployment, settings.local_answer_deployment,
-                       settings.local_timeout_s)
-    egress = CloudEgress(settings.cloud, settings.cloud_models, connect_s=settings.egress_connect_s,
-                         first_token_s=settings.egress_first_token_s, total_s=settings.egress_total_s)
-    documents = DocumentService(policy, ImageReader(settings.local, settings.local_vision_deployment),
-                                Transcriber(settings.transcription_model))
-    return Gateway(settings, policy, Sanitizer(policy, dictionary, allowlist, ner, local),
-                   EgressGuard(policy, dictionary, allowlist, ner, settings.guard_ner_threshold), egress, local,
-                   VaultStore(settings.vault_ttl_s), AuditStore(settings.db_path), documents)
+    local = LocalModel(
+        settings.local, settings.local_detect_deployment, settings.local_answer_deployment, settings.local_timeout_s
+    )
+    egress = CloudEgress(
+        settings.cloud,
+        settings.cloud_models,
+        connect_s=settings.egress_connect_s,
+        first_token_s=settings.egress_first_token_s,
+        total_s=settings.egress_total_s,
+    )
+    documents = DocumentService(
+        policy, ImageReader(settings.local, settings.local_vision_deployment), Transcriber(settings.transcription_model)
+    )
+    return Gateway(
+        settings,
+        policy,
+        Sanitizer(policy, dictionary, allowlist, ner, local),
+        EgressGuard(policy, dictionary, allowlist, ner, settings.guard_ner_threshold),
+        egress,
+        local,
+        VaultStore(settings.vault_ttl_s),
+        AuditStore(settings.db_path),
+        documents,
+    )
 
 
 def create_app(gateway: Gateway | None = None, settings: Settings | None = None) -> FastAPI:
-    state: dict = {}
+    """The gateway's HTTP app. The gateway is built in the lifespan (or injected, for tests)."""
+    access = _Access()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         gw = gateway or build_gateway(settings or load_settings())
-        state["gw"] = gw
+        access.gateway = gw
         await asyncio.to_thread(gw.sanitizer.ner.load)  # load GLiNER before taking traffic
         purge = asyncio.create_task(_purge_loop(gw))
-        log.info("Secure Hermes gateway ready (release %s, policy %s)", gw.settings.release_id,
-                 gw.policy.current().version)
+        log.info(
+            "Secure Hermes gateway ready (release %s, policy %s)", gw.settings.release_id, gw.policy.current().version
+        )
         try:
             yield
         finally:
@@ -88,38 +106,76 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
 
     app = FastAPI(title="Secure Hermes gateway", version="0.1.0", lifespan=lifespan)
 
-    def gw() -> Gateway:
-        return state["gw"]
-
-    def bearer(request: Request) -> str:
-        header = request.headers.get("authorization", "")
-        return header[7:].strip() if header.lower().startswith("bearer ") else ""
-
-    def client_owner(request: Request) -> str:
-        """The caller's owner id if it holds a gateway (runtime) key; else a 401."""
-        key = bearer(request)
-        if not (key and any(hmac.compare_digest(key, k) for k in gw().settings.gateway_keys)):
-            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
-        return owner_of(key)
-
-    def session_param(session_id: str) -> str:
-        if not _SESSION_RE.match(session_id):
-            raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
-        return session_id
-
     @app.exception_handler(GatewayError)
     async def _gateway_error(_: Request, exc: GatewayError):
         return JSONResponse(exc.body(), status_code=exc.status)
 
+    _health_routes(app, access)
+    _session_routes(app, access)
+    _document_routes(app, access)
+    _operator_routes(app, access)
+    _chat_routes(app, access)
+    return app
+
+
+class _Access:
+    """The running gateway and who is calling: runtime keys (owners of sessions) and operator keys."""
+
+    gateway: Gateway | None = None
+
+    def gw(self) -> Gateway:
+        if self.gateway is None:
+            raise RuntimeError("the gateway is built in the app lifespan; use the app inside it")
+        return self.gateway
+
+    @staticmethod
+    def bearer(request: Request) -> str:
+        header = request.headers.get("authorization", "")
+        return header[7:].strip() if header.lower().startswith("bearer ") else ""
+
+    def client_owner(self, request: Request) -> str:
+        """The caller's owner id if it holds a gateway (runtime) key; else a 401."""
+        key = self.bearer(request)
+        if not (key and any(hmac.compare_digest(key, k) for k in self.gw().settings.gateway_keys)):
+            raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
+        return owner_of(key)
+
+    def require_operator(self, request: Request) -> None:
+        """A runtime key is refused: the agent holding it runs tools (ADR-26)."""
+        key, admin = self.bearer(request), self.gw().settings.admin_keys
+        if not admin:
+            raise GatewayError(
+                403,
+                "SH_ADMIN_DISABLED",
+                "set SH_ADMIN_KEYS to allow a kill-switch reset over HTTP; restarting the gateway also resets it",
+                type_="permission_error",
+            )
+        if not (key and any(hmac.compare_digest(key, k) for k in admin)):
+            raise GatewayError(
+                403, "SH_FORBIDDEN", "an operator key (SH_ADMIN_KEYS) is required", type_="permission_error"
+            )
+
+
+def _session_param(session_id: str) -> str:
+    if not _SESSION_RE.match(session_id):
+        raise GatewayError(400, "SH_SESSION_REQUIRED", "invalid session id", type_="invalid_request_error")
+    return session_id
+
+
+def _health_routes(app: FastAPI, access: _Access) -> None:
     @app.get("/healthz")
     async def healthz():
         return {"status": "ok"}
 
     @app.get("/readyz")
     async def readyz():
-        g = gw()
-        checks = {"ner": bool(getattr(g.sanitizer.ner, "ready", False)), "policy": True,
-                  "local_model": await g.local.health(), "kill_switch_tripped": g.kill_switch_tripped}
+        g = access.gw()
+        checks = {
+            "ner": bool(getattr(g.sanitizer.ner, "ready", False)),
+            "policy": True,
+            "local_model": await g.local.health(),
+            "kill_switch_tripped": g.kill_switch_tripped,
+        }
         try:
             g.policy.current()
         except Exception:  # noqa: BLE001 - any policy load error means not ready
@@ -130,15 +186,17 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
     @app.get("/v1/models")
     @app.get("/s/{path_session}/v1/models")
     async def models(request: Request, path_session: str = ""):
-        client_owner(request)
+        access.client_owner(request)
         return {"object": "list", "data": [{"id": MODEL_ID, "object": "model", "owned_by": "secure-hermes"}]}
 
+
+def _session_routes(app: FastAPI, access: _Access) -> None:
     @app.get("/admin/sessions/{session_id}/requests")
     async def session_requests(session_id: str, request: Request, since: float = 0.0):
         """Privacy receipt for a session: levels, decisions, span counts, cost, and the masked
         text that left (never originals). For the portal; only the caller's own sessions."""
-        owner = client_owner(request)
-        records = gw().session_receipts(scoped(owner, session_param(session_id)), since)
+        owner = access.client_owner(request)
+        records = access.gw().session_receipts(scoped(owner, _session_param(session_id)), since)
         for r in records:
             r["session_id"] = unscoped(owner, r["session_id"]) if r.get("session_id") else r.get("session_id")
         return {"session_id": session_id, "requests": records}
@@ -148,94 +206,119 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         """The cloud model's reasoning summaries for a session, restored locally (ADR-21). Real
         values, so kept apart from the content-free receipts; for the portal; only the caller's own
         sessions."""
-        owner = client_owner(request)
-        return {"session_id": session_id,
-                "thinking": gw().session_thinking(scoped(owner, session_param(session_id)), since)}
+        owner = access.client_owner(request)
+        return {
+            "session_id": session_id,
+            "thinking": access.gw().session_thinking(scoped(owner, _session_param(session_id)), since),
+        }
 
+
+def _document_routes(app: FastAPI, access: _Access) -> None:
     @app.post("/v1/documents")
     async def documents(request: Request):
-        """sh-docs (interface I2): read uploaded files into labelled text, locally. Nothing is stored
-        and nothing goes to the cloud model; the caller puts the returned text into the conversation, where it is
-        masked like any other text."""
-        client_owner(request)
-        if gw().documents is None:
+        """sh-docs (interface I2): read uploaded files into labelled text, locally. Nothing is
+        stored and nothing goes to the cloud model; the caller puts the returned text into the
+        conversation, where it is masked like any other text."""
+        access.client_owner(request)
+        service = access.gw().documents
+        if service is None:
             raise GatewayError(503, "SH_DOCS_DISABLED", "the document service is not configured")
         form = await request.form()
         files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
         if not files:
-            raise GatewayError(400, "SH_NO_FILES", "send one or more files in the 'files' field",
-                               type_="invalid_request_error")
-        limit = gw().documents.limits().max_bytes
+            raise GatewayError(
+                400, "SH_NO_FILES", "send one or more files in the 'files' field", type_="invalid_request_error"
+            )
+        limit = service.limits().max_bytes
         results = []
         for f in files[:10]:
             data = await f.read(limit + 1)
             try:
                 if len(data) > limit:
-                    raise AttachmentError(413, "SH_DOC_TOO_LARGE",
-                                          f"{f.filename}: over the {limit // 1_000_000} MB limit")
-                att = await gw().documents.ingest_cached(f.filename or "upload", data)
+                    raise AttachmentError(
+                        413, "SH_DOC_TOO_LARGE", f"{f.filename}: over the {limit // 1_000_000} MB limit"
+                    )
+                att = await service.ingest_cached(f.filename or "upload", data)
                 results.append({**att.summary(), "text": render(att)})
             except AttachmentError as exc:
                 results.append({"name": f.filename, "error": {"code": exc.code, "message": exc.message}})
         return {"documents": results}
 
+
+def _operator_routes(app: FastAPI, access: _Access) -> None:
     @app.post("/admin/kill-switch/reset")
     async def reset_kill_switch(request: Request):
         """Operator only: a runtime key is refused, because the agent holding it runs tools and
         could otherwise switch egress back on after a leak tripped the switch (ADR-26)."""
-        key, admin = bearer(request), gw().settings.admin_keys
-        if not admin:
-            raise GatewayError(403, "SH_ADMIN_DISABLED", "set SH_ADMIN_KEYS to allow a kill-switch reset over HTTP; "
-                               "restarting the gateway also resets it", type_="permission_error")
-        if not (key and any(hmac.compare_digest(key, k) for k in admin)):
-            raise GatewayError(403, "SH_FORBIDDEN", "an operator key (SH_ADMIN_KEYS) is required",
-                               type_="permission_error")
-        gw().reset_kill_switch()
+        access.require_operator(request)
+        access.gw().reset_kill_switch()
         return {"kill_switch_tripped": False}
 
+
+def _client_session(request: Request, path_session: str) -> tuple[str, bool]:
+    """The session id the client named, and whether it came in the X-SH-Session header.
+
+    The architecture pins the session with Hermes' session_affinity_header (v0.22.5). The installed
+    Hermes v0.14 has no such option but keeps a query string on base_url for its main calls, so
+    ?sh_session=<id> is accepted (ADR-13). Its auxiliary client (vision, compression) drops the
+    query string, so the session may also be the first path segment: /s/<id>/v1/... (ADR-24).
+    """
+    header_session = request.headers.get("x-sh-session")
+    session_id = header_session or path_session or request.query_params.get("sh_session", "")
+    if not _SESSION_RE.match(session_id) or len(session_id) > 100:
+        raise GatewayError(
+            400,
+            "SH_SESSION_REQUIRED",
+            "a session id is required: X-SH-Session header or ?sh_session= on the base URL",
+            type_="invalid_request_error",
+        )
+    return session_id, bool(header_session)
+
+
+async def _json_body(request: Request) -> dict:
+    try:
+        body = await request.json()
+    except json.JSONDecodeError as exc:
+        raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error") from exc
+    if not isinstance(body, dict):
+        raise GatewayError(400, "SH_BAD_JSON", "request body must be a JSON object", type_="invalid_request_error")
+    return body
+
+
+def _chat_routes(app: FastAPI, access: _Access) -> None:
     @app.post("/v1/chat/completions")
     @app.post("/s/{path_session}/v1/chat/completions")
     async def chat_completions(request: Request, path_session: str = ""):
-        owner = client_owner(request)
-        # The architecture pins the session with Hermes' session_affinity_header (v0.22.5). The
-        # installed Hermes v0.14 has no such option but keeps a query string on base_url for its main
-        # calls, so ?sh_session=<id> is accepted (ADR-13). Its auxiliary client (vision, compression)
-        # drops the query string, so the session may also be the first path segment:
-        # /s/<id>/v1/chat/completions (ADR-24).
-        header_session = request.headers.get("x-sh-session")
-        session_id = header_session or path_session or request.query_params.get("sh_session", "")
-        if not _SESSION_RE.match(session_id) or len(session_id) > 100:
-            raise GatewayError(400, "SH_SESSION_REQUIRED", "a session id is required: X-SH-Session header "
-                               "or ?sh_session= on the base URL", type_="invalid_request_error")
-        try:
-            body = await request.json()
-        except json.JSONDecodeError as exc:
-            raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error") from exc
-        if not isinstance(body, dict):
-            raise GatewayError(400, "SH_BAD_JSON", "request body must be a JSON object", type_="invalid_request_error")
+        owner = access.client_owner(request)
+        session_id, from_header = _client_session(request, path_session)
+        body = await _json_body(request)
         conversation = take_conversation_marker(body.get("messages"))  # removed before anything reads them
-        if not header_session:
+        if not from_header:
             session_id = conversation_session(session_id, body.get("messages"), conversation)
-        session_id = scoped(owner, session_id)
-
-        turn = await gw().prepare(body, session_id, request.headers.get("x-sh-turn"))
-        events = gw().execute(turn)
+        gw = access.gw()
+        turn = await gw.prepare(body, scoped(owner, session_id), request.headers.get("x-sh-turn"))
+        events = gw.execute(turn)
         first = await events.__anext__()  # errors before the first event become HTTP errors
         headers = {"x-sh-request-id": turn.request_id, "x-sh-lane": turn.lane, "x-sh-level": turn.level.name}
         if body.get("stream"):
             include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
-            return StreamingResponse(_sse(turn, first, events, include_usage), media_type="text/event-stream",
-                                     headers=headers)
+            return StreamingResponse(
+                _sse(turn, first, events, include_usage), media_type="text/event-stream", headers=headers
+            )
         return JSONResponse(await _collect(turn, first, events), headers=headers)
-
-    return app
 
 
 # ---------------------------------------------------------------- response rendering
 
+
 def _chunk(turn: PreparedTurn, model: str, delta: dict, finish: str | None = None) -> str:
-    payload = {"id": f"chatcmpl-{turn.request_id}", "object": "chat.completion.chunk", "created": int(time.time()),
-               "model": model, "choices": [{"index": 0, "delta": delta, "finish_reason": finish}]}
+    payload = {
+        "id": f"chatcmpl-{turn.request_id}",
+        "object": "chat.completion.chunk",
+        "created": int(time.time()),
+        "model": model,
+        "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
+    }
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
@@ -256,22 +339,49 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool):
             elif isinstance(ev, ReasonOut):  # Hermes reads reasoning_content as the model's thinking
                 yield _chunk(turn, model, {"reasoning_content": ev.text})
             elif isinstance(ev, ToolOut):
-                yield _chunk(turn, model, {"tool_calls": [{"index": tool_index, "id": ev.id, "type": "function",
-                                                           "function": {"name": ev.name, "arguments": ev.arguments}}]})
+                yield _chunk(
+                    turn,
+                    model,
+                    {
+                        "tool_calls": [
+                            {
+                                "index": tool_index,
+                                "id": ev.id,
+                                "type": "function",
+                                "function": {"name": ev.name, "arguments": ev.arguments},
+                            }
+                        ]
+                    },
+                )
                 tool_index += 1
             elif isinstance(ev, StreamFailed):
-                err = {"error": {"type": "provider_error", "code": ev.code, "message": ev.message,
-                                 "request_id": turn.request_id}}
+                err = {
+                    "error": {
+                        "type": "provider_error",
+                        "code": ev.code,
+                        "message": ev.message,
+                        "request_id": turn.request_id,
+                    }
+                }
                 yield f"data: {json.dumps(err)}\n\n"
                 break
             elif isinstance(ev, Done):
                 model = ev.model
                 yield _chunk(turn, model, {}, ev.finish_reason)
                 if include_usage:
-                    usage = {"prompt_tokens": ev.input_tokens, "completion_tokens": ev.output_tokens,
-                             "total_tokens": ev.input_tokens + ev.output_tokens}
-                    chunk = {"id": f"chatcmpl-{turn.request_id}", "object": "chat.completion.chunk",
-                             "created": int(time.time()), "model": model, "choices": [], "usage": usage}
+                    usage = {
+                        "prompt_tokens": ev.input_tokens,
+                        "completion_tokens": ev.output_tokens,
+                        "total_tokens": ev.input_tokens + ev.output_tokens,
+                    }
+                    chunk = {
+                        "id": f"chatcmpl-{turn.request_id}",
+                        "object": "chat.completion.chunk",
+                        "created": int(time.time()),
+                        "model": model,
+                        "choices": [],
+                        "usage": usage,
+                    }
                     yield "data: " + json.dumps(chunk) + "\n\n"
     except GatewayError as exc:  # e.g. local model failed after a provider fallback
         yield f"data: {json.dumps(exc.body())}\n\n"
@@ -294,8 +404,9 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
         elif isinstance(ev, ToolOut):
             calls.append({"id": ev.id, "type": "function", "function": {"name": ev.name, "arguments": ev.arguments}})
         elif isinstance(ev, StreamFailed):
-            raise GatewayError(502, ev.code, ev.message, type_="provider_error", retryable=True,
-                               request_id=turn.request_id)
+            raise GatewayError(
+                502, ev.code, ev.message, type_="provider_error", retryable=True, request_id=turn.request_id
+            )
         elif isinstance(ev, Done):
             done = ev
     message: dict = {"role": "assistant", "content": "".join(text) or None}
@@ -303,20 +414,29 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
         message["tool_calls"] = calls
     if thinking:
         message["reasoning_content"] = "".join(thinking)
-    return {"id": f"chatcmpl-{turn.request_id}", "object": "chat.completion", "created": int(time.time()),
-            "model": done.model if done else MODEL_ID,
-            "choices": [{"index": 0, "message": message, "finish_reason": done.finish_reason if done else "stop"}],
-            "usage": {"prompt_tokens": done.input_tokens if done else 0,
-                      "completion_tokens": done.output_tokens if done else 0,
-                      "total_tokens": (done.input_tokens + done.output_tokens) if done else 0}}
+    return {
+        "id": f"chatcmpl-{turn.request_id}",
+        "object": "chat.completion",
+        "created": int(time.time()),
+        "model": done.model if done else MODEL_ID,
+        "choices": [{"index": 0, "message": message, "finish_reason": done.finish_reason if done else "stop"}],
+        "usage": {
+            "prompt_tokens": done.input_tokens if done else 0,
+            "completion_tokens": done.output_tokens if done else 0,
+            "total_tokens": (done.input_tokens + done.output_tokens) if done else 0,
+        },
+    }
 
 
 def purge_once(gw: Gateway) -> dict[str, int]:
     """One round of the retention jobs (NFR7): vaults and uploads after 24 h, request metadata
     after 30 days, Hermes's workspace files after 30 days without change."""
-    counts = {"vaults": gw.vaults.purge_expired(), "requests": gw.audit.purge(),
-              "uploads": purge_older_than(gw.settings.uploads_dir, UPLOADS_TTL_S),
-              "workspace": purge_older_than(gw.settings.workspace_dir, WORKSPACE_TTL_S)}
+    counts = {
+        "vaults": gw.vaults.purge_expired(),
+        "requests": gw.audit.purge(),
+        "uploads": purge_older_than(gw.settings.uploads_dir, UPLOADS_TTL_S),
+        "workspace": purge_older_than(gw.settings.workspace_dir, WORKSPACE_TTL_S),
+    }
     gw.prune_sent()
     if any(counts.values()):
         log.info("retention purge: %s", counts)
@@ -335,8 +455,9 @@ def main() -> None:  # pragma: no cover - CLI entry point
 
     import uvicorn
 
-    logging.basicConfig(level=os.environ.get("SH_LOG_LEVEL", "INFO"),
-                        format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    logging.basicConfig(
+        level=os.environ.get("SH_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s"
+    )
     uvicorn.run(create_app(), host=os.environ.get("SH_HOST", "127.0.0.1"), port=int(os.environ.get("SH_PORT", "8787")))
 
 

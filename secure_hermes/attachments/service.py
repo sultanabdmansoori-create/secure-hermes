@@ -11,6 +11,7 @@ The rendered block starts with ``[[SH-LABEL:LEVEL]]`` when the document carries 
 visual floor, so the gateway's deterministic label rule raises the turn's level. Nothing here
 calls the cloud; the text is masked by the normal pipeline before anything leaves.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -41,20 +42,37 @@ from .vision import ELEMENTS, ImageReader, ImageText, ImageUnreadable
 log = logging.getLogger(__name__)
 
 _EXTRACTORS = {
-    "pdf": ex_mod.extract_pdf, "docx": ex_mod.extract_docx, "pptx": ex_mod.extract_pptx, "xlsx": ex_mod.extract_xlsx,
-    "epub": ex_mod.extract_epub, "email": ex_mod.extract_email, "msg": ex_mod.extract_msg,
-    "sqlite": ex_mod.extract_sqlite, "parquet": ex_mod.extract_parquet, "csv": ex_mod.extract_csv,
-    "json": ex_mod.extract_json, "html": ex_mod.extract_html, "xml": ex_mod.extract_xml, "text": ex_mod.extract_text,
+    "pdf": ex_mod.extract_pdf,
+    "docx": ex_mod.extract_docx,
+    "pptx": ex_mod.extract_pptx,
+    "xlsx": ex_mod.extract_xlsx,
+    "epub": ex_mod.extract_epub,
+    "email": ex_mod.extract_email,
+    "msg": ex_mod.extract_msg,
+    "sqlite": ex_mod.extract_sqlite,
+    "parquet": ex_mod.extract_parquet,
+    "csv": ex_mod.extract_csv,
+    "json": ex_mod.extract_json,
+    "html": ex_mod.extract_html,
+    "xml": ex_mod.extract_xml,
+    "text": ex_mod.extract_text,
 }
-_ELEMENT_WORDS = {"faces": "faces", "signatures": "signatures", "stamps_or_seals": "stamps or seals",
-                  "logos_or_emblems": "logos or emblems", "identity_documents": "identity documents",
-                  "licence_plates": "licence plates", "handwriting": "handwriting"}
+_ELEMENT_WORDS = {
+    "faces": "faces",
+    "signatures": "signatures",
+    "stamps_or_seals": "stamps or seals",
+    "logos_or_emblems": "logos or emblems",
+    "identity_documents": "identity documents",
+    "licence_plates": "licence plates",
+    "handwriting": "handwriting",
+}
 MAX_DEPTH = 2
 
 
 class DocumentService:
-    def __init__(self, policy: Policy, reader: ImageReader, transcriber: Transcriber | None = None,
-                 cache_size: int = 128):
+    def __init__(
+        self, policy: Policy, reader: ImageReader, transcriber: Transcriber | None = None, cache_size: int = 128
+    ):
         self.policy = policy
         self.reader = reader
         self.transcriber = transcriber or Transcriber()
@@ -82,8 +100,11 @@ class DocumentService:
     async def ingest(self, name: str, data: bytes, depth: int = 0) -> Attachment:
         limits = self.limits()
         if len(data) > limits.max_bytes:
-            raise AttachmentError(413, "SH_DOC_TOO_LARGE",
-                                  f"{name}: {len(data) / 1e6:.1f} MB is over the {limits.max_bytes / 1e6:.0f} MB limit")
+            raise AttachmentError(
+                413,
+                "SH_DOC_TOO_LARGE",
+                f"{name}: {len(data) / 1e6:.1f} MB is over the {limits.max_bytes / 1e6:.0f} MB limit",
+            )
         t0 = time.perf_counter()
         kind = sniff(name, data)
         att = Attachment(name=name, kind=kind, sha256=sha256(data), size=len(data))
@@ -139,8 +160,14 @@ class DocumentService:
             att.warnings.append(f"text truncated to the first {limits.max_text_chars:,} characters")
             text = text[: limits.max_text_chars]
         att.text = text
-        log.info("ingested %s (%s, %d chars, %d images) in %.0f ms", kind, att.sha256[:12], len(text),
-                 att.images_read, (time.perf_counter() - t0) * 1000)
+        log.info(
+            "ingested %s (%s, %d chars, %d images) in %.0f ms",
+            kind,
+            att.sha256[:12],
+            len(text),
+            att.images_read,
+            (time.perf_counter() - t0) * 1000,
+        )
         return att
 
     # ---------------------------------------------------------------- steps
@@ -227,6 +254,7 @@ class DocumentService:
 
 
 # ---------------------------------------------------------------- rendering
+
 
 def render(att: Attachment, nested: bool = False) -> str:
     """The text block that enters the conversation (masked later by the gateway)."""

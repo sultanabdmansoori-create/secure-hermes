@@ -5,6 +5,7 @@ slide and sheet boundaries, speaker notes, headers and footers), lists embedded 
 vision step, and lists nested files (archive members, e-mail attachments) for recursive
 processing. Every size-dependent loop is capped by ``Limits``.
 """
+
 from __future__ import annotations
 
 import csv
@@ -56,6 +57,7 @@ class Extracted:
 
 
 # ---------------------------------------------------------------- shared helpers
+
 
 def decode_text(data: bytes) -> str:
     if data.startswith(b"\xef\xbb\xbf"):
@@ -128,11 +130,13 @@ def msip_labels_from_ooxml(zf: zipfile.ZipFile) -> list[tuple[str, str | None, s
                 guid = el.get("id").strip("{}").lower()
                 entry = labels.setdefault(guid, {})
                 entry.setdefault("enabled", "true" if el.get("enabled") in ("1", "true") else "false")
-    return [(guid, v.get("name"), "MSIP label") for guid, v in labels.items()
-            if v.get("enabled", "true").lower() == "true"]
+    return [
+        (guid, v.get("name"), "MSIP label") for guid, v in labels.items() if v.get("enabled", "true").lower() == "true"
+    ]
 
 
 # ---------------------------------------------------------------- PDF
+
 
 def extract_pdf(data: bytes, limits: Limits) -> Extracted:
     from pypdf import PdfReader
@@ -142,8 +146,9 @@ def extract_pdf(data: bytes, limits: Limits) -> Extracted:
     try:
         reader = PdfReader(io.BytesIO(data))
         if reader.is_encrypted and not reader.decrypt(""):
-            raise AttachmentError(422, "SH_DOC_ENCRYPTED", "the PDF is password-protected. Remove the password and "
-                                  "attach it again.")
+            raise AttachmentError(
+                422, "SH_DOC_ENCRYPTED", "the PDF is password-protected. Remove the password and attach it again."
+            )
         pages = reader.pages
         n = len(pages)
     except AttachmentError:
@@ -229,6 +234,7 @@ def _render_scans(data: bytes, pages: list[int], ex: Extracted, limits: Limits) 
 
 
 # ---------------------------------------------------------------- Office Open XML
+
 
 def extract_docx(data: bytes, limits: Limits) -> Extracted:
     from docx import Document
@@ -357,11 +363,35 @@ def extract_xlsx(data: bytes, limits: Limits) -> Extracted:
 
 # ---------------------------------------------------------------- books, web, data, text
 
+
 class _HTMLText(HTMLParser):
     """HTML to text: drops scripts and styles, keeps table rows, image alt text and link text."""
 
-    BLOCK = {"p", "div", "br", "li", "tr", "h1", "h2", "h3", "h4", "h5", "h6", "section", "article", "header",
-             "footer", "table", "ul", "ol", "blockquote", "pre", "title", "dt", "dd"}
+    BLOCK = {
+        "p",
+        "div",
+        "br",
+        "li",
+        "tr",
+        "h1",
+        "h2",
+        "h3",
+        "h4",
+        "h5",
+        "h6",
+        "section",
+        "article",
+        "header",
+        "footer",
+        "table",
+        "ul",
+        "ol",
+        "blockquote",
+        "pre",
+        "title",
+        "dt",
+        "dd",
+    }
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
@@ -432,8 +462,11 @@ def extract_epub(data: bytes, limits: Limits) -> Extracted:
         opf = SafeET.fromstring(zf.read(opf_path))
         base = os.path.dirname(opf_path)
         manifest = {el.get("id"): el.get("href") for el in opf.iter() if el.tag.endswith("item")}
-        order = [os.path.normpath(os.path.join(base, manifest[el.get("idref")])).replace("\\", "/")
-                 for el in opf.iter() if el.tag.endswith("itemref") and el.get("idref") in manifest]
+        order = [
+            os.path.normpath(os.path.join(base, manifest[el.get("idref")])).replace("\\", "/")
+            for el in opf.iter()
+            if el.tag.endswith("itemref") and el.get("idref") in manifest
+        ]
     except Exception:  # noqa: BLE001 - fall back to file order
         order = sorted(n for n in names if n.lower().endswith((".xhtml", ".html", ".htm")))
     for href in order:
@@ -483,6 +516,7 @@ def extract_text(data: bytes, limits: Limits) -> Extracted:
 
 # ---------------------------------------------------------------- databases and columnar data
 
+
 def extract_sqlite(data: bytes, limits: Limits) -> Extracted:
     """Schema plus the first rows of every table and view, from a read-only, immutable copy."""
     ex = Extracted(unit="tables")
@@ -493,8 +527,10 @@ def extract_sqlite(data: bytes, limits: Limits) -> Extracted:
         try:
             con = sqlite3.connect(f"file:{path}?mode=ro&immutable=1", uri=True)
             con.execute("PRAGMA query_only = ON")
-            objects = con.execute("SELECT name, type, sql FROM sqlite_master WHERE type IN ('table','view') "
-                                  "AND name NOT LIKE 'sqlite_%' ORDER BY type, name").fetchall()
+            objects = con.execute(
+                "SELECT name, type, sql FROM sqlite_master WHERE type IN ('table','view') "
+                "AND name NOT LIKE 'sqlite_%' ORDER BY type, name"
+            ).fetchall()
         except sqlite3.DatabaseError as exc:
             raise AttachmentError(422, "SH_DOC_UNREADABLE", "the database is damaged or encrypted") from exc
         try:
@@ -504,8 +540,9 @@ def extract_sqlite(data: bytes, limits: Limits) -> Extracted:
                     count = con.execute(f"SELECT COUNT(*) FROM {quoted}").fetchone()[0]
                     cur = con.execute(f"SELECT * FROM {quoted} LIMIT {int(limits.max_db_rows_per_table)}")
                     cols = [d[0] for d in cur.description]
-                    rows = [[f"<blob {len(v)} bytes>" if isinstance(v, bytes) else v for v in r]
-                            for r in cur.fetchall()]
+                    rows = [
+                        [f"<blob {len(v)} bytes>" if isinstance(v, bytes) else v for v in r] for r in cur.fetchall()
+                    ]
                 except sqlite3.DatabaseError as exc:
                     ex.warnings.append(f"{kind} '{name}' unreadable: {exc}")
                     continue
@@ -539,6 +576,7 @@ def extract_parquet(data: bytes, limits: Limits) -> Extracted:
 
 
 # ---------------------------------------------------------------- e-mail
+
 
 def extract_email(data: bytes, limits: Limits) -> Extracted:
     msg = email.message_from_bytes(data, policy=email.policy.default)
@@ -576,8 +614,12 @@ def extract_msg(data: bytes, limits: Limits) -> Extracted:
         return None
 
     with ole:
-        fields = [("From", prop("", "0C1A")), ("To", prop("", "0E04")), ("Cc", prop("", "0E03")),
-                  ("Subject", prop("", "0037"))]
+        fields = [
+            ("From", prop("", "0C1A")),
+            ("To", prop("", "0E04")),
+            ("Cc", prop("", "0E03")),
+            ("Subject", prop("", "0037")),
+        ]
         headers_raw = prop("", "007D") or ""
         date = re.search(r"^Date:\s*(.+)$", headers_raw, re.M)
         headers = [f"{k}: {v}" for k, v in fields if v] + ([f"Date: {date.group(1).strip()}"] if date else [])
@@ -595,6 +637,7 @@ def extract_msg(data: bytes, limits: Limits) -> Extracted:
 
 
 # ---------------------------------------------------------------- archives
+
 
 def extract_archive(kind: str, data: bytes, limits: Limits) -> Extracted:
     """Members of ZIP, TAR and gzip files, for recursive processing. Nothing is written to disk."""

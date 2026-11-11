@@ -1,4 +1,5 @@
 """NFR7 retention of the content copies on disk (secure_hermes.retention, app.purge_once)."""
+
 from __future__ import annotations
 
 import os

@@ -7,6 +7,7 @@ costs. The client speaks the Azure deployments API (``api-key`` header), which i
 exposes, and keeps the architecture's contract: one schema-constrained call at temperature 0
 that returns the level and residual spans, with confidence read from token log-probabilities.
 """
+
 from __future__ import annotations
 
 import json
@@ -83,8 +84,14 @@ _ALLOWED_MESSAGE_KEYS = {"role", "content", "name", "tool_calls", "tool_call_id"
 class LocalModel:
     """Async client for the local lane (Core42 here; vLLM in the architecture)."""
 
-    def __init__(self, endpoint: AzureEndpoint, detect_deployment: str, answer_deployment: str,
-                 timeout_s: float = 6.0, client: httpx.AsyncClient | None = None):
+    def __init__(
+        self,
+        endpoint: AzureEndpoint,
+        detect_deployment: str,
+        answer_deployment: str,
+        timeout_s: float = 6.0,
+        client: httpx.AsyncClient | None = None,
+    ):
         self._ep = endpoint
         self.detect_deployment = detect_deployment
         self.answer_deployment = answer_deployment
@@ -96,13 +103,15 @@ class LocalModel:
         await self._client.aclose()
 
     def _url(self, deployment: str) -> str:
-        return (f"{self._ep.base_url}/openai/deployments/{deployment}/chat/completions"
-                f"?api-version={self._ep.api_version}")
+        return (
+            f"{self._ep.base_url}/openai/deployments/{deployment}/chat/completions?api-version={self._ep.api_version}"
+        )
 
     async def _post(self, deployment: str, body: dict, timeout_s: float) -> dict:
         try:
-            r = await self._client.post(self._url(deployment), json=body, headers={"api-key": self._ep.api_key},
-                                        timeout=timeout_s)
+            r = await self._client.post(
+                self._url(deployment), json=body, headers={"api-key": self._ep.api_key}, timeout=timeout_s
+            )
         except httpx.HTTPError as exc:
             raise LocalModelUnavailable(f"local model unreachable: {type(exc).__name__}") from exc
         if r.status_code == 400 and "content_filter" in r.text:
@@ -116,8 +125,7 @@ class LocalModel:
     async def assess(self, text: str, already_masked: list[str]) -> Assessment:
         """One schema call: level + residual spans. Retries once on invalid output."""
         masked = json.dumps(sorted(set(already_masked))[:50], ensure_ascii=False)
-        prompt = (f"TEXT:\n<<<\n{text}\n>>>\n\nAlready masked: {masked}"
-                  f"\n\n{_TASK}")
+        prompt = f"TEXT:\n<<<\n{text}\n>>>\n\nAlready masked: {masked}\n\n{_TASK}"
         body = {
             "messages": [{"role": "system", "content": _SYSTEM}, {"role": "user", "content": prompt}],
             "temperature": 0,
@@ -125,8 +133,10 @@ class LocalModel:
             "max_tokens": 400,
             "logprobs": True,
             "top_logprobs": 5,
-            "response_format": {"type": "json_schema",
-                                "json_schema": {"name": "assessment", "strict": True, "schema": _SCHEMA}},
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "assessment", "strict": True, "schema": _SCHEMA},
+            },
         }
         last_error = "no attempt"
         for attempt in (1, 2):
@@ -147,18 +157,23 @@ class LocalModel:
         content = choice["message"]["content"]
         parsed = json.loads(content)
         level = Level.parse(parsed["level"])
-        spans = [(s["text"], s["type"]) for s in parsed.get("spans", [])[:12]
-                 if isinstance(s, dict) and s.get("type") in SPAN_TYPES and str(s.get("text", "")).strip()]
+        spans = [
+            (s["text"], s["type"])
+            for s in parsed.get("spans", [])[:12]
+            if isinstance(s, dict) and s.get("type") in SPAN_TYPES and str(s.get("text", "")).strip()
+        ]
         token_logprobs = (choice.get("logprobs") or {}).get("content") or []
         distribution = _level_distribution(content, token_logprobs, level)
         confidence = distribution[level] if distribution else _level_confidence(content, token_logprobs)
-        return Assessment(level=level, confidence=confidence, spans=spans, latency_ms=latency_ms,
-                          distribution=distribution)
+        return Assessment(
+            level=level, confidence=confidence, spans=spans, latency_ms=latency_ms, distribution=distribution
+        )
 
     # ---------------------------------------------------------------- local-only answers
 
-    async def answer(self, messages: list[dict], tools: list[dict] | None, max_tokens: int,
-                     timeout_s: float = 45.0) -> dict:
+    async def answer(
+        self, messages: list[dict], tools: list[dict] | None, max_tokens: int, timeout_s: float = 45.0
+    ) -> dict:
         """Answer the original (unmasked) request locally. Returns ``{"message", "usage", "model"}``."""
         body: dict = {"messages": [_clean_message(m) for m in messages], "max_completion_tokens": max(max_tokens, 256)}
         if tools:
@@ -166,8 +181,12 @@ class LocalModel:
         data = await self._post(self.answer_deployment, body, timeout_s)
         try:
             choice = data["choices"][0]
-            return {"message": choice["message"], "finish_reason": choice.get("finish_reason", "stop"),
-                    "usage": data.get("usage", {}), "model": data.get("model", self.answer_deployment)}
+            return {
+                "message": choice["message"],
+                "finish_reason": choice.get("finish_reason", "stop"),
+                "usage": data.get("usage", {}),
+                "model": data.get("model", self.answer_deployment),
+            }
         except (KeyError, IndexError) as exc:
             raise LocalModelInvalid("local answer had no choices") from exc
 

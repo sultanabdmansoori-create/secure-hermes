@@ -4,6 +4,7 @@ Secrets and endpoints come from environment variables (a local ``.env`` in devel
 committed). Behaviour that a reviewer should be able to read and diff (policy, model routes,
 dictionaries) lives in versioned JSON files under ``config/``.
 """
+
 from __future__ import annotations
 
 import json

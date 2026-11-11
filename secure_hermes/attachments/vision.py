@@ -9,6 +9,7 @@ unavailable. The cloud model never receives the image: only this text, after mas
 build the image does reach Core42, the stand-in for the on-prem model (ADR-6); with vLLM on the
 GPU host it would not leave the organisation.
 """
+
 from __future__ import annotations
 
 import asyncio
@@ -28,8 +29,15 @@ from ..config import AzureEndpoint
 
 log = logging.getLogger(__name__)
 
-ELEMENTS = ("faces", "signatures", "stamps_or_seals", "logos_or_emblems", "identity_documents",
-            "licence_plates", "handwriting")
+ELEMENTS = (
+    "faces",
+    "signatures",
+    "stamps_or_seals",
+    "logos_or_emblems",
+    "identity_documents",
+    "licence_plates",
+    "handwriting",
+)
 Image.MAX_IMAGE_PIXELS = 60_000_000  # decompression-bomb guard (about 7,700 × 7,700)
 
 _SYSTEM = (
@@ -41,12 +49,18 @@ _SYSTEM = (
     "3) Set each element flag to true only if it is visible. Reply with JSON only."
 )
 _SCHEMA = {
-    "type": "object", "additionalProperties": False, "required": ["text_in_image", "description", "elements"],
+    "type": "object",
+    "additionalProperties": False,
+    "required": ["text_in_image", "description", "elements"],
     "properties": {
         "text_in_image": {"type": "string"},
         "description": {"type": "string"},
-        "elements": {"type": "object", "additionalProperties": False, "required": list(ELEMENTS),
-                     "properties": {e: {"type": "boolean"} for e in ELEMENTS}},
+        "elements": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": list(ELEMENTS),
+            "properties": {e: {"type": "boolean"} for e in ELEMENTS},
+        },
     },
 }
 
@@ -80,9 +94,17 @@ def normalise_image(data: bytes, max_side: int = 2000) -> bytes:
 
 
 class ImageReader:
-    def __init__(self, endpoint: AzureEndpoint, deployment: str, *, timeout_s: float = 45.0,
-                 client: httpx.AsyncClient | None = None, ocr_langs: str = "eng+ara", cache_size: int = 512,
-                 max_parallel: int = 4):
+    def __init__(
+        self,
+        endpoint: AzureEndpoint,
+        deployment: str,
+        *,
+        timeout_s: float = 45.0,
+        client: httpx.AsyncClient | None = None,
+        ocr_langs: str = "eng+ara",
+        cache_size: int = 512,
+        max_parallel: int = 4,
+    ):
         self._ep = endpoint
         self.deployment = deployment
         self._timeout = timeout_s
@@ -119,25 +141,45 @@ class ImageReader:
         return result
 
     async def _vlm(self, png: bytes) -> ImageText:
-        url = (f"{self._ep.base_url}/openai/deployments/{self.deployment}/chat/completions"
-               f"?api-version={self._ep.api_version}")
-        body = {"messages": [{"role": "system", "content": _SYSTEM},
-                             {"role": "user", "content": [
-                                 {"type": "text", "text": "Convert this image."},
-                                 {"type": "image_url", "image_url": {
-                                     "url": "data:image/png;base64," + base64.b64encode(png).decode(),
-                                     "detail": "high"}}]}],
-                "temperature": 0, "max_tokens": 2000,
-                "response_format": {"type": "json_schema",
-                                    "json_schema": {"name": "image", "strict": True, "schema": _SCHEMA}}}
+        url = (
+            f"{self._ep.base_url}/openai/deployments/{self.deployment}/chat/completions"
+            f"?api-version={self._ep.api_version}"
+        )
+        body = {
+            "messages": [
+                {"role": "system", "content": _SYSTEM},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "Convert this image."},
+                        {
+                            "type": "image_url",
+                            "image_url": {
+                                "url": "data:image/png;base64," + base64.b64encode(png).decode(),
+                                "detail": "high",
+                            },
+                        },
+                    ],
+                },
+            ],
+            "temperature": 0,
+            "max_tokens": 2000,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "image", "strict": True, "schema": _SCHEMA},
+            },
+        }
         r = await self._client.post(url, json=body, headers={"api-key": self._ep.api_key}, timeout=self._timeout)
         r.raise_for_status()
         choice = r.json()["choices"][0]
         if choice.get("finish_reason") != "stop":
             raise ValueError(f"vision output truncated ({choice.get('finish_reason')})")
         parsed = json.loads(choice["message"]["content"])
-        return ImageText(text=parsed["text_in_image"], description=parsed["description"],
-                         elements={e: bool(parsed["elements"].get(e)) for e in ELEMENTS})
+        return ImageText(
+            text=parsed["text_in_image"],
+            description=parsed["description"],
+            elements={e: bool(parsed["elements"].get(e)) for e in ELEMENTS},
+        )
 
     def _ocr(self, png: bytes) -> str:
         try:

@@ -5,6 +5,7 @@ string leaf inside tool-call JSON arguments (parsed, so Arabic written as ``\\uX
 seen by the detectors). Rebuilding emits only an allowlisted set of keys, so fields the gateway
 does not understand (``name``, ``reasoning_content``, vendor extras) never leave the network.
 """
+
 from __future__ import annotations
 
 import copy
@@ -101,8 +102,13 @@ def segment_messages(messages: list[dict]) -> SegmentedMessages:
                 if not fn.get("name"):
                     raise MessageFormatError(f"message {mi} tool call {ci} has no function name")
                 arguments = fn.get("arguments") or "{}"
-                calls.append({"id": call.get("id", f"call_{mi}_{ci}"), "type": "function",
-                              "function": {"name": fn["name"], "arguments": arguments}})
+                calls.append(
+                    {
+                        "id": call.get("id", f"call_{mi}_{ci}"),
+                        "type": "function",
+                        "function": {"name": fn["name"], "arguments": arguments},
+                    }
+                )
                 try:
                     parsed = json.loads(arguments)
                 except (json.JSONDecodeError, TypeError):

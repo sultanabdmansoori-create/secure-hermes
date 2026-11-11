@@ -2,6 +2,7 @@
 
 Run with ``make test-live`` (``pytest -m live``). Needs a filled ``.env``. Synthetic data only.
 """
+
 from __future__ import annotations
 
 import json
@@ -16,11 +17,20 @@ from secure_hermes.levels import Level
 
 pytestmark = pytest.mark.live
 
-MEMO = ("Memo: The Coastal Development Authority awarded the contract for Operation Blue Falcon to Oryx Gate "
-        "Facilities for AED 58,405,000. Aisha Al Suwaidi, Director of Procurement, approved it on 27 July 2027. "
-        "Payments go to AE28 0358 7241 1347 0534 546.\n\nQuestion: Which vendor won, and who approved it?")
-ORIGINALS = ["Coastal Development Authority", "Operation Blue Falcon", "Oryx Gate Facilities", "AED 58,405,000",
-             "Aisha Al Suwaidi", "27 July 2027", "AE28 0358 7241 1347 0534 546"]
+MEMO = (
+    "Memo: The Coastal Development Authority awarded the contract for Operation Blue Falcon to Oryx Gate "
+    "Facilities for AED 58,405,000. Aisha Al Suwaidi, Director of Procurement, approved it on 27 July 2027. "
+    "Payments go to AE28 0358 7241 1347 0534 546.\n\nQuestion: Which vendor won, and who approved it?"
+)
+ORIGINALS = [
+    "Coastal Development Authority",
+    "Operation Blue Falcon",
+    "Oryx Gate Facilities",
+    "AED 58,405,000",
+    "Aisha Al Suwaidi",
+    "27 July 2027",
+    "AE28 0358 7241 1347 0534 546",
+]
 
 
 @pytest.fixture
@@ -38,8 +48,10 @@ async def live(tmp_path):
     gw.egress.stream = recording_stream
     app = create_app(gw)
     transport = httpx.ASGITransport(app=app)
-    async with app.router.lifespan_context(app), httpx.AsyncClient(transport=transport, base_url="http://gw",
-                                                                    timeout=90) as c:
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=transport, base_url="http://gw", timeout=90) as c,
+    ):
         yield gw, c, sent
 
 
@@ -49,8 +61,9 @@ def _headers(gw, session):
 
 async def test_live_confidential_round_trip(live):
     gw, client, sent = live
-    r = await client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}]},
-                          headers=_headers(gw, "live-1"))
+    r = await client.post(
+        "/v1/chat/completions", json={"messages": [{"role": "user", "content": MEMO}]}, headers=_headers(gw, "live-1")
+    )
     assert r.status_code == 200, r.text
     assert r.headers["x-sh-lane"] == "cloud"
     assert Level[r.headers["x-sh-level"]] >= Level.CONFIDENTIAL
@@ -68,7 +81,9 @@ async def test_live_classifier_returns_level_with_confidence(live):
 
 async def test_live_secret_label_answered_locally(live):
     gw, client, sent = live
-    r = await client.post("/v1/chat/completions",
-                          json={"messages": [{"role": "user", "content": "SECRET\nSummarise: the drill is on Tuesday."}]},
-                          headers=_headers(gw, "live-2"))
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "user", "content": "SECRET\nSummarise: the drill is on Tuesday."}]},
+        headers=_headers(gw, "live-2"),
+    )
     assert r.status_code == 200 and r.headers["x-sh-lane"] == "local" and sent == []
