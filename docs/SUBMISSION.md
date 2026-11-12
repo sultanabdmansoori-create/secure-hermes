@@ -18,7 +18,7 @@ commit.
 | 4 | Proposal-to-implementation matrix | `docs/TRACEABILITY.md` (97 rows; Completed / Partial / Modified / Simulated / Not implemented); also report Appendix A |
 | 5 | README and setup instructions | `README.md`: requirements, quick start without keys, install, configuration, run, test, deployment options, troubleshooting |
 | 6 | Testing and evaluation evidence | `docs/EVALUATION.md` (§0 final-build results; every run with its command and its file under `results/`); `tests/` (327 offline + 3 live); `results/` |
-| 7 | Demonstration video (5–10 min) | `06_Demo_Video/` in the folder; shot list in `docs/DEMO_SCRIPT.md` |
+| 7 | Demonstration video (5–10 min) | `06_Demo_Video/Secure_Hermes_Demo.mp4` in the folder (1080p, 7.9 minutes): the live system end to end, the tests, the adversarial test and the results. Narration is a synthesized voice and the walkthrough was recorded automatically (stated on its title card; `demo/README.md`, `docs/AI_USAGE.md`). Shot list: `docs/DEMO_SCRIPT.md` |
 | 8 | Contribution and AI-usage declaration | `docs/AI_USAGE.md`; also report Appendix B |
 
 Supporting: `docs/DECISIONS.md` (every implementation decision, ADR-6 to ADR-31, and every

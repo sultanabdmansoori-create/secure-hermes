@@ -1,5 +1,10 @@
 # Demo video script (about 9½ minutes)
 
+**The submitted video** (`06_Demo_Video/Secure_Hermes_Demo.mp4`, 7.9 minutes) follows this shot list. It
+was recorded on 12 November 2026 by `demo/record.py` (Playwright driving the running portal against
+the real models), with narration synthesized from `demo/scenes.json` (ElevenLabs, a stock voice);
+see `demo/README.md`. A presenter recording it live can use the list below as it stands.
+
 The video shows the working system end to end: browser → portal → Hermes Agent → Secure Hermes
 gateway → cloud model, with files in and out, the local lane, failure handling, the tests and the
 measured results. Every value on screen is synthetic.

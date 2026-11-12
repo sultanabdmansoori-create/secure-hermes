@@ -437,7 +437,9 @@ design, the attachment scope, Hermes's own file tools and the low-confidence rul
 sub-agent, given only the rubric and the repository, graded the submission independently on 10
 and again on 12 November. Its findings led to ADR-26, ADR-28, ADR-29 and ADR-30 and to
 corrections in these documents. Sub-agents also made bounded edits (documentation corrections,
-docstrings) that were diffed, linted and tested before they were kept.
+docstrings) that were diffed, linted and tested before they were kept. The demo video's narration is a
+synthesized voice (ElevenLabs), and its walkthrough was recorded automatically by a Playwright
+script on the running system; the video says so on its title card (`demo/README.md`).
 
 **How generated code was validated.**
 

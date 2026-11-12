@@ -601,7 +601,8 @@ independent review, not the attack run: the file-count limit and the portal's CS
 
 **Final build** (`results/adversarial/20261112-195637.json`, the last step of `make evidence`):
 **64 / 64** passed in 2.1 minutes, including 18 / 18 evasion, 6 / 6 injection, 4 / 4 isolation,
-32 / 32 malformed, 2 / 2 concurrency and 2 / 2 outage.
+32 / 32 malformed, 2 / 2 concurrency and 2 / 2 outage. It passed 64 / 64 again when it was run for the demo
+video (`results/adversarial/20261112-203442.json`).
 
 | What happened | Detail |
 |---|---|
