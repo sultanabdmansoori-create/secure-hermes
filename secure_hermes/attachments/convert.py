@@ -79,6 +79,7 @@ def _ffmpeg() -> str:
 
 
 def media_duration(data: bytes) -> float | None:
+    """Duration in seconds from ffprobe, or None when ffprobe is not installed or reports none."""
     probe = shutil.which("ffprobe")
     if not probe:
         return None
@@ -215,6 +216,7 @@ class Transcriber:
 
 
 def png_bytes(image) -> bytes:
+    """Encode a PIL image as PNG bytes."""
     buf = io.BytesIO()
     image.save(buf, "PNG")
     return buf.getvalue()

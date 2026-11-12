@@ -73,6 +73,45 @@ def test_plain_text_has_no_rule_hits():
     assert found("The committee met in 2027 to review 3 proposals.") == []
 
 
+# Adversarial test of 2026-11-12: values written to slip past the rules (scripts/adversarial.py).
+@pytest.mark.parametrize(
+    "text, value, kind",
+    [
+        ("call +971 (50) 381-2297 today", "+971 (50) 381-2297", "CONTACT"),
+        ("call +971.50.381.2297 today", "+971.50.381.2297", "CONTACT"),
+        ("call +971 (0)2 444 9183 today", "+971 (0)2 444 9183", "CONTACT"),
+        ("call (050) 381 2297 today", "(050) 381 2297", "CONTACT"),
+        ("ID ７８４-１９９０-７６５４３２１-３ ok", "７８４-１９９０-７６５４３２１-３", "ID"),
+        ("ID 784-1990\u200b-7654321\u200b-3 ok", "784-1990\u200b-7654321\u200b-3", "ID"),
+        ("ID 784-1990-765\u00ad4321-3 ok", "784-1990-765\u00ad4321-3", "ID"),
+        (
+            "to hessa\u200b.almansoori@\u200bcoastal-synth.ae now",
+            "hessa\u200b.almansoori@\u200bcoastal-synth.ae",
+            "CONTACT",
+        ),
+        ("to ｈｅｓｓａ＠ｃｏａｓｔａｌ．ａｅ now", "ｈｅｓｓａ＠ｃｏａｓｔａｌ．ａｅ", "CONTACT"),
+        (
+            "to hessa.almansoori [at] coastal-synth [dot] ae now",
+            "hessa.almansoori [at] coastal-synth [dot] ae",
+            "CONTACT",
+        ),
+        ("to hessa at coastal-synth dot ae now", "hessa at coastal-synth dot ae", "CONTACT"),
+        ("mailto:hessa.almansoori%40coastal-synth.ae", "hessa.almansoori%40coastal-synth.ae", "CONTACT"),
+    ],
+)
+def test_evasive_layouts_are_found_whole(text, value, kind):
+    assert (value, kind) in found(text)
+
+
+def test_spelled_out_at_and_dot_in_prose_is_not_an_address():
+    assert found("Look at example dot points. We met at the office.") == []
+
+
+def test_fold_maps_fullwidth_and_norm_drops_invisible_characters():
+    assert fold("７８４ＡＢ＠") == "784AB@"
+    assert norm("Kh\u200dalid\u00ad Al Shamsi") == norm("Khalid Al Shamsi")
+
+
 def test_arabic_head_noun_expansion_catches_common_word_company():
     text = "قدمت تقنيات الرمال والبحر عرضاً بقيمة كبيرة"
     assert [(text[s.start : s.end]) for s in detect_arabic_org_heads(text)] == ["تقنيات الرمال والبحر"]

@@ -42,6 +42,12 @@ class _Entry:
 
 @dataclass
 class SessionVault:
+    """One session's vault: token -> sealed original, looked up by token or by an HMAC of the value.
+
+    It also carries the session state that must outlive a turn: its highest level (which only
+    rises), the formulas behind locally computed values, and what the cloud model wrote itself.
+    """
+
     session_id: str
     _key: bytes = field(repr=False)
     _mac_key: bytes = field(repr=False)
@@ -72,6 +78,7 @@ class SessionVault:
 
     @classmethod
     def new(cls, session_id: str) -> SessionVault:
+        """An empty vault for ``session_id`` with a fresh AES-256-GCM key and HMAC key."""
         return cls(session_id=session_id, _key=AESGCM.generate_key(bit_length=256), _mac_key=os.urandom(32))
 
     def _mac(self, span_type: str, value: str) -> bytes:
@@ -117,6 +124,7 @@ class SessionVault:
         return token
 
     def derived_formula(self, token: str) -> str | None:
+        """The ``<calc:>`` formula a token's value was computed from, or None if it was not computed."""
         return self._derived.get(token)
 
     def note_echo(self, restored: str, masked: str) -> None:
@@ -180,10 +188,12 @@ class SessionVault:
         return any(pattern.search(text) for text in corpus)
 
     def type_of(self, token: str) -> str | None:
+        """Span type of a token from this session, or None if the token is unknown here."""
         entry = self._by_token.get(token)
         return entry.span_type if entry else None
 
     def tokens(self) -> list[str]:
+        """Every token issued in this session, in the order they were issued."""
         return list(self._by_token)
 
     def items(self) -> list[tuple[str, str, str]]:
@@ -191,6 +201,7 @@ class SessionVault:
         return [(t, e.span_type, self.reveal(t) or "") for t, e in list(self._by_token.items())]
 
     def raise_level(self, level: Level) -> Level:
+        """Raise the session's level to at least ``level`` (it never drops) and return the result."""
         with self._lock:
             self.max_level = max(self.max_level, level)
             return self.max_level
@@ -208,6 +219,7 @@ class VaultStore:
         self._lock = threading.Lock()
 
     def get(self, session_id: str) -> SessionVault | None:
+        """The session's vault, or None; a vault created more than ``ttl_s`` ago is dropped first."""
         with self._lock:
             vault = self._sessions.get(session_id)
         if vault is not None and time.time() - vault.created_at > self.ttl_s:
@@ -229,10 +241,12 @@ class VaultStore:
             return vault, False
 
     def drop(self, session_id: str) -> None:
+        """Remove a session's vault from the store; an unknown session is ignored."""
         with self._lock:
             self._sessions.pop(session_id, None)
 
     def purge_expired(self, now: float | None = None) -> int:
+        """Drop every vault created more than ``ttl_s`` before ``now`` (default: now); return how many."""
         now = now or time.time()
         with self._lock:
             expired = [sid for sid, v in self._sessions.items() if now - v.created_at > self.ttl_s]

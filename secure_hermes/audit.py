@@ -41,6 +41,11 @@ _REQUEST_FIELDS = {"level", "level_source", "profile", "decision", "reason", "mo
 
 
 class AuditStore:
+    """Request checkpoints, span counts, egress records and the hash-chained audit log, in SQLite.
+
+    Writes are serialised by a lock. No column holds message text or original values.
+    """
+
     def __init__(self, path: Path | str):
         self.path = str(path)
         if self.path != ":memory:":
@@ -52,6 +57,7 @@ class AuditStore:
         self._seq: dict[str, int] = {}
 
     def close(self) -> None:
+        """Close the database connection."""
         self._db.close()
 
     # ---------------------------------------------------------------- writes
@@ -59,6 +65,7 @@ class AuditStore:
     def open_request(
         self, request_id: str, session_id: str, turn_id: str | None, release_id: str, policy_version: str
     ) -> None:
+        """Insert the request's row and its ``request.open`` audit event in one transaction."""
         with self._lock, self._db:
             self._db.execute("BEGIN")
             self._db.execute(
@@ -92,6 +99,10 @@ class AuditStore:
                 self._seq.pop(request_id, None)
 
     def span_stats(self, request_id: str, stats: dict[tuple[str, str], list[float]]) -> None:
+        """Store a request's span counts and mean scores per ``(type, source)``, replacing earlier rows.
+
+        ``stats`` maps each ``(type, source)`` to ``[count, sum of scores]``.
+        """
         with self._lock, self._db:
             self._db.executemany(
                 "INSERT OR REPLACE INTO span_stat VALUES (?,?,?,?,?)",
@@ -111,6 +122,7 @@ class AuditStore:
         guard_result: str,
         attempts: int,
     ) -> None:
+        """Record one cloud call: the payload's SHA-256 (never the payload), usage, cost, route and guard result."""
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         with self._lock, self._db:
             self._db.execute(
@@ -130,6 +142,7 @@ class AuditStore:
             )
 
     def event(self, actor: str, action: str, object_ref: str | None, detail: dict | None = None) -> None:
+        """Append one audit event to the hash chain; ``detail`` must be content-free."""
         with self._lock, self._db:
             self._db.execute("BEGIN")
             self._append_event(actor, action, object_ref, detail or {})
@@ -160,6 +173,7 @@ class AuditStore:
         return True
 
     def states(self, request_id: str) -> list[str]:
+        """The states a request has passed through, in order."""
         return [
             r[0]
             for r in self._db.execute(
@@ -168,6 +182,7 @@ class AuditStore:
         ]
 
     def request(self, request_id: str) -> dict | None:
+        """The request's row as a dict, or None if there is no such request."""
         cur = self._db.execute("SELECT * FROM request WHERE request_id = ?", (request_id,))
         row = cur.fetchone()
         return dict(zip([c[0] for c in cur.description], row, strict=True)) if row else None

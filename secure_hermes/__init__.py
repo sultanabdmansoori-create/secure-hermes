@@ -5,4 +5,4 @@ replaced with typed session tokens before anything leaves the trust boundary, an
 originals are restored by code from an encrypted session vault.
 """
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"

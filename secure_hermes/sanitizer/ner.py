@@ -46,9 +46,15 @@ class GlinerDetector:
 
     @property
     def ready(self) -> bool:
+        """True once the model is loaded."""
         return self._model is not None
 
     def __call__(self, text: str, threshold: float | None = None) -> list[Span]:
+        """Person, organisation and location spans in ``text``, with offsets into the whole text.
+
+        Loads the model on first use; overlapping windows can report the same span twice. Raises
+        DetectorUnavailable if the model cannot load or run, so callers can fail closed.
+        """
         if not text.strip():
             return []
         self.load()
@@ -79,9 +85,11 @@ class DisabledNer:
     ready = True
 
     def load(self) -> None:
+        """Log a warning that NER is off; there is nothing to load."""
         log.warning("NER is DISABLED (SH_NER=off): detection recall is reduced to rules and dictionaries")
 
     def __call__(self, text: str, threshold: float | None = None) -> list[Span]:
+        """Return no spans."""
         return []
 
 

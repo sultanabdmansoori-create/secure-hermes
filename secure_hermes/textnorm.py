@@ -22,7 +22,15 @@ _DIGIT_FOLD = {
     **{c: str(i) for i, c in enumerate("۰۱۲۳۴۵۶۷۸۹")},  # Extended Arabic-Indic (Persian/Urdu)
 }
 _LETTER_FOLD = {"أ": "ا", "إ": "ا", "آ": "ا", "ى": "ي", "ة": "ه", "٬": ",", "٫": "."}
-_FOLD_TABLE = str.maketrans({**_DIGIT_FOLD, **_LETTER_FOLD})
+# Fullwidth ASCII (U+FF01-FF5E) and the ideographic space: "７８４-１９９０-…" is an Emirates ID and
+# "ｈｅｓｓａ＠…" an e-mail address. One character each way, so offsets stay valid (adversarial test,
+# 2026-11-12: a fullwidth e-mail address reached the cloud model).
+_WIDTH_FOLD = {**{chr(0xFF01 + i): chr(0x21 + i) for i in range(94)}, "\u3000": " "}
+_FOLD_TABLE = str.maketrans({**_DIGIT_FOLD, **_LETTER_FOLD, **_WIDTH_FOLD})
+
+# Characters that render as nothing: zero-width space, joiners, soft hyphen, word joiner, BOM and
+# direction marks. Inside a value they hide it from every pattern ("784-1990\u200b-7654321-3").
+INVISIBLE = re.compile("[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]")
 
 # Arabic diacritics (harakat) and tatweel carry no identity information.
 _ARABIC_MARKS = re.compile("[ؐ-ًؚ-ٰٟۖ-ۭـ]")
@@ -44,8 +52,19 @@ def blank_escapes(text: str) -> str:
 
 
 def fold(text: str) -> str:
-    """Offset-preserving fold: Arabic-Indic digits to ASCII, Arabic letter variants unified."""
+    """Offset-preserving fold: Arabic-Indic and fullwidth digits and letters to ASCII, Arabic letter
+    variants unified."""
     return text.translate(_FOLD_TABLE)
+
+
+def without_invisible(text: str) -> tuple[str, list[int] | None]:
+    """``text`` with invisible characters removed, and for each kept character its offset in
+    ``text`` (``None`` when there was nothing to remove), so spans found in the compact text can be
+    mapped back."""
+    if not INVISIBLE.search(text):
+        return text, None
+    keep = [i for i, ch in enumerate(text) if not INVISIBLE.match(ch)]
+    return "".join(text[i] for i in keep), keep
 
 
 def fold_ci(text: str) -> str:
@@ -64,7 +83,7 @@ def fold_ci(text: str) -> str:
 
 def norm(text: str) -> str:
     """Comparison form, not offset-preserving."""
-    text = unicodedata.normalize("NFKC", text)
+    text = unicodedata.normalize("NFKC", INVISIBLE.sub("", text))
     text = _ARABIC_MARKS.sub("", fold(text))
     return _WS.sub(" ", text).casefold().strip()
 

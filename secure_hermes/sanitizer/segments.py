@@ -22,6 +22,8 @@ class MessageFormatError(ValueError):
 
 @dataclass
 class Segment:
+    """One piece of message text to mask: its message index, its place in it (``path``), text and masked form."""
+
     msg: int
     path: tuple  # ("content",) | ("part", i) | ("args", call_i, *json_path) | ("args_raw", call_i)
     text: str
@@ -30,6 +32,8 @@ class Segment:
 
 @dataclass
 class SegmentedMessages:
+    """Validated messages split for masking: an allowlisted skeleton, its segments and parsed tool arguments."""
+
     template: list[dict]
     segments: list[Segment]
     has_images: bool = False
@@ -71,53 +75,10 @@ def segment_messages(messages: list[dict]) -> SegmentedMessages:
             raise MessageFormatError(f"message {mi} has no valid role")
         role = "system" if raw["role"] == "developer" else raw["role"]
         msg: dict = {"role": role}
-        content = raw.get("content")
-        if isinstance(content, str):
-            msg["content"] = content
-            segments.append(Segment(mi, ("content",), content))
-        elif isinstance(content, list):
-            parts = []
-            for pi, part in enumerate(content):
-                if not isinstance(part, dict):
-                    raise MessageFormatError(f"message {mi} part {pi} is not an object")
-                ptype = part.get("type")
-                if ptype in ("text", "input_text"):
-                    parts.append({"type": "text", "text": str(part.get("text", ""))})
-                    segments.append(Segment(mi, ("part", len(parts) - 1), parts[-1]["text"]))
-                elif ptype in ("image_url", "input_image", "image"):
-                    has_images = True
-                    parts.append(copy.deepcopy(part))
-                else:
-                    raise MessageFormatError(f"message {mi} has unsupported content part type {ptype!r}")
-            msg["content"] = parts
-        elif content is None:
-            msg["content"] = None if role == "assistant" else ""
-        else:
-            raise MessageFormatError(f"message {mi} content must be a string, list or null")
-
+        msg["content"], images = _content(mi, role, raw.get("content"), segments)
+        has_images = has_images or images
         if role == "assistant" and raw.get("tool_calls"):
-            calls = []
-            for ci, call in enumerate(raw["tool_calls"]):
-                fn = (call or {}).get("function") or {}
-                if not fn.get("name"):
-                    raise MessageFormatError(f"message {mi} tool call {ci} has no function name")
-                arguments = fn.get("arguments") or "{}"
-                calls.append(
-                    {
-                        "id": call.get("id", f"call_{mi}_{ci}"),
-                        "type": "function",
-                        "function": {"name": fn["name"], "arguments": arguments},
-                    }
-                )
-                try:
-                    parsed = json.loads(arguments)
-                except (json.JSONDecodeError, TypeError):
-                    segments.append(Segment(mi, ("args_raw", ci), str(arguments)))
-                    continue
-                parsed_args[(mi, ci)] = parsed
-                for path, leaf in _string_leaves(parsed):
-                    segments.append(Segment(mi, ("args", ci, *path), leaf))
-            msg["tool_calls"] = calls
+            msg["tool_calls"] = _tool_calls(mi, raw["tool_calls"], segments, parsed_args)
         if role == "tool":
             if not raw.get("tool_call_id"):
                 raise MessageFormatError(f"tool message {mi} has no tool_call_id")
@@ -127,6 +88,61 @@ def segment_messages(messages: list[dict]) -> SegmentedMessages:
     for seg in segments:
         seg.masked = seg.text
     return SegmentedMessages(template=template, segments=segments, has_images=has_images, _args=parsed_args)
+
+
+def _content(mi: int, role: str, content: Any, segments: list[Segment]) -> tuple[Any, bool]:
+    """A message's content for the template, adding its text to ``segments``; and whether it has
+    an image part."""
+    if isinstance(content, str):
+        segments.append(Segment(mi, ("content",), content))
+        return content, False
+    if content is None:
+        return (None if role == "assistant" else ""), False
+    if not isinstance(content, list):
+        raise MessageFormatError(f"message {mi} content must be a string, list or null")
+    parts, has_images = [], False
+    for pi, part in enumerate(content):
+        if not isinstance(part, dict):
+            raise MessageFormatError(f"message {mi} part {pi} is not an object")
+        ptype = part.get("type")
+        if ptype in ("text", "input_text"):
+            parts.append({"type": "text", "text": str(part.get("text", ""))})
+            segments.append(Segment(mi, ("part", len(parts) - 1), parts[-1]["text"]))
+        elif ptype in ("image_url", "input_image", "image"):
+            has_images = True
+            parts.append(copy.deepcopy(part))
+        else:
+            raise MessageFormatError(f"message {mi} has unsupported content part type {ptype!r}")
+    return parts, has_images
+
+
+def _tool_calls(mi: int, raw_calls: Any, segments: list[Segment], parsed_args: dict) -> list[dict]:
+    """An assistant message's tool calls, normalised; their argument strings become segments (or
+    one raw segment when the arguments are not JSON)."""
+    if not isinstance(raw_calls, list):
+        raise MessageFormatError(f"message {mi} tool_calls must be a list")
+    calls = []
+    for ci, call in enumerate(raw_calls):
+        fn = call.get("function") if isinstance(call, dict) else None
+        if not isinstance(fn, dict) or not isinstance(fn.get("name"), str) or not fn["name"]:
+            raise MessageFormatError(f"message {mi} tool call {ci} has no function name")
+        arguments = fn.get("arguments") or "{}"
+        calls.append(
+            {
+                "id": call.get("id", f"call_{mi}_{ci}"),
+                "type": "function",
+                "function": {"name": fn["name"], "arguments": arguments},
+            }
+        )
+        try:
+            parsed = json.loads(arguments)
+        except (json.JSONDecodeError, TypeError):
+            segments.append(Segment(mi, ("args_raw", ci), str(arguments)))
+            continue
+        parsed_args[(mi, ci)] = parsed
+        for path, leaf in _string_leaves(parsed):
+            segments.append(Segment(mi, ("args", ci, *path), leaf))
+    return calls
 
 
 def new_content_start(messages: list[dict]) -> int:

@@ -48,6 +48,7 @@ class Dictionary:
                         self.terms[term] = span_type
 
     def detect(self, text: str) -> list[Span]:
+        """Every dictionary term in ``text``, as ``dict`` spans (case-insensitive, whole words only)."""
         return find_terms(text, self.terms, "dict")
 
 
@@ -59,4 +60,5 @@ class Allowlist:
         self._terms = {norm(t) for t in terms}
 
     def allows(self, value: str) -> bool:
+        """True if ``value``, normalised, is exactly an allowlisted term."""
         return norm(value) in self._terms

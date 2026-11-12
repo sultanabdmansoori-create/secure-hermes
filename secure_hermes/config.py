@@ -36,6 +36,7 @@ class CloudModel:
     reasoning_summary: str | None = None
 
     def cost_usd(self, input_tokens: int, output_tokens: int) -> float:
+        """Cost of one call in US dollars from the per-million-token prices."""
         return (input_tokens * self.price_in_per_m + output_tokens * self.price_out_per_m) / 1e6
 
 
@@ -50,6 +51,8 @@ class AzureEndpoint:
 
 @dataclass(frozen=True)
 class Settings:
+    """Everything the gateway reads at startup: endpoints, model routes, keys, config file paths, timeouts, folders."""
+
     local: AzureEndpoint
     local_detect_deployment: str
     local_answer_deployment: str
@@ -80,12 +83,21 @@ class Settings:
     # Content copies on disk, purged by the retention job (NFR7, secure_hermes.retention).
     uploads_dir: Path = REPO_ROOT / "var" / "uploads"
     workspace_dir: Path = REPO_ROOT / "var" / "workspace"
+    # SH_OFFLINE=1: simulated stand-ins for Core42 and Azure Foundry (secure_hermes.offline), so the
+    # system runs without provider keys. Never used for an evaluation.
+    offline: bool = False
+
+
+def _offline() -> bool:
+    return os.environ.get("SH_OFFLINE", "").strip().lower() in {"1", "true", "yes"}
 
 
 def _require(name: str) -> str:
     value = os.environ.get(name, "").strip()
+    if not value and _offline():
+        return "offline" if name.endswith("_KEY") else "http://offline.invalid"
     if not value:
-        raise ConfigError(f"missing required environment variable {name}")
+        raise ConfigError(f"missing required environment variable {name} (or set SH_OFFLINE=1)")
     return value
 
 
@@ -157,4 +169,5 @@ def load_settings(env_file: Path | None = None) -> Settings:
         admin_keys=admin_keys,
         uploads_dir=Path(os.environ.get("SH_UPLOADS_DIR", REPO_ROOT / "var" / "uploads")),
         workspace_dir=Path(os.environ.get("SH_WORKSPACE_DIR", REPO_ROOT / "var" / "workspace")),
+        offline=_offline(),
     )

@@ -97,3 +97,7 @@ mcp_servers:
   secure_docs:
     command: ${SH_PYTHON}
     args: ["-m", "secure_hermes.attachments.mcp_server"]
+    env:                                 # Hermes gives an MCP server PATH, HOME, ... and only these
+      SH_GATEWAY_KEY: ${SH_GATEWAY_KEY}  # the runtime key: files go to the gateway's /v1/documents
+      SH_GATEWAY_URL: http://127.0.0.1:8787
+      TERMINAL_CWD: ${TERMINAL_CWD}      # relative paths resolve against the agent's workspace

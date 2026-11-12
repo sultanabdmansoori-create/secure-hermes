@@ -14,6 +14,8 @@ SOURCE_RANK = {"rule": 0, "label": 0, "dict": 1, "session": 1, "ner": 2, "llm": 
 
 @dataclass(frozen=True)
 class Span:
+    """A detected value at ``text[start:end]``: its type, the detector that found it and its score."""
+
     start: int
     end: int
     type: str
@@ -22,6 +24,7 @@ class Span:
 
     @property
     def length(self) -> int:
+        """Number of characters the span covers."""
         return self.end - self.start
 
 

@@ -178,3 +178,35 @@ async def test_page_assets_are_served_and_nothing_else(portal):
     assert (await portal.get("/static/portal.css")).headers["content-type"].startswith("text/css")
     assert (await portal.get("/static/index.html")).status_code == 404
     assert (await portal.get("/static/..%2Fapp.py")).status_code == 404
+
+
+async def test_security_headers_and_cross_origin_posts_are_refused(portal):
+    page = await portal.get("/")
+    assert "script-src 'self'" in page.headers["content-security-policy"]
+    assert page.headers["x-frame-options"] == "DENY" and page.headers["referrer-policy"] == "no-referrer"
+    body = {"messages": [{"role": "user", "content": "hi"}]}
+    other_site = await portal.post("/api/chat", json=body, headers={"Origin": "https://evil.example"})
+    assert other_site.status_code == 403
+    cross = await portal.post("/api/chat", json=body, headers={"Sec-Fetch-Site": "cross-site"})
+    assert cross.status_code == 403
+    same = await portal.post("/api/chat", json=body, headers={"Origin": "http://portal"})
+    assert same.status_code == 200
+
+
+def test_portal_settings_never_load_provider_keys(tmp_path, monkeypatch):
+    """Only the portal's own names are read from .env (ADR-29)."""
+    import os
+
+    from secure_hermes.portal import app as portal_app
+
+    env = tmp_path / ".env"
+    env.write_text(
+        "CORE42_API_KEY=provider-secret\nAZURE_FOUNDRY_API_KEY=provider-secret\n"
+        "SH_HERMES_API_KEY=h\nSH_GATEWAY_KEYS=g1,g2\nSH_PORTAL_SESSION=s\n"
+    )
+    for var in ("CORE42_API_KEY", "AZURE_FOUNDRY_API_KEY", "SH_HERMES_API_KEY", "SH_GATEWAY_KEYS", "SH_PORTAL_SESSION"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setattr(portal_app, "REPO_ROOT", tmp_path)
+    cfg = portal_app.PortalSettings.from_env()
+    assert cfg.gateway_key == "g1" and cfg.hermes_key == "h" and cfg.session == "s"
+    assert "CORE42_API_KEY" not in os.environ and "AZURE_FOUNDRY_API_KEY" not in os.environ

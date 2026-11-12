@@ -68,6 +68,7 @@ class GatewayError(Exception):
         self.type, self.retryable, self.request_id = type_, retryable, request_id
 
     def body(self) -> dict:
+        """The OpenAI-style error body Hermes shows to the user."""
         return {
             "error": {
                 "type": self.type,
@@ -84,6 +85,8 @@ class GatewayError(Exception):
 
 @dataclass
 class TextOut:
+    """Restored answer text, ready for the client."""
+
     text: str
 
 
@@ -94,8 +97,18 @@ class ReasonOut:
     text: str
 
 
+class _FailClosed(Exception):
+    """The sanitizer could not vouch for a masked payload: the turn goes to the local lane."""
+
+    def __init__(self, reason: str):
+        super().__init__(reason)
+        self.reason = reason
+
+
 @dataclass
 class ToolOut:
+    """A tool call the model proposed, with its arguments restored, authorised by policy."""
+
     id: str
     name: str
     arguments: str
@@ -103,6 +116,8 @@ class ToolOut:
 
 @dataclass
 class Done:
+    """End of an answer: finish reason, the model that answered, its lane and token counts."""
+
     finish_reason: str
     model: str
     lane: str
@@ -112,12 +127,16 @@ class Done:
 
 @dataclass
 class StreamFailed:
+    """The cloud stream failed after its first token; nothing is retried (it could duplicate output)."""
+
     code: str
     message: str
 
 
 @dataclass
 class PreparedTurn:
+    """A model call that passed validation, sanitizing and the guard, ready to answer on its lane."""
+
     request_id: str
     session_id: str
     vault: SessionVault
@@ -139,6 +158,8 @@ def new_request_id() -> str:
 
 
 class Gateway:
+    """The privacy gateway: decides each model call (prepare), then answers it on its lane (execute)."""
+
     def __init__(
         self,
         settings: Settings,
@@ -172,82 +193,34 @@ class Gateway:
     # ---------------------------------------------------------------- phase 1: decide
 
     async def prepare(self, body: dict, session_id: str, turn_id: str | None) -> PreparedTurn:
-        """Validate, sanitize and guard. Raises GatewayError; nothing has left the network yet."""
+        """Validate, sanitize and guard one model call; nothing has left the network yet.
+
+        Steps: open the audit record, apply the tool-call limit, read attachments into text, check
+        the input cap, sanitize (failing closed to the local lane), route by the policy decision,
+        run the egress guard, and check the cap again on exactly what will leave. Raises
+        GatewayError for a request that is refused.
+        """
         request_id = new_request_id()
         doc = self.policy.current()
-        messages = body.get("messages")
         tools = _validate_tools(body.get("tools"), request_id)
         max_tokens = _max_tokens(body, doc.max_output_tokens)
         self.audit.open_request(request_id, session_id, turn_id, self.settings.release_id, doc.version)
         self.audit.checkpoint(request_id, "RECEIVED")
 
-        # At the limit the turn gets one last call without tools, so it ends with an answer rather
-        # than an error the user never sees: Hermes's streaming API drops agent errors, and in the
-        # portal on 2026-11-09 a looping turn ended as an empty answer. A client that still sends
-        # another round after that is refused.
-        iterations = _tool_iterations(messages or [])
-        if iterations > doc.max_tool_iterations:
-            raise self._block(
-                request_id,
-                422,
-                "SH_TOOL_LIMIT",
-                f"This turn reached the limit of {doc.max_tool_iterations} tool calls. Nothing was sent outside.",
-            )
-        final = bool(tools) and iterations >= doc.max_tool_iterations
-        if final:
-            self.audit.event("policy", "tool.limit_final_call", request_id, {"iterations": iterations})
-
-        if self.documents is not None and _has_attachments(messages):
-            # Images and files sent inside the messages become text here, before anything else.
-            t_att = time.perf_counter()
-            try:
-                messages = await self._attachments_to_text(messages)
-            except AttachmentError as exc:
-                raise self._block(
-                    request_id,
-                    exc.status,
-                    exc.code,
-                    f"{exc.message} Nothing was sent outside.",
-                    type_="invalid_request_error",
-                ) from exc
-            self.audit.checkpoint(request_id, "ATTACHMENTS_READ", (time.perf_counter() - t_att) * 1000)
+        final = self._at_tool_limit(request_id, body.get("messages"), tools, doc.max_tool_iterations)
+        messages = await self._read_attachments(request_id, body.get("messages"))
+        # The cap is per model call, on either lane, and checked before any masking work: a
+        # 500,000-character request used to run detection until the sanitize budget expired and
+        # then went to the local model uncapped (adversarial test, 2026-11-12).
+        self._check_cap(request_id, _text_tokens(messages) + estimate_tokens(json.dumps(tools or [])))
 
         vault, created = self.vaults.get_or_create(session_id)
-        t0 = time.perf_counter()
         try:
-            result = await asyncio.wait_for(
-                self.sanitizer.sanitize(messages, vault, new_session=created), self.settings.sanitize_budget_s
-            )
-        except MessageFormatError as exc:
-            raise self._block(request_id, 400, "SH_BAD_MESSAGES", str(exc), type_="invalid_request_error") from exc
-        except (TimeoutError, VaultError) as exc:
-            # Sanitizer too slow or vault write failed: we cannot vouch for a masked payload.
-            log.error("sanitize failed (%s): routing local-only", type(exc).__name__)
-            vault.classify_all_next = True  # never classified: the next turn classifies all of it (ADR-27)
+            result = await self._sanitize(request_id, messages, vault, created)
+        except _FailClosed as exc:
             return self._local_turn(
-                request_id,
-                session_id,
-                vault,
-                Level.SECRET,
-                messages,
-                tools,
-                max_tokens,
-                "sanitize_timeout" if isinstance(exc, asyncio.TimeoutError) else "vault_error",
+                request_id, session_id, vault, Level.SECRET, messages, tools, max_tokens, exc.reason
             )
-        if self._kill_switch_tripped and result.decision == Decision.MASKED_EGRESS:
-            result.decision, result.reason = Decision.LOCAL_ONLY, "kill_switch"
-
-        self.audit.checkpoint(
-            request_id,
-            "SANITIZED",
-            (time.perf_counter() - t0) * 1000,
-            level=result.level.name,
-            level_source=result.level_source,
-            profile=result.profile,
-            decision=result.decision.value,
-            reason=result.reason,
-        )
-        self.audit.span_stats(request_id, result.span_stats)
 
         allowed_tools = None if final else self._allowed_tools(tools, result.level)
         if result.decision == Decision.LOCAL_ONLY:
@@ -258,28 +231,20 @@ class Gateway:
             raise self._block(
                 request_id, 403, "SH_POLICY_BLOCK", "Policy blocks this request. Nothing was sent outside."
             )
-
         outbound, reason = self._guarded_payload(request_id, result, vault)
         if outbound is None:
             return self._local_turn(
                 request_id, session_id, vault, result.level, messages, allowed_tools, max_tokens, reason
             )
-        size = estimate_tokens(json.dumps(outbound, ensure_ascii=False)) + estimate_tokens(
-            json.dumps(allowed_tools or [])
-        )
-        if size > doc.max_input_tokens:
-            raise self._block(
-                request_id,
-                413,
-                "SH_INPUT_TOO_LARGE",
-                f"The request is about {size} tokens; the limit per model call is "
-                f"{doc.max_input_tokens}. "
-                "Nothing was sent outside.",
-            )
-        self.audit.checkpoint(request_id, "EGRESS_CHECKED")
         if final:
             # The tools stay declared (the history refers to them) but tool_choice forbids new calls.
             allowed_tools = self._allowed_tools(tools, result.level)
+        # Masking can lengthen the text a little: the cap again, on exactly what will leave.
+        self._check_cap(
+            request_id, estimate_tokens(json.dumps(outbound, ensure_ascii=False) + json.dumps(allowed_tools or []))
+        )
+        self.audit.checkpoint(request_id, "EGRESS_CHECKED")
+        if final:
             outbound = [*outbound, {"role": "system", "content": _FINAL_CALL_NOTE.format(n=doc.max_tool_iterations)}]
         self._remember_sent(session_id, request_id, outbound)
         return PreparedTurn(
@@ -295,6 +260,86 @@ class Gateway:
             outbound=outbound,
             final=final,
         )
+
+    def _at_tool_limit(self, request_id: str, messages, tools: list[dict] | None, limit: int) -> bool:
+        """Whether this is the last call of a turn at the tool limit; past the limit, a 422.
+
+        At the limit the turn gets one last call without tools, so it ends with an answer rather
+        than an error the user never sees: Hermes's streaming API drops agent errors, and in the
+        portal on 2026-11-09 a looping turn ended as an empty answer. A client that still sends
+        another round after that is refused.
+        """
+        iterations = _tool_iterations(messages or [])
+        if iterations > limit:
+            raise self._block(
+                request_id,
+                422,
+                "SH_TOOL_LIMIT",
+                f"This turn reached the limit of {limit} tool calls. Nothing was sent outside.",
+            )
+        final = bool(tools) and iterations >= limit
+        if final:
+            self.audit.event("policy", "tool.limit_final_call", request_id, {"iterations": iterations})
+        return final
+
+    async def _read_attachments(self, request_id: str, messages):
+        """Images and files sent inside the messages become text here, before anything else (ADR-17)."""
+        if self.documents is None or not _has_attachments(messages):
+            return messages
+        t0 = time.perf_counter()
+        try:
+            messages = await self._attachments_to_text(messages)
+        except AttachmentError as exc:
+            raise self._block(
+                request_id,
+                exc.status,
+                exc.code,
+                f"{exc.message} Nothing was sent outside.",
+                type_="invalid_request_error",
+            ) from exc
+        self.audit.checkpoint(request_id, "ATTACHMENTS_READ", (time.perf_counter() - t0) * 1000)
+        return messages
+
+    def _check_cap(self, request_id: str, size: int) -> None:
+        """Refuse (413) a model call over the policy's input cap; never truncate silently."""
+        cap = self.policy.current().max_input_tokens
+        if size > cap:
+            raise self._block(
+                request_id,
+                413,
+                "SH_INPUT_TOO_LARGE",
+                f"The request is about {size} tokens; the limit per model call is {cap}. Nothing was sent outside.",
+            )
+
+    async def _sanitize(self, request_id: str, messages, vault: SessionVault, created: bool) -> SanitizeResult:
+        """The sanitizer within its time budget, audited. Raises _FailClosed when it cannot vouch for
+        a masked payload, and GatewayError (400) for malformed messages."""
+        t0 = time.perf_counter()
+        try:
+            result = await asyncio.wait_for(
+                self.sanitizer.sanitize(messages, vault, new_session=created), self.settings.sanitize_budget_s
+            )
+        except MessageFormatError as exc:
+            raise self._block(request_id, 400, "SH_BAD_MESSAGES", str(exc), type_="invalid_request_error") from exc
+        except (TimeoutError, VaultError) as exc:
+            # Sanitizer too slow or vault write failed: we cannot vouch for a masked payload.
+            log.error("sanitize failed (%s): routing local-only", type(exc).__name__)
+            vault.classify_all_next = True  # never classified: the next turn classifies all of it (ADR-27)
+            raise _FailClosed("sanitize_timeout" if isinstance(exc, TimeoutError) else "vault_error") from exc
+        if self._kill_switch_tripped and result.decision == Decision.MASKED_EGRESS:
+            result.decision, result.reason = Decision.LOCAL_ONLY, "kill_switch"
+        self.audit.checkpoint(
+            request_id,
+            "SANITIZED",
+            (time.perf_counter() - t0) * 1000,
+            level=result.level.name,
+            level_source=result.level_source,
+            profile=result.profile,
+            decision=result.decision.value,
+            reason=result.reason,
+        )
+        self.audit.span_stats(request_id, result.span_stats)
+        return result
 
     def _guarded_payload(
         self, request_id: str, result: SanitizeResult, vault: SessionVault
@@ -355,10 +400,11 @@ class Gateway:
         return out
 
     def _record_severe_hit(self, request_id: str) -> None:
-        now = time.time()
-        self._severe_hits = [t for t in self._severe_hits if now - t < 3600] + [now]
+        """Count a high-severity guard hit; enough of them within the window trip the kill switch."""
+        doc, now = self.policy.current(), time.time()
+        self._severe_hits = [t for t in self._severe_hits if now - t < doc.kill_switch_window_s] + [now]
         log.error("SECURITY: egress guard caught a high-severity value (request %s)", request_id)
-        if len(self._severe_hits) >= 2 and not self._kill_switch_tripped:
+        if len(self._severe_hits) >= doc.kill_switch_hits and not self._kill_switch_tripped:
             self._kill_switch_tripped = True
             self.audit.event("guard", "kill_switch.tripped", request_id, {"hits_last_hour": len(self._severe_hits)})
             log.critical("SECURITY: kill switch tripped: all Confidential+ turns are local-only until reset")
@@ -424,6 +470,7 @@ class Gateway:
         entry["done"] = entry["done"] or done
 
     def prune_sent(self) -> None:
+        """Drop receipts and reasoning of sessions whose vault has expired."""
         for sid in [s for s in self._sent if self.vaults.get(s) is None]:
             del self._sent[sid]
         for sid in [s for s in self._thoughts if self.vaults.get(s) is None]:
@@ -431,9 +478,11 @@ class Gateway:
 
     @property
     def kill_switch_tripped(self) -> bool:
+        """Whether the automatic kill switch has tripped (Confidential+ turns go local until reset)."""
         return self._kill_switch_tripped
 
     def reset_kill_switch(self) -> None:
+        """Operator reset of the automatic kill switch (audited); the severe-hit count starts again."""
         self._kill_switch_tripped = False
         self._severe_hits.clear()
         self.audit.event("admin", "kill_switch.reset", None)
@@ -459,6 +508,8 @@ class Gateway:
     # ---------------------------------------------------------------- phase 2: answer
 
     async def execute(self, turn: PreparedTurn) -> AsyncIterator[TextOut | ToolOut | Done | StreamFailed]:
+        """Answer a prepared turn on its lane. A cloud turn whose every route fails before the first
+        token is answered by the local model instead."""
         if turn.lane == "cloud":
             try:
                 async for ev in self._cloud(turn):
@@ -480,108 +531,26 @@ class Gateway:
             yield ev
 
     async def _cloud(self, turn: PreparedTurn):
-        restorer = StreamRestorer(turn.vault)
-        thinker = StreamRestorer(turn.vault)  # reasoning refers to [TYPE_n] tokens too
-        model_name, attempts, started = "", 0, False
-        route = self.egress.models[0]
-        authored_text: list[str] = []  # what the model wrote, masked (ADR-23): streamed text...
-        authored_args: list[str] = []  # ...and its tool arguments' string values
-        restored_text: list[str] = []  # the answer text as restored, paired with authored_text
-        emitted_tool = False
-        said = False
+        """Stream the cloud model's answer, restored. A provider failure before the first token
+        raises EgressFailed (the caller answers locally); after it, the stream ends with an error."""
+        state = _CloudStream(self, turn)
+        handlers = {
+            RouteSelected: state.route_selected,
+            ReasoningDelta: state.reasoning,
+            TextDelta: state.text,
+            ToolCall: state.tool_call,
+            Finished: state.finished,
+        }
         try:
             async for ev in self.egress.stream(
                 turn.outbound, turn.tools, turn.max_tokens, tool_choice="none" if turn.final else None
             ):
-                if isinstance(ev, RouteSelected):
-                    model_name, attempts, started = ev.model.name, ev.attempts, True
-                    self.audit.checkpoint(turn.request_id, "STREAMING", model_id=ev.model.name)
-                    route = ev.model
-                elif isinstance(ev, ReasoningDelta):
-                    out = thinker.feed(ev.text)
-                    if out:
-                        self._think(turn, out)
-                        yield ReasonOut(out)
-                elif isinstance(ev, TextDelta):
-                    tail = thinker.flush()
-                    if tail:
-                        self._think(turn, tail)
-                        yield ReasonOut(tail)
-                    authored_text.append(ev.text)
-                    said = said or bool(ev.text.strip())
-                    out = restorer.feed(ev.text)
-                    if out:
-                        restored_text.append(out)
-                        yield TextOut(out)
-                elif isinstance(ev, ToolCall):
-                    tail = thinker.flush()
-                    if tail:
-                        self._think(turn, tail)
-                        yield ReasonOut(tail)
-                    tail = restorer.flush()
-                    if tail:
-                        restored_text.append(tail)
-                        yield TextOut(tail)
-                    if not _complete_arguments(ev.arguments):
-                        notice = self._truncated_call(turn, ev.name)
-                        restored_text.append(notice.text)
-                        said = True
-                        yield notice
-                        continue
-                    if turn.final:  # the provider ignored tool_choice=none: drop the call
-                        self.audit.event("policy", "tool.dropped_at_limit", turn.request_id, {"tool": ev.name})
-                        continue
-                    authored_args.extend(_string_leaves(ev.arguments))
-                    pairs: list[tuple[str, str]] = []
-                    restored = restore_tool_arguments(ev.arguments, turn.vault, restorer.stats, pairs)
-                    for r, m in pairs:  # so the call comes back to the model exactly as it wrote it
-                        turn.vault.note_echo(r, m)
-                    emitted_tool = True
-                    yield self._authorise_tool(turn, ev.id, ev.name, restored)
-                elif isinstance(ev, Finished):
-                    tail = restorer.flush()
-                    if tail:
-                        restored_text.append(tail)
-                        yield TextOut(tail)
-                    turn.vault.note_authored("\n".join(["".join(authored_text), *authored_args]))
-                    turn.vault.note_echo("".join(restored_text), "".join(authored_text))
-                    finish = ev.finish_reason
-                    if finish == "tool_calls" and not emitted_tool:
-                        finish = "stop"  # every call was dropped or refused: Hermes must not wait for tools
-                    if turn.final:
-                        finish = "stop"
-                        if not said:
-                            yield TextOut(_FINAL_CALL_FALLBACK.format(n=self.policy.current().max_tool_iterations))
-                    tail = thinker.flush()
-                    if tail:
-                        yield ReasonOut(tail)
-                    self._think(turn, tail, done=True)
-                    self.audit.egress(
-                        turn.request_id,
-                        {"messages": turn.outbound, "tools": turn.tools},
-                        provider="azure-foundry",
-                        model=model_name,
-                        input_tokens=ev.input_tokens,
-                        output_tokens=ev.output_tokens,
-                        cost_usd=route.cost_usd(ev.input_tokens, ev.output_tokens),
-                        guard_result="pass",
-                        attempts=attempts,
-                    )
-                    self.audit.checkpoint(turn.request_id, "DONE", (time.perf_counter() - turn.started) * 1000)
-                    self.audit.event(
-                        "restore",
-                        "restore.stats",
-                        turn.request_id,
-                        {
-                            "exact": restorer.stats.exact,
-                            "repaired": restorer.stats.repaired,
-                            "withheld": restorer.stats.withheld,
-                            "calcs": restorer.stats.calcs,
-                        },
-                    )
-                    yield Done(finish, f"secure-hermes/cloud:{model_name}", "cloud", ev.input_tokens, ev.output_tokens)
+                handler = handlers.get(type(ev))
+                if handler is not None:
+                    for out in handler(ev):
+                        yield out
         except ProviderError as exc:
-            if not started:
+            if not state.started:
                 raise EgressFailed(str(exc), code=exc.code) from exc
             # After the first token nothing is retried (it could duplicate output).
             self.audit.checkpoint(turn.request_id, "FAILED", error_code=exc.code or "provider_error")
@@ -764,7 +733,134 @@ def _text_of(content) -> str:
     return ""
 
 
+class _CloudStream:
+    """One streamed cloud answer: restores text, reasoning and tool arguments as they arrive, and
+    records what the model authored (masked) so the next turn can send it back unchanged (ADR-23).
+    Each handler takes one provider event and yields what goes to the client."""
+
+    def __init__(self, gateway: Gateway, turn: PreparedTurn):
+        self.gw, self.turn = gateway, turn
+        self.restorer = StreamRestorer(turn.vault)
+        self.thinker = StreamRestorer(turn.vault)  # reasoning refers to [TYPE_n] tokens too
+        self.route = gateway.egress.models[0]
+        self.model_name, self.attempts, self.started = "", 0, False
+        self.authored_text: list[str] = []  # what the model wrote, masked: streamed text...
+        self.authored_args: list[str] = []  # ...and its tool arguments' string values
+        self.restored_text: list[str] = []  # the answer text as restored, paired with authored_text
+        self.emitted_tool = False
+        self.said = False
+
+    def route_selected(self, ev: RouteSelected):
+        self.model_name, self.attempts, self.started, self.route = ev.model.name, ev.attempts, True, ev.model
+        self.gw.audit.checkpoint(self.turn.request_id, "STREAMING", model_id=ev.model.name)
+        return ()
+
+    def reasoning(self, ev: ReasoningDelta):
+        out = self.thinker.feed(ev.text)
+        if out:
+            self.gw._think(self.turn, out)
+            yield ReasonOut(out)
+
+    def text(self, ev: TextDelta):
+        yield from self._flush_thinking()
+        self.authored_text.append(ev.text)
+        self.said = self.said or bool(ev.text.strip())
+        out = self.restorer.feed(ev.text)
+        if out:
+            self.restored_text.append(out)
+            yield TextOut(out)
+
+    def tool_call(self, ev: ToolCall):
+        yield from self._flush_thinking()
+        yield from self._flush_text()
+        turn = self.turn
+        if not _complete_arguments(ev.arguments):
+            notice = self.gw._truncated_call(turn, ev.name)
+            self.restored_text.append(notice.text)
+            self.said = True
+            yield notice
+            return
+        if turn.final:  # the provider ignored tool_choice=none: drop the call
+            self.gw.audit.event("policy", "tool.dropped_at_limit", turn.request_id, {"tool": ev.name})
+            return
+        self.authored_args.extend(_string_leaves(ev.arguments))
+        pairs: list[tuple[str, str]] = []
+        restored = restore_tool_arguments(ev.arguments, turn.vault, self.restorer.stats, pairs)
+        for r, m in pairs:  # so the call comes back to the model exactly as it wrote it
+            turn.vault.note_echo(r, m)
+        self.emitted_tool = True
+        yield self.gw._authorise_tool(turn, ev.id, ev.name, restored)
+
+    def finished(self, ev: Finished):
+        yield from self._flush_text()
+        turn = self.turn
+        turn.vault.note_authored("\n".join(["".join(self.authored_text), *self.authored_args]))
+        turn.vault.note_echo("".join(self.restored_text), "".join(self.authored_text))
+        finish = ev.finish_reason
+        if finish == "tool_calls" and not self.emitted_tool:
+            finish = "stop"  # every call was dropped or refused: Hermes must not wait for tools
+        if turn.final:
+            finish = "stop"
+            if not self.said:
+                yield TextOut(_FINAL_CALL_FALLBACK.format(n=self.gw.policy.current().max_tool_iterations))
+        tail = self.thinker.flush()
+        if tail:
+            yield ReasonOut(tail)
+        self.gw._think(turn, tail, done=True)
+        self._audit_done(ev)
+        yield Done(finish, f"secure-hermes/cloud:{self.model_name}", "cloud", ev.input_tokens, ev.output_tokens)
+
+    def _flush_thinking(self):
+        tail = self.thinker.flush()
+        if tail:
+            self.gw._think(self.turn, tail)
+            yield ReasonOut(tail)
+
+    def _flush_text(self):
+        tail = self.restorer.flush()
+        if tail:
+            self.restored_text.append(tail)
+            yield TextOut(tail)
+
+    def _audit_done(self, ev: Finished) -> None:
+        turn, audit, stats = self.turn, self.gw.audit, self.restorer.stats
+        audit.egress(
+            turn.request_id,
+            {"messages": turn.outbound, "tools": turn.tools},
+            provider="azure-foundry",
+            model=self.model_name,
+            input_tokens=ev.input_tokens,
+            output_tokens=ev.output_tokens,
+            cost_usd=self.route.cost_usd(ev.input_tokens, ev.output_tokens),
+            guard_result="pass",
+            attempts=self.attempts,
+        )
+        audit.checkpoint(turn.request_id, "DONE", (time.perf_counter() - turn.started) * 1000)
+        audit.event(
+            "restore",
+            "restore.stats",
+            turn.request_id,
+            {"exact": stats.exact, "repaired": stats.repaired, "withheld": stats.withheld, "calcs": stats.calcs},
+        )
+
+
 _ATTACHMENT_PARTS = {"image_url", "input_image", "image", "file", "input_file"}
+_NON_TEXT_KEYS = {"role", "type", "id", "tool_call_id", "name"}
+
+
+def _text_tokens(messages: object) -> int:
+    """Estimated tokens of the text in ``messages``, image and file parts excluded. Iterative, so
+    a deeply nested body cannot exhaust the stack."""
+    total, stack = 0, [messages]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            total += estimate_tokens(node)
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, dict) and node.get("type") not in _ATTACHMENT_PARTS:
+            stack.extend(v for k, v in node.items() if k not in _NON_TEXT_KEYS)
+    return total
 
 
 def _has_attachments(messages) -> bool:

@@ -28,6 +28,8 @@ class Decision(str, Enum):  # noqa: UP042 - str() and f-strings keep the Enum fo
 
 @dataclass(frozen=True)
 class PolicyDoc:
+    """One version of config/policy.json, parsed: routing, floors, markings, tools, limits, kill switch."""
+
     version: str
     egress_enabled: bool
     confidence_threshold: float
@@ -44,9 +46,14 @@ class PolicyDoc:
     msip_labels: dict[str, Level]
     attachments: dict
     workspace_tools: frozenset[str] = frozenset()  # their "path" must stay in the agent's workspace
+    # The automatic kill switch: this many high-severity egress-guard hits within the window
+    # (seconds) send every Confidential+ turn to the local lane until an operator resets it.
+    kill_switch_hits: int = 2
+    kill_switch_window_s: int = 3600
 
     @classmethod
     def from_json(cls, data: dict) -> PolicyDoc:
+        """Build the document from parsed policy.json; raises KeyError or ValueError on a broken file."""
         return cls(
             version=str(data["version"]),
             egress_enabled=bool(data["egress_enabled"]),
@@ -66,6 +73,8 @@ class PolicyDoc:
             },
             attachments=dict(data.get("attachments", {})),
             workspace_tools=frozenset(data.get("workspace_tools", [])),
+            kill_switch_hits=int(data.get("kill_switch", {}).get("severe_hits", 2)),
+            kill_switch_window_s=int(data.get("kill_switch", {}).get("window_s", 3600)),
         )
 
 
@@ -80,6 +89,7 @@ class Policy:
         self.current()  # fail fast on a broken policy at startup
 
     def current(self) -> PolicyDoc:
+        """The policy document, re-read from disk when the file has changed."""
         mtime = self._path.stat().st_mtime
         with self._lock:
             if self._doc is None or mtime != self._mtime:
@@ -93,8 +103,9 @@ class Policy:
         """Route a turn by its final level (ADR-5 graded profiles)."""
         doc = self.current()
         if has_images:
-            # Image redaction (architecture §D step 4) is not implemented yet, so pixels never
-            # leave: any turn with an image is answered locally.
+            # Pixels never leave. With the document service on (the default), images are read into
+            # text before this point (ADR-17); an image reaches here only without it, and the turn
+            # is then answered locally.
             return Decision.LOCAL_ONLY
         if level == Level.OPEN:
             return Decision.GUARDED_EGRESS if doc.egress_enabled else Decision.LOCAL_ONLY
@@ -105,9 +116,11 @@ class Policy:
         return Decision.MASKED_EGRESS
 
     def profile(self, level: Level) -> str:
+        """Masking profile for a level (none, standard or strict; strict when unlisted)."""
         return self.current().profiles.get(level, "strict")
 
     def floor_for_span_type(self, span_type: str) -> Level:
+        """Minimum level a span type found by the rules sets for the turn (Open when it sets none)."""
         return self.current().rule_floors.get(span_type, Level.OPEN)
 
     def allow_tool(self, tool_name: str, level: Level) -> bool:

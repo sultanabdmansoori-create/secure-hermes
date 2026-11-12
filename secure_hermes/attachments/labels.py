@@ -17,6 +17,10 @@ _NAME_RULES: list[tuple[tuple[str, ...], Level]] = [
 
 
 def level_for_label(guid: str | None, name: str | None, guid_map: dict[str, Level]) -> Level:
+    """Level for a sensitivity label: a GUID in ``guid_map`` wins, else words in the label's name.
+
+    Names are matched in English and Arabic, most severe level first; an unknown label is Confidential.
+    """
     if guid and guid.lower() in guid_map:
         return guid_map[guid.lower()]
     lowered = (name or "").strip().lower()

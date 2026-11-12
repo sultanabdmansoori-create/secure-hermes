@@ -33,6 +33,8 @@ CALC_RE = re.compile(r"<calc:\s*(?P<expr>[^<>]{1,300}?)\s*>")
 
 @dataclass
 class RestoreStats:
+    """Counts from restoration: exact, repaired and withheld tokens, formulas evaluated and failed, tokens seen."""
+
     exact: int = 0
     repaired: int = 0
     withheld: int = 0
@@ -41,6 +43,7 @@ class RestoreStats:
     tokens_seen: list[str] = field(default_factory=list)
 
     def merge(self, other: RestoreStats) -> None:
+        """Add another set of counts into this one."""
         self.exact += other.exact
         self.repaired += other.repaired
         self.withheld += other.withheld
@@ -238,12 +241,14 @@ class StreamRestorer:
         self._ctx = ""
 
     def feed(self, delta: str) -> str:
+        """Add a chunk and return the restored text that is safe to emit now; the rest is held back."""
         self._buf += delta
         cut = self._safe_cut(self._buf)
         ready, self._buf = self._buf[:cut], self._buf[cut:]
         return self._emit(ready)
 
     def flush(self) -> str:
+        """Restore and return everything still held back (call once, at the end of the stream)."""
         ready, self._buf = self._buf, ""
         return self._emit(ready)
 

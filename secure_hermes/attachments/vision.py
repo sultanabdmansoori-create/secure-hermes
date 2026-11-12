@@ -20,14 +20,15 @@ import json
 import logging
 import time
 from collections import OrderedDict
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
-import httpx
 from PIL import Image, ImageOps, UnidentifiedImageError
 
-from ..config import AzureEndpoint
-
 log = logging.getLogger(__name__)
+
+# (deployment, request body, timeout in seconds) -> the chat-completions response
+Complete = Callable[[str, dict, float], Awaitable[dict]]
 
 ELEMENTS = (
     "faces",
@@ -71,6 +72,8 @@ class ImageUnreadable(RuntimeError):
 
 @dataclass
 class ImageText:
+    """What was read from one image: its text, a description, visual-element flags and which reader ran."""
+
     text: str
     description: str
     elements: dict[str, bool] = field(default_factory=dict)
@@ -94,28 +97,30 @@ def normalise_image(data: bytes, max_side: int = 2000) -> bytes:
 
 
 class ImageReader:
+    """Reads an image into its text, a description and its visual elements with the local vision
+    model, falling back to offline OCR. Calls go through the local-model client (``complete``), the
+    one holder of the Core42 key; results are cached by content hash."""
+
     def __init__(
         self,
-        endpoint: AzureEndpoint,
+        complete: Complete,
         deployment: str,
         *,
         timeout_s: float = 45.0,
-        client: httpx.AsyncClient | None = None,
         ocr_langs: str = "eng+ara",
         cache_size: int = 512,
         max_parallel: int = 4,
     ):
-        self._ep = endpoint
+        self._complete = complete
         self.deployment = deployment
         self._timeout = timeout_s
-        self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=5.0))
         self._ocr_langs = ocr_langs
         self._cache: OrderedDict[str, ImageText] = OrderedDict()
         self._cache_size = cache_size
         self._sem = asyncio.Semaphore(max_parallel)
 
     async def aclose(self) -> None:
-        await self._client.aclose()
+        """Nothing to close: the HTTP client belongs to the local model."""
 
     async def read(self, data: bytes) -> ImageText:
         """Read one image. Cached by content hash, so history resent each turn is read once."""
@@ -141,10 +146,6 @@ class ImageReader:
         return result
 
     async def _vlm(self, png: bytes) -> ImageText:
-        url = (
-            f"{self._ep.base_url}/openai/deployments/{self.deployment}/chat/completions"
-            f"?api-version={self._ep.api_version}"
-        )
         body = {
             "messages": [
                 {"role": "system", "content": _SYSTEM},
@@ -169,9 +170,7 @@ class ImageReader:
                 "json_schema": {"name": "image", "strict": True, "schema": _SCHEMA},
             },
         }
-        r = await self._client.post(url, json=body, headers={"api-key": self._ep.api_key}, timeout=self._timeout)
-        r.raise_for_status()
-        choice = r.json()["choices"][0]
+        choice = (await self._complete(self.deployment, body, self._timeout))["choices"][0]
         if choice.get("finish_reason") != "stop":
             raise ValueError(f"vision output truncated ({choice.get('finish_reason')})")
         parsed = json.loads(choice["message"]["content"])

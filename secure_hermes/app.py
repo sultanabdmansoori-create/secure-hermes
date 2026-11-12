@@ -26,6 +26,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from starlette.datastructures import UploadFile
 
+from . import __version__
 from .attachments.convert import Transcriber
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
@@ -36,6 +37,7 @@ from .egress import CloudEgress
 from .gateway import Done, Gateway, GatewayError, PreparedTurn, ReasonOut, StreamFailed, TextOut, ToolOut
 from .guard import EgressGuard
 from .local_model import LocalModel
+from .offline import OfflineCloud, OfflineLocal
 from .policy import Policy
 from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_older_than
 from .sanitizer.dictionary import Allowlist, Dictionary
@@ -55,18 +57,21 @@ def build_gateway(settings: Settings) -> Gateway:
     dictionary = Dictionary(settings.dictionary_dir)
     allowlist = Allowlist(settings.allowlist_path)
     ner = GlinerDetector(settings.ner_model, settings.ner_threshold) if settings.ner_enabled else DisabledNer()
-    local = LocalModel(
-        settings.local, settings.local_detect_deployment, settings.local_answer_deployment, settings.local_timeout_s
-    )
-    egress = CloudEgress(
-        settings.cloud,
-        settings.cloud_models,
-        connect_s=settings.egress_connect_s,
-        first_token_s=settings.egress_first_token_s,
-        total_s=settings.egress_total_s,
-    )
+    if settings.offline:  # simulated model services (secure_hermes.offline); never for evaluations
+        local, egress = OfflineLocal(), OfflineCloud()
+    else:
+        local = LocalModel(
+            settings.local, settings.local_detect_deployment, settings.local_answer_deployment, settings.local_timeout_s
+        )
+        egress = CloudEgress(
+            settings.cloud,
+            settings.cloud_models,
+            connect_s=settings.egress_connect_s,
+            first_token_s=settings.egress_first_token_s,
+            total_s=settings.egress_total_s,
+        )
     documents = DocumentService(
-        policy, ImageReader(settings.local, settings.local_vision_deployment), Transcriber(settings.transcription_model)
+        policy, ImageReader(local.complete, settings.local_vision_deployment), Transcriber(settings.transcription_model)
     )
     return Gateway(
         settings,
@@ -91,6 +96,8 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         access.gateway = gw
         await asyncio.to_thread(gw.sanitizer.ner.load)  # load GLiNER before taking traffic
         purge = asyncio.create_task(_purge_loop(gw))
+        if gw.settings.offline:
+            log.warning("OFFLINE MODE (SH_OFFLINE=1): Core42 and Azure Foundry are simulated; answers are not real")
         log.info(
             "Secure Hermes gateway ready (release %s, policy %s)", gw.settings.release_id, gw.policy.current().version
         )
@@ -104,11 +111,20 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
                 await gw.documents.reader.aclose()
             gw.audit.close()
 
-    app = FastAPI(title="Secure Hermes gateway", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Secure Hermes gateway", version=__version__, lifespan=lifespan)
 
     @app.exception_handler(GatewayError)
     async def _gateway_error(_: Request, exc: GatewayError):
         return JSONResponse(exc.body(), status_code=exc.status)
+
+    @app.exception_handler(Exception)
+    async def _unexpected(request: Request, exc: Exception):
+        # A bug, not a policy decision: the client gets the same typed JSON error shape as every
+        # other failure, and the traceback goes to the log (no request content is logged).
+        log.exception("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
+        return JSONResponse(
+            GatewayError(500, "SH_INTERNAL", "internal gateway error", type_="server_error").body(), status_code=500
+        )
 
     _health_routes(app, access)
     _session_routes(app, access)
@@ -176,12 +192,13 @@ def _health_routes(app: FastAPI, access: _Access) -> None:
             "local_model": await g.local.health(),
             "kill_switch_tripped": g.kill_switch_tripped,
         }
+        mode = "offline-simulated" if g.settings.offline else "live"
         try:
             g.policy.current()
         except Exception:  # noqa: BLE001 - any policy load error means not ready
             checks["policy"] = False
         ready = checks["ner"] and checks["policy"] and checks["local_model"]
-        return JSONResponse({"ready": ready, "checks": checks}, status_code=200 if ready else 503)
+        return JSONResponse({"ready": ready, "mode": mode, "checks": checks}, status_code=200 if ready else 503)
 
     @app.get("/v1/models")
     @app.get("/s/{path_session}/v1/models")
@@ -229,9 +246,9 @@ def _document_routes(app: FastAPI, access: _Access) -> None:
             raise GatewayError(
                 400, "SH_NO_FILES", "send one or more files in the 'files' field", type_="invalid_request_error"
             )
-        limit = service.limits().max_bytes
+        limit, max_files = service.limits().max_bytes, service.limits().max_files
         results = []
-        for f in files[:10]:
+        for f in files[:max_files]:
             data = await f.read(limit + 1)
             try:
                 if len(data) > limit:
@@ -242,6 +259,8 @@ def _document_routes(app: FastAPI, access: _Access) -> None:
                 results.append({**att.summary(), "text": render(att)})
             except AttachmentError as exc:
                 results.append({"name": f.filename, "error": {"code": exc.code, "message": exc.message}})
+        too_many = {"code": "SH_DOC_TOO_MANY", "message": f"only {max_files} files per request; send the rest again"}
+        results += [{"name": f.filename, "error": too_many} for f in files[max_files:]]
         return {"documents": results}
 
 
@@ -276,12 +295,22 @@ def _client_session(request: Request, path_session: str) -> tuple[str, bool]:
 
 
 async def _json_body(request: Request) -> dict:
+    """The request body as a JSON object; anything else is a 400 (adversarial test, 2026-11-12:
+    deep nesting raised RecursionError and a lone surrogate failed later on encoding, both 500s)."""
+    raw = await request.body()
     try:
-        body = await request.json()
-    except json.JSONDecodeError as exc:
+        body = json.loads(raw)
+    except (ValueError, RecursionError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
         raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error") from exc
     if not isinstance(body, dict):
         raise GatewayError(400, "SH_BAD_JSON", "request body must be a JSON object", type_="invalid_request_error")
+    if b"\\ud" in raw.lower():  # a \uD800-\uDFFF escape: valid only as half of a surrogate pair
+        try:
+            json.dumps(body, ensure_ascii=False).encode("utf-8")
+        except UnicodeEncodeError as exc:
+            raise GatewayError(
+                400, "SH_BAD_JSON", "request body has a lone surrogate (invalid Unicode)", type_="invalid_request_error"
+            ) from exc
     return body
 
 
@@ -451,6 +480,7 @@ async def _purge_loop(gw: Gateway, every_s: float = 600.0) -> None:
 
 
 def main() -> None:  # pragma: no cover - CLI entry point
+    """Run the gateway with uvicorn on SH_HOST:SH_PORT (127.0.0.1:8787 by default)."""
     import os
 
     import uvicorn

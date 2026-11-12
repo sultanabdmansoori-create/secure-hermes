@@ -35,6 +35,8 @@ class LocalModelInvalid(RuntimeError):
 
 @dataclass
 class Assessment:
+    """The local model's verdict on a text: level, confidence, residual ``(text, type)`` spans, latency."""
+
     level: Level
     confidence: float
     spans: list[tuple[str, str]] = field(default_factory=list)  # (text, type)
@@ -100,6 +102,7 @@ class LocalModel:
         self._health: tuple[bool, float] | None = None  # (ok, valid until, monotonic)
 
     async def aclose(self) -> None:
+        """Close the HTTP client."""
         await self._client.aclose()
 
     def _url(self, deployment: str) -> str:
@@ -107,7 +110,9 @@ class LocalModel:
             f"{self._ep.base_url}/openai/deployments/{deployment}/chat/completions?api-version={self._ep.api_version}"
         )
 
-    async def _post(self, deployment: str, body: dict, timeout_s: float) -> dict:
+    async def complete(self, deployment: str, body: dict, timeout_s: float) -> dict:
+        """One chat-completions call to a Core42 deployment; the only place that holds its key. Used
+        for classification, local answers and (through ImageReader) image reading."""
         try:
             r = await self._client.post(
                 self._url(deployment), json=body, headers={"api-key": self._ep.api_key}, timeout=timeout_s
@@ -141,7 +146,7 @@ class LocalModel:
         last_error = "no attempt"
         for attempt in (1, 2):
             t0 = time.perf_counter()
-            data = await self._post(self.detect_deployment, body, self._timeout)
+            data = await self.complete(self.detect_deployment, body, self._timeout)
             try:
                 return self._parse_assessment(data, (time.perf_counter() - t0) * 1000)
             except (KeyError, IndexError, TypeError, ValueError) as exc:  # ValueError covers bad JSON
@@ -178,7 +183,7 @@ class LocalModel:
         body: dict = {"messages": [_clean_message(m) for m in messages], "max_completion_tokens": max(max_tokens, 256)}
         if tools:
             body["tools"] = tools
-        data = await self._post(self.answer_deployment, body, timeout_s)
+        data = await self.complete(self.answer_deployment, body, timeout_s)
         try:
             choice = data["choices"][0]
             return {
@@ -198,7 +203,7 @@ class LocalModel:
             return self._health[0]
         try:
             probe = {"messages": [{"role": "user", "content": "ok"}], "max_tokens": 1}
-            await self._post(self.detect_deployment, probe, 5.0)
+            await self.complete(self.detect_deployment, probe, 5.0)
             ok = True
         except (LocalModelUnavailable, LocalModelInvalid):
             ok = False

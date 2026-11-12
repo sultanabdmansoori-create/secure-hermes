@@ -30,7 +30,10 @@ _VISUAL_ARABIC = re.compile("[\ufb50-\ufdff\ufe70-\ufeff]{3,}")
 
 @dataclass(frozen=True)
 class Limits:
+    """Size caps: bytes, files per upload, pages, images, rows, cells, archive members, media and text."""
+
     max_bytes: int = 50 * 1024 * 1024
+    max_files: int = 10  # per upload request; more are refused, never dropped silently
     max_pages: int = 200
     max_ocr_pages: int = 30
     max_images: int = 20
@@ -46,6 +49,8 @@ class Limits:
 
 @dataclass
 class Extracted:
+    """What an extractor found: text blocks in reading order, labels, marking text, images and nested files."""
+
     blocks: list[str] = field(default_factory=list)
     pages: int | None = None
     unit: str = ""
@@ -60,6 +65,7 @@ class Extracted:
 
 
 def decode_text(data: bytes) -> str:
+    """Bytes to text without failing: by BOM (UTF-8, UTF-16), else UTF-8, else Windows-1256 (legacy Arabic)."""
     if data.startswith(b"\xef\xbb\xbf"):
         return data[3:].decode("utf-8", "replace")
     if data.startswith((b"\xff\xfe", b"\xfe\xff")):
@@ -139,6 +145,12 @@ def msip_labels_from_ooxml(zf: zipfile.ZipFile) -> list[tuple[str, str | None, s
 
 
 def extract_pdf(data: bytes, limits: Limits) -> Extracted:
+    """PDF: each page's text, plus labels, embedded images and renders of pages the vision model must read.
+
+    A page with no text layer, or with Arabic stored in visual order, becomes a ``{{SCAN:n}}``
+    placeholder and is rendered for the vision step. Raises AttachmentError for a password-protected,
+    damaged or too long PDF.
+    """
     from pypdf import PdfReader
     from pypdf.errors import PdfReadError
 
@@ -237,6 +249,10 @@ def _render_scans(data: bytes, pages: list[int], ex: Extracted, limits: Limits) 
 
 
 def extract_docx(data: bytes, limits: Limits) -> Extracted:
+    """Word document: headers and footers, body paragraphs and tables in order, labels and media images.
+
+    The page count is an estimate (about 3,000 characters a page). Macros are noted, never run.
+    """
     from docx import Document
     from docx.oxml.ns import qn
 
@@ -283,6 +299,7 @@ def extract_docx(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_pptx(data: bytes, limits: Limits) -> Extracted:
+    """PowerPoint deck: each slide's text, tables, chart data and speaker notes, plus labels and pictures."""
     from pptx import Presentation
     from pptx.enum.shapes import MSO_SHAPE_TYPE
 
@@ -332,6 +349,7 @@ def extract_pptx(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_xlsx(data: bytes, limits: Limits) -> Extracted:
+    """Excel workbook: each sheet's cached cell values (not formulas), hidden sheets flagged, labels, media."""
     import openpyxl
 
     zf = _safe_zip(data, limits)
@@ -425,6 +443,7 @@ class _HTMLText(HTMLParser):
 
 
 def html_to_text(markup: str) -> str:
+    """Readable text of HTML: scripts and styles dropped, block breaks, table cells and image alt text kept."""
     parser = _HTMLText()
     parser.feed(markup)
     parser.close()
@@ -432,11 +451,13 @@ def html_to_text(markup: str) -> str:
 
 
 def extract_html(data: bytes, limits: Limits) -> Extracted:
+    """Web page text; its first three lines serve as marking text."""
     text = html_to_text(decode_text(data))
     return Extracted(blocks=[text], markings_text="\n".join(text.splitlines()[:3]))
 
 
 def extract_xml(data: bytes, limits: Limits) -> Extracted:
+    """XML text content, parsed safely; malformed XML or entity tricks fall back to stripping tags."""
     from defusedxml import ElementTree as SafeET
     from defusedxml.common import DefusedXmlException
 
@@ -450,6 +471,7 @@ def extract_xml(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_epub(data: bytes, limits: Limits) -> Extracted:
+    """EPUB chapters in spine order (file order if the package files are unreadable), plus up to five images."""
     from defusedxml import ElementTree as SafeET
 
     zf = _safe_zip(data, limits)
@@ -480,6 +502,7 @@ def extract_epub(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_csv(data: bytes, limits: Limits) -> Extracted:
+    """Delimited table as tab-separated rows; the delimiter is sniffed and a long table is truncated."""
     text = decode_text(data)
     try:
         dialect = csv.Sniffer().sniff(text[:5000], delimiters=",\t;|")
@@ -494,6 +517,7 @@ def extract_csv(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_json(data: bytes, limits: Limits) -> Extracted:
+    """JSON, pretty-printed; a file that does not parse is read as JSON Lines, invalid lines kept as written."""
     text = decode_text(data)
     try:
         parsed = json.loads(text)
@@ -510,6 +534,7 @@ def extract_json(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_text(data: bytes, limits: Limits) -> Extracted:
+    """Plain text as is; its first and last three lines serve as marking text."""
     text = decode_text(data)
     return Extracted(blocks=[text], markings_text="\n".join(text.splitlines()[:3] + text.splitlines()[-3:]))
 
@@ -558,6 +583,7 @@ def extract_sqlite(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_parquet(data: bytes, limits: Limits) -> Extracted:
+    """Parquet schema and first rows (``max_db_rows_per_table``); raises AttachmentError if unreadable."""
     import pyarrow.parquet as pq
 
     try:
@@ -579,6 +605,7 @@ def extract_parquet(data: bytes, limits: Limits) -> Extracted:
 
 
 def extract_email(data: bytes, limits: Limits) -> Extracted:
+    """E-mail (.eml): main headers, the plain or HTML body, and its attachments as nested files."""
     msg = email.message_from_bytes(data, policy=email.policy.default)
     ex = Extracted(unit="messages", pages=1)
     headers = [f"{h}: {msg[h]}" for h in ("From", "To", "Cc", "Date", "Subject") if msg[h]]

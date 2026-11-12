@@ -7,8 +7,10 @@ from __future__ import annotations
 
 import json
 
+import httpx
 import pytest
 
+from secure_hermes.app import create_app
 from secure_hermes.egress import Finished, ProviderError, ReasoningDelta, TextDelta, ToolCall
 from secure_hermes.levels import Level
 from secure_hermes.local_model import LocalModelInvalid, LocalModelUnavailable
@@ -205,6 +207,30 @@ async def test_disallowed_tool_proposal_is_refused(client, fakes):
     assert "tool_calls" not in msg and "not allowed" in msg["content"]
 
 
+async def test_a_tool_is_refused_above_its_maximum_level(client, fakes, config_dir):
+    """tools_max_level is compared with the turn's level: allowed at Confidential, refused at Sensitive."""
+    _, local, egress = fakes
+    set_policy(config_dir, tools_max_level={"write_file": "CONFIDENTIAL"})
+    call = [ToolCall("c1", "write_file", '{"path": "note.md", "content": "x"}'), Finished("tool_calls", 5, 5)]
+    egress.script = list(call)
+    ok = (await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("t-conf"))).json()
+    assert ok["choices"][0]["message"]["tool_calls"][0]["function"]["name"] == "write_file"
+    local.level = Level.SENSITIVE
+    egress.script = list(call)
+    refused = (await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers("t-sens"))).json()
+    msg = refused["choices"][0]["message"]
+    assert "tool_calls" not in msg and "not allowed at level SENSITIVE" in msg["content"]
+
+
+async def test_kill_switch_thresholds_come_from_the_policy(gateway, config_dir):
+    set_policy(config_dir, kill_switch={"severe_hits": 3, "window_s": 60})
+    gateway._record_severe_hit("r1")
+    gateway._record_severe_hit("r2")
+    assert not gateway.kill_switch_tripped
+    gateway._record_severe_hit("r3")
+    assert gateway.kill_switch_tripped
+
+
 async def test_history_tool_results_and_arguments_are_masked(client, fakes):
     _, _, egress = fakes
     messages = [
@@ -262,6 +288,16 @@ async def test_input_cap(client, fakes, config_dir):
     set_policy(config_dir, max_input_tokens=50)
     r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
     assert r.status_code == 413 and egress.calls == []
+
+
+async def test_input_cap_applies_before_masking_and_on_the_local_lane(client, fakes, config_dir):
+    """Adversarial test, 2026-11-12: 500,000 characters ran detection until the sanitize budget
+    expired, then went to the local model uncapped. Now refused before any work, on either lane."""
+    _, local, egress = fakes
+    set_policy(config_dir, max_input_tokens=50)
+    r = await client.post("/v1/chat/completions", json=chat("SECRET\n" + "word " * 200), headers=headers())
+    assert r.status_code == 413 and r.json()["error"]["code"] == "SH_INPUT_TOO_LARGE"
+    assert local.assess_calls == [] and local.answer_calls == [] and egress.calls == []
 
 
 @pytest.mark.parametrize(
@@ -346,9 +382,53 @@ async def test_implausible_model_spans_are_not_masked(client, fakes):
     assert r.status_code == 200 and "approved the contract" in sent and "Khalid Al Shamsi" not in sent
 
 
-async def test_non_json_body(client):
-    r = await client.post("/v1/chat/completions", content=b"not json", headers=headers())
-    assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_JSON"
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b"not json",
+        b"[1, 2]",
+        b'{"messages":' + b"[" * 50_000 + b"]" * 50_000 + b"}",  # RecursionError in the parser: was a 500
+        b'{"messages":[{"role":"user","content":"hi \\ud800 there"}]}',  # lone surrogate: was a 500
+    ],
+    ids=["not-json", "array", "deep-nesting", "lone-surrogate"],
+)
+async def test_non_json_body(client, fakes, raw):
+    _, _, egress = fakes
+    r = await client.post("/v1/chat/completions", content=raw, headers=headers())
+    assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_JSON" and egress.calls == []
+
+
+async def test_surrogate_pairs_are_valid_unicode(client):
+    body = b'{"messages":[{"role":"user","content":"A face: \\ud83d\\ude00"}]}'
+    r = await client.post("/v1/chat/completions", content=body, headers=headers())
+    assert r.status_code == 200
+
+
+@pytest.mark.parametrize(
+    "tool_calls",
+    ["x", ["x"], [{"function": "x"}], [{"function": {"name": 5}}], [{"function": {}}]],
+)
+async def test_malformed_tool_calls_are_a_400(client, fakes, tool_calls):
+    """Adversarial test, 2026-11-12: tool_calls as a string raised AttributeError, a 500."""
+    _, _, egress = fakes
+    body = {
+        "messages": [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "", "tool_calls": tool_calls}]
+    }
+    r = await client.post("/v1/chat/completions", json=body, headers=headers())
+    assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_MESSAGES" and egress.calls == []
+
+
+async def test_an_unexpected_error_is_a_typed_json_500(gateway, monkeypatch):
+    async def boom(*_a, **_k):
+        raise RuntimeError("bug")
+
+    monkeypatch.setattr(gateway, "prepare", boom)
+    app = create_app(gateway)
+    async with app.router.lifespan_context(app):
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)  # as a server sees it
+        async with httpx.AsyncClient(transport=transport, base_url="http://gw") as c:
+            r = await c.post("/v1/chat/completions", json=chat("hi"), headers=headers())
+    assert r.status_code == 500 and r.json()["error"]["code"] == "SH_INTERNAL" and "bug" not in r.text
 
 
 @pytest.mark.parametrize(

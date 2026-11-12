@@ -70,6 +70,11 @@ MAX_DEPTH = 2
 
 
 class DocumentService:
+    """Turns any attachment into labelled plain text, locally: sniff, extract, read images, transcribe, unpack.
+
+    Limits come from the current policy on every call; ``ingest_cached`` keeps recent results by content.
+    """
+
     def __init__(
         self, policy: Policy, reader: ImageReader, transcriber: Transcriber | None = None, cache_size: int = 128
     ):
@@ -92,12 +97,20 @@ class DocumentService:
         return att
 
     def limits(self) -> ex_mod.Limits:
+        """Current extraction limits: the policy's ``attachments`` settings over the ``Limits`` defaults."""
         cfg = self.policy.current().attachments
         return ex_mod.Limits(**{k: v for k, v in cfg.items() if k in ex_mod.Limits.__dataclass_fields__})
 
     # ---------------------------------------------------------------- entry point
 
     async def ingest(self, name: str, data: bytes, depth: int = 0) -> Attachment:
+        """Read one file into an Attachment: text in reading order, label, visual floor and warnings.
+
+        Archive members and e-mail attachments are ingested recursively up to ``MAX_DEPTH`` and their
+        labels and floors carry up to this file; one that fails is skipped with a warning. An image
+        that cannot be read raises the floor to Confidential. Raises AttachmentError when the file
+        itself is too large, of a refused type or unreadable.
+        """
         limits = self.limits()
         if len(data) > limits.max_bytes:
             raise AttachmentError(

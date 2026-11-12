@@ -12,6 +12,12 @@ Only files under the allowed roots are readable: this project's ``var/uploads`` 
 build, what the reader extracts reaches Core42, the stand-in for the on-prem local model (ADR-6),
 in plaintext. Hidden files and folders (``.ssh``, ``.env``, …) and Secure Hermes's own files are
 always refused.
+
+The reader only checks paths and reads bytes. The file itself goes to the gateway's document
+service (``POST /v1/documents``, interface I2) with this runtime's gateway key (``SH_GATEWAY_KEY``,
+which Hermes already holds), so this process holds no provider key and makes no model call of its
+own: image reading and transcription run in the gateway, under its audit (ADR-29). Until the
+2026-11-12 review it built its own document service from the whole ``.env``.
 """
 
 from __future__ import annotations
@@ -19,22 +25,36 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
+import httpx
+from dotenv import dotenv_values
 from mcp.server import MCPServer
 
-from ..config import REPO_ROOT, load_settings
-from ..policy import Policy
-from .convert import Transcriber
+from ..config import REPO_ROOT
 from .service import DocumentService, render
 from .types import KIND_LABELS, AttachmentError, sniff
-from .vision import ImageReader
 
 log = logging.getLogger(__name__)
 
 
+def _setting(name: str) -> str:
+    """A setting from the environment Hermes gives this process (its ``env`` block in the Hermes
+    config; Hermes passes nothing else), else from this project's ``.env``, read for that one
+    name only: provider keys there are never loaded. An unexpanded ``${VAR}`` counts as unset."""
+    value = os.environ.get(name, "")
+    if not value or value.startswith("${"):
+        value = dotenv_values(REPO_ROOT / ".env").get(name) or ""
+    return "" if value.startswith("${") else value
+
+
 def allowed_roots() -> list[Path]:
-    raw = os.environ.get("SH_DOC_ROOTS")
+    """The folders files may be read from, resolved; folders that do not exist are left out.
+
+    ``SH_DOC_ROOTS`` (colon-separated) when set, else this project's ``var/uploads`` and ``var/workspace``.
+    """
+    raw = _setting("SH_DOC_ROOTS")
     if raw:
         roots = [Path(p).expanduser() for p in raw.split(":") if p.strip()]
     else:
@@ -48,7 +68,7 @@ def check_path(path: str, roots: list[Path]) -> Path:
     if not p.is_absolute():
         # Relative to the agent's workspace, where Hermes's own file tools work (TERMINAL_CWD). It
         # used to be the first root (~/Desktop): "inbox/award.docx" was not found (e2e, 2026-11-09).
-        base = Path(os.environ.get("TERMINAL_CWD") or REPO_ROOT / "var" / "workspace")
+        base = Path(_setting("TERMINAL_CWD") or REPO_ROOT / "var" / "workspace")
         p = (base if base.exists() else roots[0] if roots else Path.cwd()) / p
     real = p.resolve()
     if not any(real == r or r in real.parents for r in roots):
@@ -69,17 +89,74 @@ def check_path(path: str, roots: list[Path]) -> Path:
     return real
 
 
-def build_server(service: DocumentService | None = None) -> MCPServer:
-    roots = allowed_roots()
-    holder: dict = {"service": service}
+# (file name, bytes) -> the rendered, labelled text of the file, or an "Error (...)" line
+Reader = Callable[[str, bytes], Awaitable[str]]
 
-    def svc() -> DocumentService:
-        if holder["service"] is None:
-            settings = load_settings()
-            policy = Policy(settings.policy_path)
-            reader = ImageReader(settings.local, settings.local_vision_deployment)
-            holder["service"] = DocumentService(policy, reader, Transcriber(settings.transcription_model))
-        return holder["service"]
+
+class GatewayReader:
+    """Reads a file through the gateway's document service with this runtime's gateway key."""
+
+    def __init__(
+        self,
+        base_url: str | None = None,
+        key: str | None = None,
+        *,
+        http: httpx.AsyncClient | None = None,
+        timeout_s: float = 300.0,
+    ):
+        self.base_url = (base_url or _setting("SH_GATEWAY_URL") or "http://127.0.0.1:8787").rstrip("/")
+        self._key = key if key is not None else _setting("SH_GATEWAY_KEY")
+        self._http = http
+        self._timeout = timeout_s
+
+    async def __call__(self, name: str, data: bytes) -> str:
+        """Send one file to the gateway's ``/v1/documents`` and return its rendered text and warnings.
+
+        A missing key, an unreachable gateway or a refused file comes back as an ``Error (CODE): ...``
+        line for the agent to read, not as an exception.
+        """
+        if not self._key:
+            return "Error (SH_NO_GATEWAY_KEY): the document reader needs SH_GATEWAY_KEY (Hermes sets it)."
+        files = [("files", (name, data, "application/octet-stream"))]
+        auth = {"Authorization": f"Bearer {self._key}"}
+        try:
+            if self._http is not None:
+                r = await self._http.post(f"{self.base_url}/v1/documents", files=files, headers=auth)
+            else:
+                async with httpx.AsyncClient(timeout=self._timeout) as http:
+                    r = await http.post(f"{self.base_url}/v1/documents", files=files, headers=auth)
+        except httpx.HTTPError as exc:
+            return f"Error (SH_GATEWAY_UNREACHABLE): the Secure Hermes gateway did not answer ({type(exc).__name__})."
+        if r.status_code != 200:
+            try:
+                err = r.json()["error"]
+                return f"Error ({err['code']}): {err['message']}"
+            except (ValueError, KeyError, TypeError):
+                return f"Error (HTTP {r.status_code}): the gateway refused the file."
+        doc = r.json()["documents"][0]
+        if doc.get("error"):
+            return f"Error ({doc['error']['code']}): {doc['error']['message']}"
+        return doc["text"] + "".join(f"\n[note] {w}" for w in doc.get("warnings") or [])
+
+
+def in_process_reader(service: DocumentService) -> Reader:
+    """A reader that runs a document service in this process (tests, or a deployment without the
+    gateway's HTTP interface)."""
+
+    async def read(name: str, data: bytes) -> str:
+        try:
+            att = await service.ingest(name, data)
+        except AttachmentError as exc:
+            return f"Error ({exc.code}): {exc.message}"
+        return render(att) + "".join(f"\n[note] {w}" for w in att.warnings)
+
+    return read
+
+
+def build_server(read: Reader | None = None) -> MCPServer:
+    """The MCP server with its two tools; files are read by ``read`` (default: the gateway)."""
+    roots = allowed_roots()
+    reader = read or GatewayReader()
 
     server = MCPServer(
         name="secure-docs",
@@ -101,14 +178,11 @@ def build_server(service: DocumentService | None = None) -> MCPServer:
     async def read_document(path: str) -> str:
         try:
             real = check_path(path, roots)
-            if not real.is_file():
-                return f"Error: {path} is not a file."
-            data = await asyncio.to_thread(real.read_bytes)
-            att = await svc().ingest(real.name, data)
         except AttachmentError as exc:
             return f"Error ({exc.code}): {exc.message}"
-        notes = "".join(f"\n[note] {w}" for w in att.warnings)
-        return render(att) + notes
+        if not real.is_file():
+            return f"Error: {path} is not a file."
+        return await reader(real.name, await asyncio.to_thread(real.read_bytes))
 
     @server.tool(description="List files in a local folder (name, type, size) so you can choose one to read.")
     async def list_documents(directory: str) -> str:
@@ -138,6 +212,7 @@ def build_server(service: DocumentService | None = None) -> MCPServer:
 
 
 def main() -> None:  # pragma: no cover - launched by Hermes over stdio
+    """Run the MCP server over stdio."""
     logging.basicConfig(level="WARNING")
     build_server().run("stdio")
 

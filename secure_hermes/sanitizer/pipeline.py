@@ -30,6 +30,10 @@ from .spans import Span, merge
 
 log = logging.getLogger(__name__)
 
+# The classifier reads at most the last 12,000 characters of a turn's new content (about 3,500
+# prompt tokens): it bounds the local call's latency within the 6 s budget and its cost. A longer
+# text is floored at the policy's default level (Confidential), since part of it went unread; the
+# rules, dictionaries and GLiNER still read all of it (docs/DECISIONS.md, Parameters and why).
 _CLASSIFY_CHAR_CAP = 12_000
 LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
 _STATISTICAL = {"ner", "llm"}
@@ -37,6 +41,8 @@ _STATISTICAL = {"ner", "llm"}
 
 @dataclass
 class SanitizeResult:
+    """Outcome of sanitizing one model call: level and where it came from, decision, spans, and the masked segments."""
+
     level: Level
     level_source: str
     confidence: float | None
@@ -185,6 +191,9 @@ def escalate(level: Level, distribution: dict[Level, float] | None) -> tuple[Lev
 
 
 class Sanitizer:
+    """The privacy steps of a turn (architecture §D): detect, floor, classify, decide, mask, and
+    re-mask on a guard hit."""
+
     def __init__(
         self,
         policy: Policy,

@@ -34,10 +34,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv
+from dotenv import dotenv_values
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 
+from .. import __version__
+from ..attachments.extract import Limits
 from ..config import REPO_ROOT
 from ..sessions import CONVERSATION_ID_RE, CONVERSATION_MARKER, conversation_session
 
@@ -46,7 +48,8 @@ STATIC = Path(__file__).parent / "static"
 _ASSETS = {"portal.css": "text/css; charset=utf-8", "portal.js": "text/javascript; charset=utf-8"}
 MAX_MESSAGES = 60
 MAX_CHARS = 150_000
-MAX_UPLOAD = 50 * 1024 * 1024
+MAX_UPLOAD = Limits().max_bytes  # the document service's own limits, checked here before relaying
+MAX_FILES = Limits().max_files
 
 # "table" used to be in the list of things to save as a file: in the portal on 2026-11-09, "put the
 # comparison in a table" became a CSV that the model rewrote until the tool limit (ADR-23).
@@ -68,6 +71,8 @@ LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
 
 @dataclass(frozen=True)
 class PortalSettings:
+    """Where the portal finds Hermes and the gateway, and the keys it uses for them (never sent to the browser)."""
+
     hermes_url: str
     hermes_key: str = field(repr=False)
     gateway_url: str
@@ -77,16 +82,22 @@ class PortalSettings:
 
     @classmethod
     def from_env(cls) -> PortalSettings:
-        load_dotenv(REPO_ROOT / ".env", override=False)
-        missing = [k for k in ("SH_HERMES_API_KEY", "SH_GATEWAY_KEYS", "SH_PORTAL_SESSION") if not os.environ.get(k)]
+        """The portal's own settings from the environment, else from ``.env``. Only these names are
+        read; the provider keys in ``.env`` are never loaded into this process."""
+        file = dotenv_values(REPO_ROOT / ".env")
+
+        def get(name: str, default: str = "") -> str:
+            return os.environ.get(name) or file.get(name) or default
+
+        missing = [k for k in ("SH_HERMES_API_KEY", "SH_GATEWAY_KEYS", "SH_PORTAL_SESSION") if not get(k)]
         if missing:
             raise RuntimeError(f"portal: missing environment variables {missing} (start it with `make up`)")
         return cls(
-            hermes_url=os.environ.get("SH_HERMES_API_URL", "http://127.0.0.1:8642").rstrip("/"),
-            hermes_key=os.environ["SH_HERMES_API_KEY"],
-            gateway_url=os.environ.get("SH_GATEWAY_URL", "http://127.0.0.1:8787").rstrip("/"),
-            gateway_key=os.environ["SH_GATEWAY_KEYS"].split(",")[0].strip(),
-            session=os.environ["SH_PORTAL_SESSION"],
+            hermes_url=get("SH_HERMES_API_URL", "http://127.0.0.1:8642").rstrip("/"),
+            hermes_key=get("SH_HERMES_API_KEY"),
+            gateway_url=get("SH_GATEWAY_URL", "http://127.0.0.1:8787").rstrip("/"),
+            gateway_key=get("SH_GATEWAY_KEYS").split(",")[0].strip(),
+            session=get("SH_PORTAL_SESSION"),
         )
 
 
@@ -112,6 +123,8 @@ def _validate(body) -> list[dict]:
 
 
 def create_portal_app(settings: PortalSettings | None = None, client: httpx.AsyncClient | None = None) -> FastAPI:
+    """The portal's HTTP app. Settings come from the environment unless given; tests inject them
+    and an upstream client."""
     cfg = settings or PortalSettings.from_env()
     http = client or httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=5.0))
     cfg.workspace.mkdir(parents=True, exist_ok=True)
@@ -122,13 +135,50 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
         if client is None:
             await http.aclose()
 
-    app = FastAPI(title="Secure Hermes portal", version="0.2.0", docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(title="Secure Hermes portal", version=__version__, docs_url=None, redoc_url=None, lifespan=lifespan)
+    _guard_routes(app)
     _page_routes(app)
     _status_routes(app, cfg, http)
     _gateway_routes(app, cfg, http)
     _chat_route(app, cfg, http)
     _library_routes(app, cfg)
     return app
+
+
+# The page loads only its own script and stylesheet; inline style attributes are used, inline
+# scripts and event handlers are not. Nothing may frame the portal.
+CSP = (
+    "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+)
+_SECURITY_HEADERS = {
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "DENY",
+}
+
+
+def _guard_routes(app: FastAPI) -> None:
+    """Security headers on every response, and a same-origin check on every state-changing call.
+
+    There is no login (the portal binds to 127.0.0.1), so another site open in the same browser
+    could otherwise post a chat or an upload to it (CSRF; the architecture's I1 asks for CSRF
+    protection). A browser always sends ``Origin`` on a cross-origin POST; it must name this host.
+    """
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        if request.method not in ("GET", "HEAD", "OPTIONS"):
+            origin = request.headers.get("origin")
+            fetch_site = request.headers.get("sec-fetch-site")
+            host = request.headers.get("host", "")
+            if (origin and origin.split("://", 1)[-1] != host) or fetch_site == "cross-site":
+                return JSONResponse({"detail": "cross-origin request refused"}, status_code=403)
+        response = await call_next(request)
+        for name, value in _SECURITY_HEADERS.items():
+            response.headers.setdefault(name, value)
+        return response
 
 
 def _page_routes(app: FastAPI) -> None:
@@ -201,13 +251,15 @@ def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) 
     @app.post("/api/upload")
     async def upload(request: Request):
         form = await request.form()
+        uploads = [f for f in form.getlist("files") if hasattr(f, "read")]
+        if len(uploads) > MAX_FILES:
+            raise HTTPException(413, f"attach at most {MAX_FILES} files at a time ({len(uploads)} were sent)")
         files = []
-        for f in form.getlist("files")[:10]:
-            if hasattr(f, "read"):
-                data = await f.read(MAX_UPLOAD + 1)
-                if len(data) > MAX_UPLOAD:
-                    raise HTTPException(413, f"{f.filename}: over the {MAX_UPLOAD // 1_000_000} MB limit")
-                files.append(("files", (f.filename or "upload", data, "application/octet-stream")))
+        for f in uploads:
+            data = await f.read(MAX_UPLOAD + 1)
+            if len(data) > MAX_UPLOAD:
+                raise HTTPException(413, f"{f.filename}: over the {MAX_UPLOAD // 1_000_000} MB limit")
+            files.append(("files", (f.filename or "upload", data, "application/octet-stream")))
         if not files:
             raise HTTPException(400, "no files")
         try:
@@ -347,41 +399,11 @@ async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[di
                 detail = (await r.aread()).decode("utf-8", "replace")[:300]
                 yield _event({"error": f"Hermes returned HTTP {r.status_code}", "detail": detail})
                 return
-            event = ""
-            async for line in r.aiter_lines():
-                if line.startswith("event:"):
-                    event = line[6:].strip()
-                    continue
-                if not line:
-                    event = ""
-                    continue
-                if not line.startswith("data:"):
-                    continue
-                data = line[5:].strip()
-                if event == "hermes.tool.progress":
-                    try:
-                        step = json.loads(data)
-                    except json.JSONDecodeError:
-                        continue
-                    if isinstance(step, dict):
-                        yield _event({"tool": {k: step.get(k) for k in _TOOL_FIELDS}, "ts": time.time()})
-                    continue
-                if data == "[DONE]":
-                    break
-                try:
-                    chunk = json.loads(data)
-                except json.JSONDecodeError:
-                    continue
-                if "error" in chunk:
-                    err = chunk["error"]
-                    errored = True
-                    yield _event({"error": err.get("message") if isinstance(err, dict) else str(err)})
-                    continue
-                for choice in chunk.get("choices") or []:
-                    text = (choice.get("delta") or {}).get("content")
-                    if text:
-                        said = said or bool(text.strip())
-                        yield _event({"delta": text})
+            async for event, data in _hermes_sse(r):
+                for out in _translate(event, data):
+                    errored = errored or "error" in out
+                    said = said or bool(out.get("delta", "").strip())
+                    yield _event(out)
     except httpx.HTTPError as exc:
         yield _event({"error": f"Hermes unreachable: {type(exc).__name__}"})
         return
@@ -390,7 +412,43 @@ async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[di
     yield _event({"done": True})
 
 
+async def _hermes_sse(response: httpx.Response):
+    """(event name, data) for each data line of Hermes's SSE stream, until ``[DONE]``."""
+    event = ""
+    async for line in response.aiter_lines():
+        if line.startswith("event:"):
+            event = line[6:].strip()
+        elif not line:
+            event = ""
+        elif line.startswith("data:"):
+            data = line[5:].strip()
+            if data == "[DONE]" and event != "hermes.tool.progress":
+                return
+            yield event, data
+
+
+def _translate(event: str, data: str) -> list[dict]:
+    """The portal events for one Hermes SSE data line: a tool step, text deltas, or an error."""
+    try:
+        payload = json.loads(data)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(payload, dict):
+        return []
+    if event == "hermes.tool.progress":
+        return [{"tool": {k: payload.get(k) for k in _TOOL_FIELDS}, "ts": time.time()}]
+    if "error" in payload:
+        err = payload["error"]
+        return [{"error": err.get("message") if isinstance(err, dict) else str(err)}]
+    return [
+        {"delta": text}
+        for choice in payload.get("choices") or []
+        if (text := (choice.get("delta") or {}).get("content"))
+    ]
+
+
 def main() -> None:  # pragma: no cover - CLI entry point
+    """Run the portal with uvicorn on 127.0.0.1:SH_PORTAL_PORT (8080 by default)."""
     import uvicorn
 
     logging.basicConfig(level="INFO", format="%(asctime)s %(levelname)s %(name)s %(message)s")

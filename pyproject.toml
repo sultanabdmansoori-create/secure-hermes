@@ -1,6 +1,6 @@
 [project]
 name = "secure-hermes"
-version = "0.1.0"
+version = "1.0.0"
 description = "Mask locally, reason globally: a privacy gateway between Hermes Agent and cloud LLMs"
 requires-python = ">=3.12,<3.13"
 readme = "README.md"
@@ -87,7 +87,9 @@ target-version = "py312"
 extend-exclude = ["experiments"]  # the §L experiments as submitted with the architecture document
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "B", "BLE", "I", "UP", "SIM", "RUF", "ASYNC"]
+# D100-D104: every public module, class, method, function and package has a docstring (the package
+# only; tests and scripts are documented by their module docstrings and names).
+select = ["E", "F", "W", "B", "BLE", "I", "UP", "SIM", "RUF", "ASYNC", "C90", "D100", "D101", "D102", "D103", "D104"]
 ignore = [
     "RUF001", "RUF002", "RUF003",  # Arabic letters and "×" in strings and comments are intended
     "RUF005",                      # list concatenation reads more plainly in test data
@@ -100,8 +102,14 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 # Tests and evaluation scripts carry memos and JSON payloads as data; those lines read best unbroken.
 # The package itself is held to 120 columns. Tests also build fixture files with blocking subprocesses.
-"tests/*" = ["E501", "ASYNC221"]
-"scripts/*" = ["E501"]
+"tests/*" = ["E501", "ASYNC221", "D1"]
+# Evaluation harnesses: one branch per check they report, kept in one place to read as a checklist.
+"scripts/*" = ["E501", "D1", "C901"]
+
+[tool.ruff.lint.mccabe]
+# Cyclomatic complexity per function, for the package. The functions between 12 and 15 are flat
+# readers with one branch per part of a file format (PDF pages, DOCX parts, PPTX shapes).
+max-complexity = 15
 
 [tool.coverage.run]
 source = ["secure_hermes"]

@@ -53,6 +53,11 @@ KIND_LABELS = {
 
 @dataclass
 class Attachment:
+    """An ingested attachment: kind, extracted text, sensitivity label, visual-element floor and warnings.
+
+    ``text`` is plaintext and stays inside the trust boundary; ``summary()`` is the metadata-only view.
+    """
+
     name: str
     kind: str
     sha256: str
@@ -99,6 +104,7 @@ class Attachment:
 
 
 def sha256(data: bytes) -> str:
+    """Hex SHA-256 digest of ``data``."""
     return hashlib.sha256(data).hexdigest()
 
 
@@ -123,33 +129,37 @@ _AUDIO_EXT = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".oga", ".opus", ".flac", 
 _VIDEO_EXT = {".mp4", ".mov", ".m4v", ".mkv", ".webm", ".avi", ".wmv", ".3gp", ".mpeg", ".mpg"}
 
 
+_MAGIC = ((b"%PDF", "pdf"), (b"SQLite format 3\x00", "sqlite"), (b"PAR1", "parquet"), (b"{\\rtf", "rtf"))
+
+
 def sniff(name: str, data: bytes) -> str:
-    """Return the attachment kind, or raise AttachmentError for what is refused."""
-    head = data[:32]
-    lower = name.lower()
-    ext = lower[lower.rfind(".") :] if "." in lower else ""
+    """Return the attachment kind, or raise AttachmentError for what is refused.
+
+    The content decides, not the name: magic numbers first (refusing programs and RAR/7z), then
+    text formats; the extension only separates text formats that look alike.
+    """
     if not data:
         raise AttachmentError(422, "SH_DOC_EMPTY", f"{name}: the file is empty.")
-    if head.startswith(b"%PDF"):
-        return "pdf"
-    if head.startswith(b"SQLite format 3\x00"):
-        return "sqlite"
-    if head.startswith(b"PAR1"):
-        return "parquet"
-    if head.startswith(b"{\\rtf"):
-        return "rtf"
-    if head.startswith(b"PK\x03\x04") or head.startswith(b"PK\x05\x06"):
+    lower = name.lower()
+    ext = lower[lower.rfind(".") :] if "." in lower else ""
+    kind = _binary_kind(name, data[:32], data, ext)
+    if kind is not None:
+        return kind
+    if _decodes(data):
+        return _text_kind(data, ext)
+    raise AttachmentError(415, "SH_DOC_TYPE_UNKNOWN", f"{name}: this file type is not recognised.")
+
+
+def _binary_kind(name: str, head: bytes, data: bytes, ext: str) -> str | None:
+    """The kind of a binary file from its magic number; None when it has none we know."""
+    for magic, kind in _MAGIC:
+        if head.startswith(magic):
+            return kind
+    if head.startswith((b"PK\x03\x04", b"PK\x05\x06")):
         return _zip_kind(name, data)
     if head.startswith(b"\xd0\xcf\x11\xe0"):
         return _ole_kind(name, data)
-    if (
-        head[:4] in (b"\x89PNG", b"GIF8")
-        or head[:3] == b"\xff\xd8\xff"
-        or head[:4] in (b"II*\x00", b"MM\x00*")
-        or (head[:4] == b"RIFF" and data[8:12] == b"WEBP")
-        or head[:2] == b"BM"
-        or (data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"avif", b"hevc"))
-    ):
+    if _is_image(head, data):
         return "image"
     if _is_media(head, data, ext):
         return _media_kind(head, data, ext)
@@ -169,20 +179,34 @@ def sniff(name: str, data: bytes) -> str:
             "SH_DOC_TYPE_REFUSED",
             f"{name}: RAR and 7z archives are not supported. Use ZIP or attach the files themselves.",
         )
-    if _decodes(data):
-        if ext in _TEXT_EXT:
-            return _TEXT_EXT[ext]
-        start = data.lstrip()[:200].lower()
-        if start.startswith((b"<!doctype html", b"<html")):
-            return "html"
-        if start.startswith(b"<?xml") or start.startswith(b"<svg"):
-            return "xml"
-        if start[:1] in (b"{", b"[") and ext not in (".txt", ".md"):
-            return "json"
-        if b"\nsubject:" in data[:8000].lower() and (b"\nfrom:" in data[:8000].lower() or data[:5].lower() == b"from:"):
-            return "email"
-        return "text"
-    raise AttachmentError(415, "SH_DOC_TYPE_UNKNOWN", f"{name}: this file type is not recognised.")
+    return None
+
+
+def _is_image(head: bytes, data: bytes) -> bool:
+    return (
+        head[:4] in (b"\x89PNG", b"GIF8")
+        or head[:3] == b"\xff\xd8\xff"
+        or head[:4] in (b"II*\x00", b"MM\x00*")
+        or (head[:4] == b"RIFF" and data[8:12] == b"WEBP")
+        or head[:2] == b"BM"
+        or (data[4:8] == b"ftyp" and data[8:12] in (b"heic", b"heix", b"mif1", b"avif", b"hevc"))
+    )
+
+
+def _text_kind(data: bytes, ext: str) -> str:
+    """The kind of a file that decodes as text: by extension, then by how it starts."""
+    if ext in _TEXT_EXT:
+        return _TEXT_EXT[ext]
+    start = data.lstrip()[:200].lower()
+    if start.startswith((b"<!doctype html", b"<html")):
+        return "html"
+    if start.startswith(b"<?xml") or start.startswith(b"<svg"):
+        return "xml"
+    if start[:1] in (b"{", b"[") and ext not in (".txt", ".md"):
+        return "json"
+    if b"\nsubject:" in data[:8000].lower() and (b"\nfrom:" in data[:8000].lower() or data[:5].lower() == b"from:"):
+        return "email"
+    return "text"
 
 
 def _decodes(data: bytes) -> bool:
@@ -280,6 +304,7 @@ def gunzip_limited(data: bytes, limit: int) -> bytes:
 
 
 def is_tar(data: bytes) -> bool:
+    """True if ``data`` opens as a TAR archive (used on the contents of a gzip file)."""
     try:
         with tarfile.open(fileobj=io.BytesIO(data)):
             return True

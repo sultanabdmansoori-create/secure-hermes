@@ -20,7 +20,7 @@ from secure_hermes.levels import Level
 from secure_hermes.policy import Policy
 
 from . import fixtures_files as F
-from .conftest import chat, headers
+from .conftest import GATEWAY_KEY, chat, headers
 
 
 class FakeReader:
@@ -305,14 +305,33 @@ def test_mcp_paths_are_confined(tmp_path, monkeypatch):
 
 
 async def test_mcp_read_document_tool(tmp_path, monkeypatch, service):
-    from secure_hermes.attachments.mcp_server import build_server
+    from secure_hermes.attachments.mcp_server import build_server, in_process_reader
 
     monkeypatch.setenv("SH_DOC_ROOTS", str(tmp_path))
     (tmp_path / "memo.docx").write_bytes(F.docx())
-    server = build_server(service)
+    server = build_server(in_process_reader(service))
     result = await server.call_tool("read_document", {"path": str(tmp_path / "memo.docx")})
     text = json.dumps(result, default=str)
     assert "SH-LABEL:CONFIDENTIAL" in text and F.EID in text
+
+
+async def test_mcp_reader_reads_through_the_gateway_with_the_runtime_key(tmp_path, monkeypatch, gateway_docs, client):
+    """The reader holds no provider key: it posts the file to /v1/documents (ADR-29)."""
+    from secure_hermes.attachments.mcp_server import GatewayReader, build_server
+
+    for var in ("CORE42_API_KEY", "AZURE_FOUNDRY_API_KEY", "SH_ADMIN_KEYS"):
+        monkeypatch.delenv(var, raising=False)
+    monkeypatch.setenv("SH_DOC_ROOTS", str(tmp_path))
+    (tmp_path / "memo.docx").write_bytes(F.docx())
+    (tmp_path / "setup.exe").write_bytes(F.EXE)
+    server = build_server(GatewayReader("http://gw", GATEWAY_KEY, http=client))
+    text = json.dumps(await server.call_tool("read_document", {"path": str(tmp_path / "memo.docx")}), default=str)
+    assert "SH-LABEL:CONFIDENTIAL" in text and F.EID in text
+    refused = json.dumps(await server.call_tool("read_document", {"path": str(tmp_path / "setup.exe")}), default=str)
+    assert "SH_DOC_TYPE_REFUSED" in refused
+    wrong_key = build_server(GatewayReader("http://gw", "not-a-key", http=client))
+    denied = json.dumps(await wrong_key.call_tool("read_document", {"path": str(tmp_path / "memo.docx")}), default=str)
+    assert "SH_UNAUTHORIZED" in denied and F.EID not in denied
 
 
 # ---------------------------------------------------------------- converters (need local tools)
@@ -373,3 +392,10 @@ async def test_audio_and_video_are_transcribed_locally(service, tmp_path):
     vid = await service.ingest("clip.mp4", mp4.read_bytes())
     assert vid.kind == "video" and "falcon" in vid.text.lower() and vid.images_read >= 1
     assert os.environ.get("HF_HUB_OFFLINE") == "1"  # transcription ran offline
+
+
+async def test_files_over_the_limit_are_refused_not_dropped(gateway_docs, client):
+    files = [("files", (f"n{i}.txt", b"note", "text/plain")) for i in range(12)]
+    r = await client.post("/v1/documents", files=files, headers={"Authorization": headers()["Authorization"]})
+    docs = r.json()["documents"]
+    assert len(docs) == 12 and [d["error"]["code"] for d in docs[10:]] == ["SH_DOC_TOO_MANY"] * 2

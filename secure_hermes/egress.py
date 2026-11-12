@@ -34,6 +34,8 @@ SURROGATE_CONTRACT = (
 
 @dataclass
 class TextDelta:
+    """A chunk of the cloud model's answer text (masked; restored locally before display)."""
+
     text: str
 
 
@@ -46,6 +48,8 @@ class ReasoningDelta:
 
 @dataclass
 class ToolCall:
+    """A complete tool call from the cloud model; ``arguments`` is its JSON string, still masked."""
+
     id: str
     name: str
     arguments: str
@@ -53,6 +57,8 @@ class ToolCall:
 
 @dataclass
 class Finished:
+    """End of a completion: why it stopped and the provider's token usage."""
+
     finish_reason: str
     input_tokens: int
     output_tokens: int
@@ -60,6 +66,8 @@ class Finished:
 
 @dataclass
 class RouteSelected:
+    """The route that produced the first token, and the attempt on that route that did."""
+
     model: CloudModel
     attempts: int
 
@@ -68,6 +76,12 @@ Event = TextDelta | ReasoningDelta | ToolCall | Finished | RouteSelected
 
 
 class ProviderError(RuntimeError):
+    """A provider call or stream failed.
+
+    ``retryable`` marks failures worth another attempt on the same route (408, 429, 5xx, network and
+    stream errors, no first token in time); ``code`` is a short cause such as ``http_429`` or ``timeout``.
+    """
+
     def __init__(self, message: str, *, status: int | None = None, retryable: bool = False, code: str | None = None):
         super().__init__(message)
         self.status, self.retryable, self.code = status, retryable, code
@@ -82,6 +96,12 @@ class EgressFailed(RuntimeError):
 
 
 class CloudEgress:
+    """Client for the cloud routes: one normalised event stream, whichever route or API answers.
+
+    Routes are tried in order, with retries and fallback only before the first token, and the
+    surrogate contract is prepended to every request.
+    """
+
     def __init__(
         self,
         endpoint: AzureEndpoint,
@@ -101,6 +121,7 @@ class CloudEgress:
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(total_s, connect=connect_s))
 
     async def aclose(self) -> None:
+        """Close the HTTP client."""
         await self._client.aclose()
 
     async def stream(
@@ -185,27 +206,10 @@ class CloudEgress:
     async def _responses(
         self, model: CloudModel, messages, tools, max_tokens, tool_choice=None
     ) -> AsyncIterator[Event]:
-        instructions, items = to_responses_input(messages)
-        body: dict = {
-            "model": model.deployment,
-            "input": items,
-            "max_output_tokens": max_tokens,
-            "stream": True,
-            "store": False,
-        }
-        if instructions:
-            body["instructions"] = instructions
-        if model.reasoning_effort:
-            body["reasoning"] = {"effort": model.reasoning_effort}
-            if model.reasoning_summary:  # the model's thinking, shown to the user (ADR-21)
-                body["reasoning"]["summary"] = model.reasoning_summary
-        if tools:
-            body["tools"] = [_responses_tool(t) for t in tools]
-            if tool_choice:
-                body["tool_choice"] = tool_choice
+        """Stream one call over the Responses API as provider-neutral events."""
+        body = _responses_body(model, messages, tools, max_tokens, tool_choice)
         resp = await self._open(f"{self._ep.base_url}/openai/v1/responses", body)
-        saw_tool = False
-        streamed_reasoning = False
+        saw_tool = streamed_reasoning = False
         try:
             async for data in _sse_data(resp):
                 kind = data.get("type", "")
@@ -215,30 +219,13 @@ class CloudEgress:
                 elif kind == "response.reasoning_summary_text.delta" and data.get("delta"):
                     streamed_reasoning = True
                     yield ReasoningDelta(data["delta"])
-                elif (
-                    kind == "response.output_item.done"
-                    and data.get("item", {}).get("type") == "reasoning"
-                    and not streamed_reasoning
-                ):
-                    # Foundry often delivers the summary only on the finished reasoning item.
-                    summary = "\n\n".join(p.get("text", "") for p in data["item"].get("summary") or [] if p.get("text"))
-                    if summary:
-                        yield ReasoningDelta(summary)
-                elif kind == "response.output_item.done" and data.get("item", {}).get("type") == "function_call":
-                    item = data["item"]
-                    saw_tool = True
-                    call_id = item.get("call_id") or item.get("id", "")
-                    yield ToolCall(call_id, item["name"], item.get("arguments") or "{}")
+                elif kind == "response.output_item.done":
+                    ev = _finished_item(data.get("item") or {}, streamed_reasoning)
+                    if ev is not None:
+                        saw_tool = saw_tool or isinstance(ev, ToolCall)
+                        yield ev
                 elif kind in ("response.completed", "response.incomplete"):
-                    usage = data.get("response", {}).get("usage") or {}
-                    reason = "tool_calls" if saw_tool else "stop"
-                    if kind == "response.incomplete":
-                        # Foundry ends a filtered answer (e.g. a refusal of "ignore all previous
-                        # instructions") as incomplete/content_filter. Reported as "length", Hermes
-                        # asked to continue twice and the refusal reached the user three times.
-                        why = (data.get("response", {}).get("incomplete_details") or {}).get("reason")
-                        reason = "content_filter" if why == "content_filter" else "length"
-                    yield Finished(reason, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)))
+                    yield _responses_finished(kind, data, saw_tool)
                     return
                 elif kind in ("response.failed", "error"):
                     err = data.get("response", {}).get("error") or data.get("error") or data
@@ -336,6 +323,53 @@ def to_responses_input(messages: list[dict]) -> tuple[str, list[dict]]:
                 {"type": "function_call_output", "call_id": m["tool_call_id"], "output": _text_of(m.get("content"))}
             )
     return "\n\n".join(i for i in instructions if i), items
+
+
+def _responses_body(model: CloudModel, messages, tools, max_tokens: int, tool_choice) -> dict:
+    """The Responses API request for one call (stateless: store=False)."""
+    instructions, items = to_responses_input(messages)
+    body: dict = {
+        "model": model.deployment,
+        "input": items,
+        "max_output_tokens": max_tokens,
+        "stream": True,
+        "store": False,
+    }
+    if instructions:
+        body["instructions"] = instructions
+    if model.reasoning_effort:
+        body["reasoning"] = {"effort": model.reasoning_effort}
+        if model.reasoning_summary:  # the model's thinking, shown to the user (ADR-21)
+            body["reasoning"]["summary"] = model.reasoning_summary
+    if tools:
+        body["tools"] = [_responses_tool(t) for t in tools]
+        if tool_choice:
+            body["tool_choice"] = tool_choice
+    return body
+
+
+def _finished_item(item: dict, streamed_reasoning: bool) -> Event | None:
+    """The event for a finished output item: a tool call, or the reasoning summary when it was not
+    streamed (Foundry often delivers the summary only on the finished reasoning item)."""
+    if item.get("type") == "reasoning" and not streamed_reasoning:
+        summary = "\n\n".join(p.get("text", "") for p in item.get("summary") or [] if p.get("text"))
+        return ReasoningDelta(summary) if summary else None
+    if item.get("type") == "function_call":
+        return ToolCall(item.get("call_id") or item.get("id", ""), item["name"], item.get("arguments") or "{}")
+    return None
+
+
+def _responses_finished(kind: str, data: dict, saw_tool: bool) -> Finished:
+    """The end of a Responses stream, with its finish reason and token usage."""
+    usage = data.get("response", {}).get("usage") or {}
+    reason = "tool_calls" if saw_tool else "stop"
+    if kind == "response.incomplete":
+        # Foundry ends a filtered answer (e.g. a refusal of "ignore all previous instructions") as
+        # incomplete/content_filter. Reported as "length", Hermes asked to continue twice and the
+        # refusal reached the user three times.
+        why = (data.get("response", {}).get("incomplete_details") or {}).get("reason")
+        reason = "content_filter" if why == "content_filter" else "length"
+    return Finished(reason, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)))
 
 
 def _responses_tool(tool: dict) -> dict:

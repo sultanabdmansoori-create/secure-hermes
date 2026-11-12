@@ -35,6 +35,8 @@ _NUMBER_RUN = re.compile(r"\d(?:[ ./_-]?\d)*")
 
 @dataclass(frozen=True)
 class GuardHit:
+    """A value found in outbound text: its segment, its span if locatable, the stage and the type."""
+
     segment: int
     span: Span | None  # None when the hit cannot be located (only seen after normalisation)
     stage: str  # "vault" or "rescan"
@@ -55,6 +57,8 @@ def _bounded_find(haystack: str, needle: str) -> list[tuple[int, int]]:
 
 
 class EgressGuard:
+    """The last check before egress: a vault match (needs the vault) and a rescan (does not)."""
+
     def __init__(self, policy: Policy, dictionary: Dictionary, allowlist: Allowlist, ner, ner_threshold: float = 0.5):
         self.ner_threshold = ner_threshold
         self.policy = policy
@@ -63,6 +67,7 @@ class EgressGuard:
         self.ner = ner
 
     def scan(self, texts: list[str], vault: SessionVault, level: Level) -> list[GuardHit]:
+        """Run both stages over the outbound texts and return every hit; an empty list means clean."""
         hits = self.vault_match(texts, vault)
         hits += self.rescan(texts, level, exempt=vault.authored)
         return hits
@@ -70,6 +75,12 @@ class EgressGuard:
     # ---------------------------------------------------------------- stage 1
 
     def vault_match(self, texts: list[str], vault: SessionVault) -> list[GuardHit]:
+        """Stage 1: search ``texts`` for every vault original of at least three normalised characters.
+
+        Case-folded whole-word matches come back with their offsets. A value found only after
+        normalisation, by an identifier's digits inside a number, in decoded base64 or in JSON
+        unicode escapes comes back with ``span=None``: it cannot be re-masked in place.
+        """
         values = [(ty, orig) for _, ty, orig in vault.items() if len(norm(orig)) >= 3]
         hits: list[GuardHit] = []
         for i, text in enumerate(texts):

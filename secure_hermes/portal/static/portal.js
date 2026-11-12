@@ -70,7 +70,7 @@ function esc(s) { return String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<":
 function inline(s) {
   return s.replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
           .replace(/(^|[^*])\*([^*\n]+)\*/g, "$1<em>$2</em>")
-          .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
+          .replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer" data-external>$1</a>');
 }
 function md(src) {  // escape first, then a small, safe Markdown subset
   const lines = esc(src).split("\n"); let out = "", list = null, i = 0;
@@ -120,7 +120,9 @@ async function health() {
   try {
     const h = await (await fetch("/api/health")).json(); const g = h.gateway || {}, c = g.checks || {};
     const ok = h.hermes && g.ready && !c.kill_switch_tripped;
-    $("statusDot").className = "dot " + (ok ? "ok" : "bad"); $("statusText").textContent = ok ? t("ready") : t("notReady");
+    const offline = g.mode === "offline-simulated";  // SH_OFFLINE=1: say so wherever the status shows
+    $("statusDot").className = "dot " + (ok ? "ok" : "bad");
+    $("statusText").textContent = (ok ? t("ready") : t("notReady")) + (offline ? " · OFFLINE: simulated models" : "");
     const row = (n, v) => `<div><span>${n}</span><b class="${v ? "" : "err"}">${v ? "✓" : "✕"}</b></div>`;
     $("statusTip").innerHTML = row("Hermes Agent", h.hermes) + row("Gateway", g.ready) + row("Name detector", c.ner)
       + row("Local model (Core42)", c.local_model) + row("Kill switch off", !c.kill_switch_tripped);
@@ -257,6 +259,13 @@ function paint(m) {  // re-draw one streaming answer in place
 document.addEventListener("click", e => {  // remember a fold/unfold so streaming re-draws keep it
   const sum = e.target.closest("details.think > summary"), a = sum && sum.closest(".a");
   if (a && current && current.messages[a.dataset.i]) current.messages[a.dataset.i].thinkOpen = !sum.parentElement.open;
+});
+// A link in an answer is shown after the gateway restored its tokens, so its address can hold a
+// real value ("…?q=[PERSON_1]" becomes a name). Opening it sends that address to another site:
+// ask first, showing the full address.
+document.addEventListener("click", e => {
+  const link = e.target.closest("a[data-external]");
+  if (link && !confirm(`Open this external link?\n\n${link.href}\n\nEverything in the address, including any restored names or numbers, goes to that site.`)) e.preventDefault();
 });
 function traceHTML(m) {
   const r = m.meta || {}; if (!r.calls || !r.calls.length) return "";

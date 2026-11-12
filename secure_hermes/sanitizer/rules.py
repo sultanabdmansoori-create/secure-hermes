@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 
-from ..textnorm import digits_only, find_base64, fold
+from ..textnorm import digits_only, find_base64, fold, without_invisible
 from .spans import Span
 
 _MONTHS_EN = (
@@ -29,6 +29,7 @@ def looks_like_date(text: str) -> bool:
 
 _SEP = r"[-\s]?"
 # A number with optional thousands separators; never ends on a separator ("58,405,000," -> "58,405,000").
+_TLDS = "ae|com|org|net|gov|edu|int|info|io|co|uk|sa|qa|om|kw|bh"
 _NUM = r"\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?"
 
 
@@ -59,9 +60,20 @@ _RULES: list[tuple[str, re.Pattern[str], object]] = [
     ("ID", re.compile(rf"\b784{_SEP}\d{{4}}{_SEP}\d{{7}}{_SEP}\d\b"), lambda s: luhn_valid(digits_only(s))),
     ("IBAN", re.compile(r"\bAE\d{2}(?:\s?\d{4}){4}\s?\d{3}\b", re.I), iban_valid),
     ("TRN", re.compile(rf"\b100{_SEP}?\d{{4}}{_SEP}?\d{{4}}{_SEP}?\d{{4}}\b"), None),
-    ("CONTACT", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"), None),
-    ("CONTACT", re.compile(r"(?:\+|00)971[\s-]?\d{1,2}[\s-]?\d{3}[\s-]?\d{4}\b"), None),
-    ("CONTACT", re.compile(r"(?<![\d+])0(?:5[024568]|[234679])[\s-]?\d{3}[\s-]?\d{4}\b"), None),
+    # E-mail, also URL-encoded ("name%40host.ae" in a mailto link) and written out to dodge filters
+    # ("name [at] host [dot] ae", "name at host dot ae").
+    ("CONTACT", re.compile(r"[\w.+-]+(?:@|%40)[\w-]+(?:\.[\w-]+)+"), None),
+    (
+        "CONTACT",
+        re.compile(r"[\w.+-]+\s*[\[({<]\s*at\s*[\])}>]\s*[\w-]+(?:\s*(?:[\[({<]\s*dot\s*[\])}>]|\.)\s*[\w-]+)+", re.I),
+        None,
+    ),
+    # Spelled out without brackets only when it ends in a domain suffix: "look at it dot points" is prose.
+    ("CONTACT", re.compile(rf"[\w.+-]+\s+at\s+[\w-]+(?:\s+dot\s+[\w-]+)*\s+dot\s+(?:{_TLDS})\b", re.I), None),
+    # UAE phone numbers: +971 / 00971, an optional "(0)", the area or mobile code optionally in
+    # brackets, and spaces, dashes or dots between groups ("+971 (50) 381-2297", "+971.50.381.2297").
+    ("CONTACT", re.compile(r"(?:\+|00)971[\s.-]?(?:\(0\)[\s.-]?)?\(?\d{1,2}\)?[\s.-]?\d{3}[\s.-]?\d{4}\b"), None),
+    ("CONTACT", re.compile(r"(?<![\d+])\(?0(?:5[024568]|[234679])\)?[\s.-]?\d{3}[\s.-]?\d{4}\b"), None),
     (
         "AMOUNT",
         re.compile(rf"(?:AED|Dhs?|USD|US\$|\$|EUR|€|GBP|£)\s?(?:{_NUM})(?:\s?(?:million|billion|bn|mn|m|k)\b)?", re.I),
@@ -80,7 +92,23 @@ _MIN_LEN = 4
 
 
 def detect_rules(text: str) -> list[Span]:
-    """Run every rule on the folded text. Offsets are valid in the original text."""
+    """Run every rule on the folded text. Offsets are valid in the original text.
+
+    Invisible characters are taken out first and the spans mapped back, so a value with a
+    zero-width space or a soft hyphen inside is found and masked whole, the invisible characters
+    with it (adversarial test, 2026-11-12).
+    """
+    compact, offsets = without_invisible(text)
+    if offsets is None:
+        return _detect_visible(text)
+    return [
+        Span(offsets[s.start], offsets[s.end - 1] + 1, s.type, s.source, s.score)
+        for s in _detect_visible(compact)
+        if s.end > s.start
+    ]
+
+
+def _detect_visible(text: str) -> list[Span]:
     folded = fold(text)
     spans: list[Span] = []
     for span_type, pattern, validator in _RULES:
