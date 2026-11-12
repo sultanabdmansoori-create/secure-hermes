@@ -1,19 +1,26 @@
 PY ?= .venv/bin/python
 
-.PHONY: setup hermes-install demo-files up down test test-live lint format coverage check run portal smoke stress e2e-artifacts evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
+.PHONY: clean-room setup models hermes-install demo-files up up-offline adversarial down test test-live lint format coverage check run portal smoke stress e2e-artifacts evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
 	VIRTUAL_ENV=.venv uv pip install -r requirements.lock \
 	  --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
 	VIRTUAL_ENV=.venv uv pip install -e . --no-deps
-	@test -f .env || (cp .env.example .env && echo "created .env from .env.example: fill in the keys")
+	$(PY) scripts/init_env.py
+
+models:           ## download GLiNER and Whisper once (about 2 GB); the gateway then runs with HF_HUB_OFFLINE=1
+	HF_HUB_OFFLINE=0 $(PY) -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1'); \
+	  from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
 
 hermes-install:   ## install Hermes Agent at the pinned commit (v0.14.0) from its own uv.lock
 	scripts/install_hermes.sh
 
 up:               ## start gateway + Hermes API server + portal, then open http://127.0.0.1:8080
 	scripts/up.sh
+
+up-offline:       ## the same stack with SIMULATED models (no Core42 / Foundry keys needed; see secure_hermes/offline.py)
+	SH_OFFLINE=1 scripts/up.sh
 
 down:             ## stop what `make up` started
 	scripts/down.sh
@@ -52,9 +59,15 @@ stress:           ## end-to-end stress test through portal + Hermes agent + gate
 	$(PY) scripts/stress.py --concurrency 1
 	$(PY) scripts/stress.py --concurrency 4 --repeat 3
 
+adversarial:      ## attacks: evasive layouts, injection, isolation, malformed input and files, concurrency, outages (needs `make up`)
+	$(PY) scripts/adversarial.py
+
 e2e-artifacts:    ## files in (uploads, agent reads, inline image) and out (agent-written files), end to end (needs `make up`)
 	$(PY) scripts/e2e_artifacts.py --concurrency 1
 	$(PY) scripts/e2e_artifacts.py --concurrency 3 --skip inline-image
+
+clean-room:       ## install from a clean copy into an empty folder, then lint and test there (log in results/)
+	scripts/clean_room.sh
 
 evidence:         ## every evaluation of docs/EVALUATION.md §0 in sequence (needs `make up`; ~1 h 15 min)
 	scripts/evidence.sh

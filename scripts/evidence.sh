@@ -2,7 +2,7 @@
 # Regenerate the evaluation evidence of docs/EVALUATION.md §0 on the current build, in sequence
 # so latency numbers are not contended. Needs the keys in .env and the stack running (make up).
 #
-#   scripts/evidence.sh            (or: make evidence)        about 1 h 15 min; about US$3 of Foundry calls, plus Core42
+#   scripts/evidence.sh            (or: make evidence)        about 1 h 30 min; about US$3 of Foundry calls, plus Core42
 #   SKIP_LOAD=1 scripts/evidence.sh                            without the 30-minute load test
 #
 # Outputs go to results/<name>-<date>/ and results/{stress,e2e-artifacts}/<timestamp>.json; the
@@ -15,7 +15,9 @@ LOG=results/evidence-$D.log
 curl -sf http://127.0.0.1:8080/api/health >/dev/null || { echo "start the stack first: make up"; exit 1; }
 step() { echo "=== $(date '+%H:%M:%S') $*" | tee -a "$LOG"; "$@" >> "$LOG" 2>&1; echo "=== exit $? $(date '+%H:%M:%S')" | tee -a "$LOG"; }
 : > "$LOG"
+step scripts/clean_room.sh
 step $PY -m pytest -m live -q
+SH_NER=off $PY -m pytest -q --cov --cov-report=term > "results/coverage-$D.txt" 2>&1; tail -3 "results/coverage-$D.txt" | tee -a "$LOG"
 step $PY scripts/evaluate_levels.py --out "results/levels-$D"
 step $PY scripts/evaluate_precision.py --out "results/precision-$D"
 step $PY scripts/evaluate.py --concurrency 4 --out "results/eval-$D-final"
@@ -32,4 +34,6 @@ if [ -z "${SKIP_LOAD:-}" ]; then
   step $PY scripts/loadtest.py --sessions 20 --rate 1 --minutes 30 --out "results/load-$D" \
        --pid "$(lsof -ti tcp:8787 -sTCP:LISTEN | head -1)"
 fi
+# Last, so its attacks cannot trip the kill switch under the measurements above.
+step $PY scripts/adversarial.py
 echo "=== done $(date '+%H:%M:%S'); see $LOG" | tee -a "$LOG"

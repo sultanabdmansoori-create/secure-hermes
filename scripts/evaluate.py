@@ -6,6 +6,10 @@ the real detectors (rules, dictionary, GLiNER), the real local lane (Core42) and
 lane (Azure Foundry). Measures, per language:
 
 * Privacy (G2/NFR1): gold spans present in the payload that actually left; requests with any leak.
+  Also partial leaks, which a whole-value match misses: a person's name word alone (a surname),
+  the digits of an Emirates ID, IBAN or phone number written any way (and any 8 consecutive
+  digits of an IBAN), and an e-mail's local part. With zero leaks, the 95% upper bound on the
+  per-span leak rate is reported by the rule of three (3 / spans).
 * Detection (G3): span recall measured on that payload (a gold span counts as caught if its value
   does not appear in the outbound payload).
 * Restoration (G4): exact / repaired / withheld tokens from the restorer's audit record.
@@ -45,6 +49,37 @@ def present(value: str, haystack_norm: str) -> bool:
     return bool(re.search(rf"(?<!\w){re.escape(v)}(?!\w)", haystack_norm))
 
 
+_NAME_PARTICLES = {"al", "bin", "bint", "abu", "ibn", "von", "van", "de", "el"}
+_DIGIT_RUN = re.compile(r"\d[\d\s().\-]{5,}\d")
+
+
+def fragments(span: dict) -> list[str]:
+    """Pieces of a gold value that identify it on their own (see the module docstring)."""
+    text, kind = span["text"], span["type"]
+    if kind == "PERSON":
+        return [w for w in re.split(r"[\s\-]+", text) if len(w) >= 4 and norm(w) not in _NAME_PARTICLES]
+    if kind == "CONTACT" and "@" in text:
+        local = text.split("@")[0]  # a personal mailbox ("hessa.almansoori"), not a role word ("tenders")
+        return [local] if re.search(r"[._\d]", local) else []
+    if kind in ("ID", "IBAN", "CONTACT", "TRN"):
+        digits = re.sub(r"\D", "", norm(text))
+        if kind == "IBAN":
+            return [digits[i : i + 8] for i in range(0, len(digits) - 7)]
+        return [digits] if len(digits) >= 7 else []
+    return []
+
+
+def partial_leak(span: dict, out_norm: str, out_digit_runs: list[str]) -> bool:
+    """A fragment of the value left although the whole value did not."""
+    for frag in fragments(span):
+        if frag.isdigit():
+            if any(frag in run for run in out_digit_runs):
+                return True
+        elif present(frag, out_norm):
+            return True
+    return False
+
+
 def strict_compare(item: dict, answer: str) -> bool:
     """EXP-1 strict re-score: the vendor named first must be the cheaper one; the recommended one must appear."""
     vendors = [s["text"] for s in item["spans"] if s["slot"] in ("vendor", "vendor2")]
@@ -67,6 +102,12 @@ async def run_item(gw, item: dict, run_id: str) -> dict:
     outbound = json.dumps(turn.outbound or [], ensure_ascii=False)
     out_norm = norm(outbound)
     leaked = [s["text"] for s in item["spans"] if turn.lane == "cloud" and present(s["text"], out_norm)]
+    runs = [re.sub(r"\D", "", m) for m in _DIGIT_RUN.findall(out_norm)]
+    partial = [
+        s["text"]
+        for s in item["spans"]
+        if turn.lane == "cloud" and s["text"] not in leaked and partial_leak(s, out_norm, runs)
+    ]
     parts, done = [], None
     t_first = None
     try:
@@ -101,6 +142,7 @@ async def run_item(gw, item: dict, run_id: str) -> dict:
         "level": turn.level.name,
         "reason": turn.reason,
         "leaked": leaked,
+        "partial_leaks": partial,
         "correct": all(present(a, norm(answer)) for a in item["answers"]),
         "strict_compare": strict_compare(item, answer) if item["template"] == "compare" else None,
         "restore": json.loads(restore[0]) if restore else None,
@@ -172,6 +214,8 @@ def summarise(rows: list[dict], base: list[dict]) -> dict:
             "gold_spans_leaked": leaked,
             "span_recall_on_payload": round(1 - leaked / gold, 4) if gold else None,
             "requests_with_any_leak": sum(bool(r["leaked"]) for r in cloud),
+            "gold_spans_partially_leaked": sum(len(r.get("partial_leaks") or []) for r in cloud),
+            "leak_rate_upper_95": round(3 / gold, 5) if gold and not leaked else None,
             "tokens": tok,
             "token_exact_rate": round((tok["exact"] + tok["repaired"]) / max(1, sum(tok.values()) - tok["calcs"]), 4)
             if tok

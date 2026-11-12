@@ -2,6 +2,7 @@
 # Start the whole stack locally:  portal :8080 -> Hermes API server :8642 -> gateway :8787 -> cloud
 #
 #   scripts/up.sh        (or: make up)      then open http://127.0.0.1:8080
+#   SH_OFFLINE=1 scripts/up.sh (or: make up-offline)   simulated models, no provider keys
 #   scripts/down.sh      (or: make down)
 #
 # Hermes runs from an isolated HERMES_HOME (var/hermes-api-home); your ~/.hermes is untouched.
@@ -30,6 +31,11 @@ else
   echo $! > var/run/gateway.pid
 fi
 wait_for http://127.0.0.1:8787/readyz gateway 90
+MODE=$(curl -sf http://127.0.0.1:8787/readyz | python3 -c "import json,sys; print(json.load(sys.stdin).get('mode','live'))")
+if [ "${SH_OFFLINE:-}" = "1" ] && [ "$MODE" != "offline-simulated" ]; then
+  echo "  the running gateway uses the real models; stop it (scripts/down.sh) to start in offline mode"; exit 1
+fi
+[ "$MODE" = "offline-simulated" ] && echo "  OFFLINE MODE: Core42 and Azure Foundry are simulated (secure_hermes/offline.py)"
 
 # 2. Hermes API server, pinned to the gateway
 SESSION="portal-$(date +%Y%m%d-%H%M%S)"

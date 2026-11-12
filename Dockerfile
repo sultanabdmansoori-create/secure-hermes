@@ -1,6 +1,7 @@
 # Secure Hermes gateway (CPU). GLiNER weights are baked in at build time so the container needs
 # no model download at runtime (HF_HUB_OFFLINE=1).
-FROM python:3.12-slim AS base
+# Base image pinned by digest (python:3.12.16-slim), so a rebuild uses the same OS layer.
+FROM python:3.12.16-slim@sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30 AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1 \
     HF_HOME=/opt/hf SH_HOST=0.0.0.0 SH_PORT=8787 SH_DB_PATH=/data/secure_hermes.db
@@ -12,9 +13,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
  && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
-# Dependencies first, so a code change does not reinstall PyTorch.
-COPY requirements.lock ./
-RUN pip install --timeout 120 --retries 5 --extra-index-url https://download.pytorch.org/whl/cpu -r requirements.lock
+# Dependencies first, so a code change does not reinstall PyTorch. The runtime lock has the same
+# pinned versions as requirements.lock without the test and lint tools (pytest, ruff, reportlab).
+COPY requirements-runtime.lock ./
+RUN pip install --timeout 120 --retries 5 --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-runtime.lock
 
 # Pre-fetch the NER model into the image, then forbid network model loads at runtime.
 RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1')" \
