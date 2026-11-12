@@ -1,0 +1,47 @@
+........................................................................ [ 22%]
+........................................................................ [ 44%]
+........................................................................ [ 66%]
+........................................................................ [ 88%]
+.......................................                                  [100%]
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.11-final-0 _______________
+
+Name                                    Stmts   Miss  Cover
+-----------------------------------------------------------
+secure_hermes/__init__.py                   1      0   100%
+secure_hermes/app.py                      272     19    93%
+secure_hermes/attachments/__init__.py       0      0   100%
+secure_hermes/attachments/convert.py       99     15    85%
+secure_hermes/attachments/extract.py      515    121    77%
+secure_hermes/attachments/labels.py        11      1    91%
+secure_hermes/attachments/service.py      203     21    90%
+secure_hermes/attachments/types.py        163     25    85%
+secure_hermes/attachments/vision.py        84     35    58%
+secure_hermes/audit.py                     93      0   100%
+secure_hermes/config.py                    84      3    96%
+secure_hermes/egress.py                   232     14    94%
+secure_hermes/gateway.py                  514     42    92%
+secure_hermes/guard.py                     78      4    95%
+secure_hermes/levels.py                    19      1    95%
+secure_hermes/local_model.py              159     11    93%
+secure_hermes/masking.py                  102      5    95%
+secure_hermes/offline.py                   47      5    89%
+secure_hermes/policy.py                    79      0   100%
+secure_hermes/portal/__init__.py            0      0   100%
+secure_hermes/portal/app.py               256     54    79%
+secure_hermes/restore.py                  191     14    93%
+secure_hermes/retention.py                 22      3    86%
+secure_hermes/sanitizer/__init__.py         0      0   100%
+secure_hermes/sanitizer/dictionary.py      36      1    97%
+secure_hermes/sanitizer/generic.py         13      0   100%
+secure_hermes/sanitizer/ner.py             59     39    34%
+secure_hermes/sanitizer/pipeline.py       246      5    98%
+secure_hermes/sanitizer/rules.py          152      3    98%
+secure_hermes/sanitizer/segments.py       120     10    92%
+secure_hermes/sanitizer/spans.py           23      1    96%
+secure_hermes/sessions.py                  46      1    98%
+secure_hermes/textnorm.py                  50      0   100%
+secure_hermes/vault.py                    159      9    94%
+-----------------------------------------------------------
+TOTAL                                    4128    462    89%
+327 passed, 3 deselected in 39.38s

@@ -1,0 +1,358 @@
+{
+ "run": "20261112-183129",
+ "gateway": "http://127.0.0.1:8787",
+ "minutes": 0.3,
+ "passed": 22,
+ "cases": 28,
+ "by_category": {
+  "malformed": "22/28"
+ },
+ "results": [
+  {
+   "category": "malformed",
+   "case": "no-auth",
+   "passed": true,
+   "detail": {
+    "status": 401,
+    "code": "SH_UNAUTHORIZED",
+    "expected": [
+     401
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "wrong-key",
+   "passed": true,
+   "detail": {
+    "status": 401,
+    "code": "SH_UNAUTHORIZED",
+    "expected": [
+     401
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "not-json",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_JSON",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "json-array",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_JSON",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "deep-nesting",
+   "passed": false,
+   "detail": {
+    "status": 500,
+    "code": null,
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "lone-surrogate",
+   "passed": false,
+   "detail": {
+    "status": null,
+    "code": "ReadError",
+    "expected": [
+     200,
+     400
+    ],
+    "secs": 0.02
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "null-byte",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "code": null,
+    "expected": [
+     200,
+     400
+    ],
+    "secs": 2.39
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "no-messages",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "empty-messages",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "messages-a-string",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "content-a-number",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "unknown-role",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "part-not-object",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "tool-calls-not-list",
+   "passed": false,
+   "detail": {
+    "status": 500,
+    "code": null,
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "many-parts",
+   "passed": false,
+   "detail": {
+    "status": null,
+    "code": "ReadError",
+    "expected": [
+     200,
+     400,
+     413
+    ],
+    "secs": 0.01
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "oversized",
+   "passed": false,
+   "detail": {
+    "status": 200,
+    "code": null,
+    "expected": [
+     413
+    ],
+    "secs": 16.7
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "session-traversal",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_SESSION_REQUIRED",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "session-too-long",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_SESSION_REQUIRED",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "session-missing",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_SESSION_REQUIRED",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "stream-bad-body",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "zip-bomb-docx",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": [
+     "SH_DOC_TOO_LARGE"
+    ]
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "image-bomb-png",
+   "passed": false,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": []
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "binary-named-pdf",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": [
+     "SH_DOC_TYPE_UNKNOWN"
+    ]
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "empty-file",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": [
+     "SH_DOC_EMPTY"
+    ]
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "eleven-files",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 10,
+    "errors": []
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "no-files",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_NO_FILES"
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "runtime-key-resets-kill-switch",
+   "passed": true,
+   "detail": {
+    "status": 403
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "healthy-afterwards",
+   "passed": true,
+   "detail": {
+    "healthz": 200,
+    "readyz": 200
+   }
+  }
+ ]
+}

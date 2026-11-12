@@ -1,0 +1,15 @@
+{
+ "database": "dev.db",
+ "agent_cloud_calls": 988,
+ "first_call": "2026-11-08",
+ "last_call": "2026-11-12",
+ "input_tokens": {
+  "median": 2159,
+  "p90": 3119,
+  "p99": 4068,
+  "max": 7517
+ },
+ "output_tokens_max": 779,
+ "calls_over_8000_input_tokens": 0,
+ "note": "Input tokens as the provider counted them, for cloud calls of Hermes runtime sessions."
+}

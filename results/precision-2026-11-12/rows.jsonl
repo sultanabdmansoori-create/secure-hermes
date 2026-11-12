@@ -1,0 +1,96 @@
+{"id": "en-award-00", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-01", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-02", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-03", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-04", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-05", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-06", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-07", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-08", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-09", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-10", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-award-11", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "en-transfer-00", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-01", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-02", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-03", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-04", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-05", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-06", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-07", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-08", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-09", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-10", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-transfer-11", "lang": "en", "lane": "cloud", "level": "SENSITIVE", "masked": 9, "tp": 8, "fp": [["CODENAME", "Case record"]], "gold": 8, "gold_found": 8}
+{"id": "en-operation-00", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-01", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-02", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-03", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-04", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-05", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-06", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-07", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-08", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-09", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-10", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-operation-11", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-compare-00", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-compare-01", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-compare-02", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 7, "fp": [["ORG", "Evaluation note"]], "gold": 8, "gold_found": 8}
+{"id": "en-compare-03", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 7, "fp": [["ORG", "Evaluation note"]], "gold": 8, "gold_found": 8}
+{"id": "en-compare-04", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-compare-05", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-compare-06", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 7, "fp": [["ORG", "Evaluation note"]], "gold": 8, "gold_found": 8}
+{"id": "en-compare-07", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 7, "fp": [["ORG", "Evaluation note"]], "gold": 8, "gold_found": 8}
+{"id": "en-compare-08", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 7, "fp": [["CODENAME", "Evaluation note"]], "gold": 8, "gold_found": 8}
+{"id": "en-compare-09", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 7, "fp": [["ORG", "Evaluation note"]], "gold": 8, "gold_found": 8}
+{"id": "en-compare-10", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "en-compare-11", "lang": "en", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-award-00", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-01", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-02", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-03", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-04", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-05", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-06", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-07", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-08", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-09", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-10", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-award-11", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 11, "tp": 11, "fp": [], "gold": 11, "gold_found": 11}
+{"id": "ar-transfer-00", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-01", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-02", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-03", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-04", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 10, "tp": 8, "fp": [["CODENAME", "سجل حالة"], ["PERSON", "مسؤول الحالة"]], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-05", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 10, "tp": 8, "fp": [["CODENAME", "سجل حالة"], ["PERSON", "مسؤول الحالة"]], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-06", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 10, "tp": 8, "fp": [["CODENAME", "سجل حالة"], ["PERSON", "مسؤول الحالة"]], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-07", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-08", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-09", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 10, "tp": 8, "fp": [["CODENAME", "سجل حالة"], ["CODENAME", "انتقل"]], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-10", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 10, "tp": 8, "fp": [["CODENAME", "سجل حالة"], ["PERSON", "مسؤول الحالة"]], "gold": 8, "gold_found": 8}
+{"id": "ar-transfer-11", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 8, "tp": 8, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-00", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-01", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-02", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-03", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-04", "lang": "ar", "lane": "cloud", "level": "SENSITIVE", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-05", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-06", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-07", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-08", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-09", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-10", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-operation-11", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-00", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-01", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-02", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 9, "tp": 7, "fp": [["ORG", "لأعمال"], ["ORG", "شركة"]], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-03", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-04", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 8, "tp": 7, "fp": [["PERSON", "يوصي المراجع"]], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-05", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-06", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 9, "tp": 7, "fp": [["ORG", "مذكرة تقييم"], ["PERSON", "المراجع"]], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-07", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-08", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-09", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-10", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}
+{"id": "ar-compare-11", "lang": "ar", "lane": "cloud", "level": "CONFIDENTIAL", "masked": 7, "tp": 7, "fp": [], "gold": 8, "gold_found": 8}

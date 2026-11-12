@@ -2,22 +2,22 @@
 ...                                                                      [100%]
 =============================== warnings summary ===============================
 tests/test_live.py::test_live_confidential_round_trip
-  /Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  <repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
     warnings.warn(
 
 tests/test_live.py::test_live_confidential_round_trip
 tests/test_live.py::test_live_classifier_returns_level_with_confidence
 tests/test_live.py::test_live_secret_label_answered_locally
-  /Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  <repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
     warnings.warn(
 
 -- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
 3 passed, 292 deselected, 4 warnings in 42.85s
 === exit 0 18:47:24
 === 18:47:24 .venv/bin/python scripts/evaluate_levels.py --out results/levels-2026-11-10
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
   warnings.warn(
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
   warnings.warn(
 [transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
 classifier failed, failing closed: local model content filter rejected the prompt
@@ -172,9 +172,9 @@ classifier failed, failing closed: local model content filter rejected the promp
 }
 === exit 0 18:47:51
 === 18:47:51 .venv/bin/python scripts/evaluate.py --concurrency 4 --out results/eval-2026-11-10-final
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
   warnings.warn(
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
   warnings.warn(
 [transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
 egress gpt-6.1-sol attempt 1 failed: gpt-6.1-sol: no first token in 20s
@@ -309,9 +309,9 @@ egress gpt-6.1-sol attempt 1 failed: gpt-6.1-sol: no first token in 20s
 written to results/eval-2026-11-10-final
 === exit 0 18:50:27
 === 18:50:27 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261108.jsonl --out results/eval-2026-11-10-heldout
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
   warnings.warn(
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
   warnings.warn(
 [transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
 {
@@ -446,9 +446,9 @@ written to results/eval-2026-11-10-heldout
 wrote 96 items, 840 gold spans -> results/heldout/heldout_seed20261110.jsonl
 === exit 0 18:52:56
 === 18:52:56 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261110.jsonl --out results/eval-2026-11-10-heldout-new
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
   warnings.warn(
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
   warnings.warn(
 [transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
 {
@@ -580,9 +580,9 @@ wrote 96 items, 840 gold spans -> results/heldout/heldout_seed20261110.jsonl
 written to results/eval-2026-11-10-heldout-new
 === exit 0 18:55:17
 === 18:55:17 .venv/bin/python scripts/evaluate_attachments.py --per-lang 24 --concurrency 4 --out results/attachments-2026-11-10
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
   warnings.warn(
-/Users/Sultan Abdulla Hasan Ali Almansoori/Desktop/MBZUAI/AI in Prod/hermes-veil/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
   warnings.warn(
 [transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
 {

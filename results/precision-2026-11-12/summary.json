@@ -1,0 +1,85 @@
+{
+ "run_id": "20261112-190328",
+ "data": "experiments/data/exp1.jsonl",
+ "policy": "2026.11.12",
+ "all": {
+  "items": 96,
+  "errors": 0,
+  "local_lane": 0,
+  "masked_values": 825,
+  "true_positives": 794,
+  "over_masked": 31,
+  "precision": 0.9624,
+  "items_with_over_masking": 24,
+  "gold_spans": 840,
+  "gold_found": 840,
+  "over_masked_by_type": {
+   "CODENAME": 17,
+   "ORG": 8,
+   "PERSON": 6
+  },
+  "most_frequent_over_masked": [
+   "CODENAME: Case record",
+   "ORG: Evaluation note",
+   "CODENAME: سجل حالة",
+   "PERSON: مسؤول الحالة",
+   "CODENAME: Evaluation note",
+   "CODENAME: انتقل",
+   "ORG: لأعمال",
+   "ORG: شركة",
+   "PERSON: يوصي المراجع",
+   "ORG: مذكرة تقييم",
+   "PERSON: المراجع"
+  ]
+ },
+ "by_lang": {
+  "en": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 414,
+   "true_positives": 398,
+   "over_masked": 16,
+   "precision": 0.9614,
+   "items_with_over_masking": 16,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 11,
+    "ORG": 5
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: Case record",
+    "ORG: Evaluation note",
+    "CODENAME: Evaluation note"
+   ]
+  },
+  "ar": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 411,
+   "true_positives": 396,
+   "over_masked": 15,
+   "precision": 0.9635,
+   "items_with_over_masking": 8,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 6,
+    "PERSON": 6,
+    "ORG": 3
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: سجل حالة",
+    "PERSON: مسؤول الحالة",
+    "CODENAME: انتقل",
+    "ORG: لأعمال",
+    "ORG: شركة",
+    "PERSON: يوصي المراجع",
+    "ORG: مذكرة تقييم",
+    "PERSON: المراجع"
+   ]
+  }
+ }
+}

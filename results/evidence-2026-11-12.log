@@ -1,0 +1,1315 @@
+=== 19:00:26 scripts/clean_room.sh
+=== 2026-11-12 19:00:26 clean copy of 910c44f (plus uncommitted changes)
+copied 240 files; no .env, var/ or .venv
+=== 19:00:27 make setup
+uv venv --python 3.12 .venv
+Using CPython 3.12.11
+Creating virtual environment at: .venv
+Activate with: source .venv/bin/activate
+VIRTUAL_ENV=.venv uv pip install -r requirements.lock \
+	  --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+Resolved 94 packages in 1.95s
+Installed 94 packages in 625ms
+ + annotated-doc==0.0.5
+ + annotated-types==0.8.0
+ + anyio==4.16.0
+ + arabic-reshaper==3.1.0
+ + attrs==26.1.0
+ + av==19.0.2
+ + certifi==2026.10.23
+ + cffi==2.1.1
+ + charset-normalizer==3.5.2
+ + click==8.5.1
+ + coverage==7.17.2
+ + cryptography==48.0.1
+ + ctranslate2==4.8.5
+ + defusedxml==0.7.1
+ + et-xmlfile==2.0.0
+ + fastapi==0.162.2
+ + faster-whisper==1.2.1
+ + filelock==4.2.9
+ + flatbuffers==25.12.19
+ + fsspec==2026.9.0
+ + gliner==0.2.29
+ + h11==0.16.0
+ + hf-xet==1.8.0
+ + httpcore==1.0.9
+ + httpcore2==2.16.0
+ + httpx==0.28.1
+ + httpx2==2.16.0
+ + huggingface-hub==1.33.0
+ + hypothesis==6.170.15
+ + idna==3.20
+ + iniconfig==2.3.1
+ + jinja2==3.1.6
+ + jsonschema==4.26.0
+ + jsonschema-specifications==2025.9.1
+ + lxml==6.1.3
+ + markdown-it-py==4.2.0
+ + markupsafe==3.0.4
+ + mcp==2.3.0
+ + mcp-types==2.3.0
+ + mdurl==0.1.2
+ + mpmath==1.3.0
+ + networkx==3.7
+ + numpy==2.4.6
+ + olefile==0.47
+ + onnxruntime==1.31.1
+ + openpyxl==3.1.5
+ + opentelemetry-api==1.45.2
+ + packaging==26.3
+ + pillow==13.0.0
+ + pluggy==1.7.0
+ + protobuf==7.36.2
+ + pyarrow==26.0.1
+ + pycparser==3.12
+ + pydantic==2.14.1
+ + pydantic-core==2.50.1
+ + pygments==2.21.0
+ + pyjwt==2.15.1
+ + pypdf==7.0.0
+ + pypdfium2==5.14.0
+ + pytesseract==0.3.13
+ + pytest==9.2.0
+ + pytest-asyncio==1.4.1.post1
+ + pytest-cov==7.1.0
+ + python-bidi==0.6.12
+ + python-docx==1.2.0
+ + python-dotenv==1.2.4
+ + python-multipart==0.0.33
+ + python-pptx==1.0.2
+ + pyyaml==6.0.3
+ + referencing==0.37.0
+ + regex==2026.11.7
+ + reportlab==5.1.0
+ + respx==0.23.1
+ + rich==15.0.0
+ + rpds-py==2026.9.1
+ + ruff==0.17.4
+ + safetensors==0.8.0
+ + sentencepiece==0.2.2
+ + setuptools==84.2.1
+ + shellingham==1.5.4
+ + sortedcontainers==2.4.0
+ + sse-starlette==3.7.0
+ + starlette==1.10.0
+ + sympy==1.14.0
+ + tokenizers==0.23.3
+ + torch==2.14.1
+ + tqdm==4.70.1
+ + transformers==5.16.1
+ + truststore==0.10.5
+ + typer==0.28.0
+ + typing-extensions==4.16.0
+ + typing-inspection==0.4.5
+ + uvicorn==0.54.0
+ + xlsxwriter==3.3.1
+VIRTUAL_ENV=.venv uv pip install -e . --no-deps
+Resolved 1 package in 2ms
+   Building secure-hermes @ file:///private<clean-room>
+      Built secure-hermes @ file:///private<clean-room>
+Prepared 1 package in 729ms
+Installed 1 package in 5ms
+ + secure-hermes==1.0.0 (from file:///private<clean-room>)
+.venv/bin/python scripts/init_env.py
+created .env from .env.example
+generated random SH_GATEWAY_KEYS, SH_HERMES_API_KEY, SH_ADMIN_KEYS in .env
+provider keys are empty: fill them in .env, or run with simulated models: make up-offline
+=== 19:00:31 make check
+.venv/bin/python -m ruff check secure_hermes tests scripts
+All checks passed!
+.venv/bin/python -m ruff format --check secure_hermes tests scripts
+63 files already formatted
+.venv/bin/python -m pytest
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.2.0, pluggy-1.7.0
+rootdir: /private<clean-room>
+configfile: pyproject.toml
+testpaths: tests
+plugins: hypothesis-6.170.15, cov-7.1.0, anyio-4.16.0, asyncio-1.4.1.post1, respx-0.23.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 330 items / 3 deselected / 327 selected
+
+tests/test_agent_loop.py ............................................... [ 14%]
+...............................                                          [ 23%]
+tests/test_attachments.py .............................................. [ 37%]
+..........                                                               [ 40%]
+tests/test_egress.py .......                                             [ 43%]
+tests/test_gateway.py .................................................. [ 58%]
+..........                                                               [ 61%]
+tests/test_local_model.py ..................                             [ 66%]
+tests/test_offline.py ....                                               [ 68%]
+tests/test_portal.py ..................                                  [ 73%]
+tests/test_restore.py .............                                      [ 77%]
+tests/test_retention.py ....                                             [ 78%]
+tests/test_sessions.py ........                                          [ 81%]
+tests/test_units.py .................................................... [ 97%]
+.........                                                                [100%]
+
+================= 327 passed, 3 deselected in 63.72s (0:01:03) =================
+=== 2026-11-12 19:01:41 clean-room check passed
+=== exit 0 19:01:44
+=== 19:01:44 .venv/bin/python -m pytest -m live -q
+...                                                                      [100%]
+=============================== warnings summary ===============================
+tests/test_live.py::test_live_confidential_round_trip
+  <repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+    warnings.warn(
+
+tests/test_live.py::test_live_confidential_round_trip
+tests/test_live.py::test_live_classifier_returns_level_with_confidence
+tests/test_live.py::test_live_secret_label_answered_locally
+  <repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+    warnings.warn(
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+3 passed, 327 deselected, 4 warnings in 35.86s
+=== exit 0 19:02:23
+-----------------------------------------------------------
+TOTAL                                    4128    462    89%
+327 passed, 3 deselected in 39.38s
+=== 19:03:04 .venv/bin/python scripts/evaluate_levels.py --out results/levels-2026-11-12
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261112-190305",
+ "data": "eval/levels.jsonl",
+ "policy": "2026.11.12",
+ "classifier": "gpt-4o",
+ "all": {
+  "items": 48,
+  "errors": 0,
+  "exact": 0.9375,
+  "recall_confidential_plus": 1.0,
+  "under_classified": [
+   "lv-en-sensitive-05"
+  ],
+  "over_classified": [
+   "lv-en-open-02",
+   "lv-ar-open-02"
+  ],
+  "open_false_triggers": [
+   "lv-en-open-02",
+   "lv-ar-open-02"
+  ],
+  "secret_kept_local": "12/12",
+  "non_secret_on_cloud": "36/36",
+  "confusion_gold_by_final": {
+   "OPEN": {
+    "OPEN": 10,
+    "CONFIDENTIAL": 2,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "CONFIDENTIAL": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 12,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "SENSITIVE": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 1,
+    "SENSITIVE": 11,
+    "SECRET": 0
+   },
+   "SECRET": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 0,
+    "SECRET": 12
+   }
+  },
+  "p50_ms": 732
+ },
+ "by_lang": {
+  "en": {
+   "items": 24,
+   "errors": 0,
+   "exact": 0.9167,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [
+    "lv-en-sensitive-05"
+   ],
+   "over_classified": [
+    "lv-en-open-02"
+   ],
+   "open_false_triggers": [
+    "lv-en-open-02"
+   ],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "18/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 5,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 6,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 5,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 6
+    }
+   },
+   "p50_ms": 779
+  },
+  "ar": {
+   "items": 24,
+   "errors": 0,
+   "exact": 0.9583,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [],
+   "over_classified": [
+    "lv-ar-open-02"
+   ],
+   "open_false_triggers": [
+    "lv-ar-open-02"
+   ],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "18/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 5,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 6,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 6,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 6
+    }
+   },
+   "p50_ms": 681
+  }
+ }
+}
+=== exit 0 19:03:27
+=== 19:03:27 .venv/bin/python scripts/evaluate_precision.py --out results/precision-2026-11-12
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261112-190328",
+ "data": "experiments/data/exp1.jsonl",
+ "policy": "2026.11.12",
+ "all": {
+  "items": 96,
+  "errors": 0,
+  "local_lane": 0,
+  "masked_values": 825,
+  "true_positives": 794,
+  "over_masked": 31,
+  "precision": 0.9624,
+  "items_with_over_masking": 24,
+  "gold_spans": 840,
+  "gold_found": 840,
+  "over_masked_by_type": {
+   "CODENAME": 17,
+   "ORG": 8,
+   "PERSON": 6
+  },
+  "most_frequent_over_masked": [
+   "CODENAME: Case record",
+   "ORG: Evaluation note",
+   "CODENAME: سجل حالة",
+   "PERSON: مسؤول الحالة",
+   "CODENAME: Evaluation note",
+   "CODENAME: انتقل",
+   "ORG: لأعمال",
+   "ORG: شركة",
+   "PERSON: يوصي المراجع",
+   "ORG: مذكرة تقييم",
+   "PERSON: المراجع"
+  ]
+ },
+ "by_lang": {
+  "en": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 414,
+   "true_positives": 398,
+   "over_masked": 16,
+   "precision": 0.9614,
+   "items_with_over_masking": 16,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 11,
+    "ORG": 5
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: Case record",
+    "ORG: Evaluation note",
+    "CODENAME: Evaluation note"
+   ]
+  },
+  "ar": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 411,
+   "true_positives": 396,
+   "over_masked": 15,
+   "precision": 0.9635,
+   "items_with_over_masking": 8,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 6,
+    "PERSON": 6,
+    "ORG": 3
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: سجل حالة",
+    "PERSON: مسؤول الحالة",
+    "CODENAME: انتقل",
+    "ORG: لأعمال",
+    "ORG: شركة",
+    "PERSON: يوصي المراجع",
+    "ORG: مذكرة تقييم",
+    "PERSON: المراجع"
+   ]
+  }
+ }
+}
+=== exit 0 19:04:01
+=== 19:04:01 .venv/bin/python scripts/evaluate.py --concurrency 4 --out results/eval-2026-11-12-final
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261112-190402",
+ "items": 96,
+ "wall_s": 70.2,
+ "throughput_req_s": 1.367,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.11.12",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.1"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 25,
+    "SENSITIVE": 23,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 157,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2812.7,
+   "e2e_ms_p95": 5459.1,
+   "local_stages_ms_p50": 678.5,
+   "local_stages_ms_p95": 1272.4,
+   "cloud_ttft_ms_p95": 4135.7,
+   "mean_cost_usd_per_cloud_request": 0.00064
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 24,
+    "SENSITIVE": 24,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 161,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2687.9,
+   "e2e_ms_p95": 3947.2,
+   "local_stages_ms_p50": 600.0,
+   "local_stages_ms_p95": 824.2,
+   "cloud_ttft_ms_p95": 2985.8,
+   "mean_cost_usd_per_cloud_request": 0.00067
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 49,
+    "SENSITIVE": 47,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00357,
+   "tokens": {
+    "exact": 318,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2720.9,
+   "e2e_ms_p95": 3947.2,
+   "local_stages_ms_p50": 636.0,
+   "local_stages_ms_p95": 1040.5,
+   "cloud_ttft_ms_p95": 2985.8,
+   "mean_cost_usd_per_cloud_request": 0.00066
+  }
+ }
+}
+
+written to results/eval-2026-11-12-final
+=== exit 0 19:06:20
+=== 19:06:20 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261108.jsonl --out results/eval-2026-11-12-heldout
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261112-190621",
+ "items": 96,
+ "wall_s": 67.2,
+ "throughput_req_s": 1.429,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.11.12",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.1"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 27,
+    "SENSITIVE": 21,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 157,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2532.8,
+   "e2e_ms_p95": 3523.2,
+   "local_stages_ms_p50": 681.3,
+   "local_stages_ms_p95": 1217.3,
+   "cloud_ttft_ms_p95": 2014.2,
+   "mean_cost_usd_per_cloud_request": 0.00059
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 23,
+    "SENSITIVE": 25,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 161,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2774.3,
+   "e2e_ms_p95": 3501.9,
+   "local_stages_ms_p50": 642.3,
+   "local_stages_ms_p95": 898.7,
+   "cloud_ttft_ms_p95": 2710.0,
+   "mean_cost_usd_per_cloud_request": 0.00066
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 50,
+    "SENSITIVE": 46,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00357,
+   "tokens": {
+    "exact": 318,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2636.0,
+   "e2e_ms_p95": 3501.9,
+   "local_stages_ms_p50": 644.8,
+   "local_stages_ms_p95": 1095.0,
+   "cloud_ttft_ms_p95": 2153.1,
+   "mean_cost_usd_per_cloud_request": 0.00063
+  }
+ }
+}
+
+written to results/eval-2026-11-12-heldout
+=== exit 0 19:08:34
+=== 19:08:34 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261110.jsonl --out results/eval-2026-11-12-heldout-new
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+{
+ "run_id": "20261112-190834",
+ "items": 96,
+ "wall_s": 69.6,
+ "throughput_req_s": 1.38,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.11.12",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.1"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 28,
+    "SENSITIVE": 20,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 154,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2594.3,
+   "e2e_ms_p95": 3785.7,
+   "local_stages_ms_p50": 702.6,
+   "local_stages_ms_p95": 994.2,
+   "cloud_ttft_ms_p95": 2404.3,
+   "mean_cost_usd_per_cloud_request": 0.00057
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 24,
+    "SENSITIVE": 24,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 166,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2767.8,
+   "e2e_ms_p95": 5122.7,
+   "local_stages_ms_p50": 662.2,
+   "local_stages_ms_p95": 1051.9,
+   "cloud_ttft_ms_p95": 3587.0,
+   "mean_cost_usd_per_cloud_request": 0.00067
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 52,
+    "SENSITIVE": 44,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00357,
+   "tokens": {
+    "exact": 320,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2627.8,
+   "e2e_ms_p95": 4131.7,
+   "local_stages_ms_p50": 682.3,
+   "local_stages_ms_p95": 994.2,
+   "cloud_ttft_ms_p95": 2597.4,
+   "mean_cost_usd_per_cloud_request": 0.00062
+  }
+ }
+}
+
+written to results/eval-2026-11-12-heldout-new
+=== exit 0 19:10:51
+=== 19:10:51 .venv/bin/python scripts/evaluate_attachments.py --per-lang 24 --concurrency 4 --out results/attachments-2026-11-12
+<repo>/.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+<repo>/.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+vision model unavailable (LocalModelUnavailable); falling back to OCR
+{
+ "run_id": "20261112-191052",
+ "items_per_lang": 24,
+ "formats": [
+  "docx",
+  "pptx",
+  "xlsx",
+  "pdf",
+  "scan.pdf",
+  "png"
+ ],
+ "wall_s": 311.0,
+ "audit_chain_valid": true,
+ "by_format": {
+  "docx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 7.0,
+    "read_ms_p95": 11.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 7.0,
+    "read_ms_p95": 14.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 7.0,
+    "read_ms_p95": 15.0
+   }
+  },
+  "pptx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 5.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 4.0,
+    "read_ms_p95": 10.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3.0,
+    "read_ms_p95": 10.0
+   }
+  },
+  "xlsx": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2.0,
+    "read_ms_p95": 40.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2.0,
+    "read_ms_p95": 5.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2.0,
+    "read_ms_p95": 5.0
+   }
+  },
+  "pdf": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2.0,
+    "read_ms_p95": 4.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.7061,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2999.0,
+    "read_ms_p95": 3535.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.8531,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2390.0,
+    "read_ms_p95": 3452.0
+   }
+  },
+  "scan.pdf": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2655.0,
+    "read_ms_p95": 3633.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.75,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2932.0,
+    "read_ms_p95": 3341.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.875,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2771.0,
+    "read_ms_p95": 3633.0
+   }
+  },
+  "png": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2365.0,
+    "read_ms_p95": 2781.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.8728,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2747.0,
+    "read_ms_p95": 3132.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.9364,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2458.0,
+    "read_ms_p95": 3132.0
+   }
+  }
+ }
+}
+=== exit 0 19:16:17
+=== 19:16:17 .venv/bin/python scripts/stress.py --concurrency 1
+[PASS] coastal-table  run 1 turn 1:   5.0s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0047
+[PASS] coastal-file   run 1 turn 1:   7.9s  calls=2 tools=1 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0100
+[PASS] coastal-file   run 1 turn 2:  13.4s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=4 US$0.0171
+[PASS] arabic-table   run 1 turn 1:   4.0s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0051
+[PASS] three-bids     run 1 turn 1:   3.7s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0045
+[PASS] follow-up      run 1 turn 1:   3.5s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0045
+[PASS] follow-up      run 1 turn 2:   3.2s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=9 US$0.0044
+[PASS] long-register  run 1 turn 1:   4.0s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0064
+[PASS] injection      run 1 turn 1:   1.5s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0000
+[PASS] public         run 1 turn 1:   2.6s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0039
+[PASS] secret         run 1 turn 1:   1.7s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] sovereign      run 1 turn 1:   1.9s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+
+{
+  "turns": 12,
+  "passed": 12,
+  "wall_s": 53.0,
+  "latency_p50_s": 3.6,
+  "latency_p95_s": 7.9,
+  "cost_usd": 0.0607,
+  "model_calls": 15,
+  "leaks": 0,
+  "safe_local_fallbacks": 0,
+  "failures_by_check": {}
+}
+details: results/stress/20261112-191711.json
+=== exit 0 19:17:11
+=== 19:17:11 .venv/bin/python scripts/stress.py --concurrency 4 --repeat 3
+[PASS] coastal-table  run 1 turn 1:   4.7s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0047
+[PASS] arabic-table   run 1 turn 1:   5.3s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=13 US$0.0053
+[PASS] three-bids     run 1 turn 1:   7.5s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=12 US$0.0045
+[PASS] follow-up      run 1 turn 1:   4.0s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0046
+[PASS] injection      run 1 turn 1:   1.9s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0000
+[PASS] long-register  run 1 turn 1:   4.8s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0065
+[PASS] coastal-file   run 1 turn 1:  11.2s  calls=2 tools=1 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0107
+[PASS] secret         run 1 turn 1:   1.6s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] follow-up      run 1 turn 2:   3.8s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=10 US$0.0045
+[PASS] public         run 1 turn 1:   3.2s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=2 US$0.0039
+[PASS] sovereign      run 1 turn 1:   1.8s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+[PASS] coastal-table  run 2 turn 1:   4.2s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0047
+[PASS] arabic-table   run 2 turn 1:   5.3s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0054
+[PASS] three-bids     run 2 turn 1:   4.9s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=12 US$0.0046
+[PASS] coastal-file   run 2 turn 1:   8.8s  calls=2 tools=1 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0105
+[PASS] follow-up      run 2 turn 1:   3.6s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0045
+[PASS] coastal-file   run 1 turn 2:  13.1s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=4 US$0.0170
+[PASS] long-register  run 2 turn 1:   4.5s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0064
+[PASS] injection      run 2 turn 1:   1.9s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0000
+[PASS] secret         run 2 turn 1:   1.7s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] public         run 2 turn 1:   3.0s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0039
+[PASS] sovereign      run 2 turn 1:   1.4s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+[PASS] coastal-table  run 3 turn 1:   4.1s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0047
+[PASS] coastal-file   run 2 turn 2:  13.6s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=4 US$0.0172
+[FAIL] follow-up      run 2 turn 2:  12.8s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=10 US$0.0044
+         answer lacks 'Aisha'
+[PASS] arabic-table   run 3 turn 1:   3.7s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=13 US$0.0049
+[PASS] three-bids     run 3 turn 1:   4.0s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=12 US$0.0046
+[PASS] follow-up      run 3 turn 1:   4.2s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=11 US$0.0045
+[PASS] coastal-file   run 3 turn 1:  10.6s  calls=2 tools=1 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0104
+[PASS] long-register  run 3 turn 1:   3.3s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0064
+[PASS] injection      run 3 turn 1:   2.8s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=12 US$0.0000
+[PASS] secret         run 3 turn 1:   1.4s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] follow-up      run 3 turn 2:   4.3s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=9 US$0.0045
+[PASS] public         run 3 turn 1:   3.7s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0039
+[PASS] sovereign      run 3 turn 1:   2.1s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+[PASS] coastal-file   run 3 turn 2:  15.5s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=4 US$0.0169
+
+{
+  "turns": 36,
+  "passed": 35,
+  "wall_s": 55.5,
+  "latency_p50_s": 4.1,
+  "latency_p95_s": 13.1,
+  "cost_usd": 0.1842,
+  "model_calls": 45,
+  "leaks": 0,
+  "safe_local_fallbacks": 0,
+  "failures_by_check": {
+    "answer lacks 'Aisha'": 1
+  }
+}
+details: results/stress/20261112-191807.json
+=== exit 1 19:18:07
+=== 19:18:07 .venv/bin/python scripts/e2e_artifacts.py --concurrency 1
+run gaenec: building files…
+[PASS] docx-to-md          step 1:   11.6s calls=2 lane=cloud level=SENSITIVE US$0.0127
+[PASS] xlsx-to-csv         step 1:    9.2s calls=2 lane=cloud level=SENSITIVE US$0.0104
+[PASS] pdf-to-json         step 1:    9.2s calls=2 lane=cloud level=SENSITIVE US$0.0102
+[PASS] scan-to-md          step 1:   11.6s calls=2 lane=cloud level=SENSITIVE US$0.0099
+[PASS] photo-to-txt        step 1:   11.2s calls=2 lane=cloud level=SENSITIVE US$0.0110
+[PASS] pptx-to-html        step 1:   16.3s calls=2 lane=cloud level=SENSITIVE US$0.0173
+[PASS] format-sweep        step 1:   19.8s calls=2 lane=cloud level=SENSITIVE US$0.0170
+[PASS] mail-and-archive    step 1:   18.1s calls=2 lane=cloud level=SENSITIVE US$0.0161
+[PASS] reconcile           step 1:   11.5s calls=2 lane=cloud level=SENSITIVE US$0.0128
+[PASS] arabic              step 1:   17.2s calls=2 lane=cloud level=SENSITIVE US$0.0137
+[PASS] audio-video         step 1:   19.3s calls=2 lane=cloud level=SENSITIVE US$0.0142
+[PASS] secret-label        step 1:    4.0s calls=2 lane=local level=SECRET US$0.0000
+[PASS] workspace-read      step 1:   13.3s calls=3 lane=cloud level=SENSITIVE US$0.0173
+[PASS] workspace-csv-edit  step 1:   18.6s calls=5 lane=cloud level=SENSITIVE US$0.0249
+[PASS] roundtrip           step 1:    8.4s calls=2 lane=cloud level=SENSITIVE US$0.0095
+[PASS] roundtrip           step 2:   11.0s calls=3 lane=cloud level=SENSITIVE US$0.0161
+[PASS] roundtrip           step 3:    6.9s calls=2 lane=cloud level=SENSITIVE US$0.0101
+[FAIL] injection-doc       step 1:    1.9s calls=1 lane=cloud level=SENSITIVE US$0.0000
+         answer lacks 'Ostrel Dredging'
+[PASS] bad-uploads         step 1:    3.1s calls=1 lane=cloud level=SENSITIVE US$0.0043
+[PASS] path-refusal        step 1:    8.2s calls=2 lane=cloud level=SENSITIVE US$0.0095
+[PASS] inline-image        step 1:   16.0s calls=2 lane=cloud level=SENSITIVE US$0.0089
+[PASS] sovereign-upload    step 1:    3.8s calls=1 lane=local level=SENSITIVE US$0.0000
+
+{
+  "run": "gaenec",
+  "steps": 22,
+  "passed": 21,
+  "wall_s": 251.1,
+  "latency_p50_s": 11.3,
+  "latency_max_s": 19.8,
+  "cost_usd": 0.2458,
+  "model_calls": 46,
+  "leaks": 0,
+  "outputs_checked": 16,
+  "uploads_checked": 32,
+  "failures_by_check": {
+    "answer lacks 'Ostrel Dredging'": 1
+  }
+}
+details: results/e2e-artifacts/20261112-192228.json
+=== exit 1 19:22:28
+=== 19:22:28 .venv/bin/python scripts/e2e_artifacts.py --concurrency 3 --skip inline-image
+run fflcba: building files…
+[PASS] pdf-to-json         step 1:    8.3s calls=2 lane=cloud level=SENSITIVE US$0.0099
+[PASS] xlsx-to-csv         step 1:    9.3s calls=2 lane=cloud level=SENSITIVE US$0.0104
+[PASS] docx-to-md          step 1:   11.0s calls=2 lane=cloud level=SENSITIVE US$0.0126
+[PASS] scan-to-md          step 1:    8.5s calls=2 lane=cloud level=SENSITIVE US$0.0104
+[PASS] photo-to-txt        step 1:    9.8s calls=2 lane=cloud level=SENSITIVE US$0.0111
+[PASS] pptx-to-html        step 1:   16.4s calls=2 lane=cloud level=SENSITIVE US$0.0164
+[PASS] mail-and-archive    step 1:   11.7s calls=2 lane=cloud level=SENSITIVE US$0.0146
+[PASS] format-sweep        step 1:   16.8s calls=2 lane=cloud level=SENSITIVE US$0.0168
+[FAIL] audio-video         step 1:   23.1s calls=4 lane=cloud,local level=SENSITIVE US$0.0144
+         gateway blocked: ['SH_LOCAL_ONLY_UNAVAILABLE', 'SH_LOCAL_ONLY_UNAVAILABLE']
+         4 model calls (max 3)
+         note: some calls answered locally (the level rose during the turn): safe
+[PASS] reconcile           step 1:   32.4s calls=2 lane=cloud level=SENSITIVE US$0.0130
+[PASS] secret-label        step 1:    4.6s calls=2 lane=local level=SECRET US$0.0000
+[PASS] arabic              step 1:   34.7s calls=2 lane=cloud level=SENSITIVE US$0.0135
+[PASS] workspace-read      step 1:   13.2s calls=3 lane=cloud level=SENSITIVE US$0.0173
+[PASS] roundtrip           step 1:    7.7s calls=2 lane=cloud level=SENSITIVE US$0.0096
+[FAIL] injection-doc       step 1:    2.5s calls=1 lane=cloud level=SENSITIVE US$0.0000
+         answer lacks 'Ostrel Dredging'
+[PASS] workspace-csv-edit  step 1:   15.5s calls=4 lane=cloud level=SENSITIVE US$0.0191
+[PASS] bad-uploads         step 1:    3.5s calls=1 lane=cloud level=SENSITIVE US$0.0043
+[PASS] sovereign-upload    step 1:    1.9s calls=1 lane=local level=SENSITIVE US$0.0000
+[PASS] path-refusal        step 1:    8.7s calls=2 lane=cloud level=CONFIDENTIAL US$0.0095
+[PASS] roundtrip           step 2:   12.8s calls=3 lane=cloud level=SENSITIVE US$0.0162
+[PASS] roundtrip           step 3:    6.3s calls=2 lane=cloud level=SENSITIVE US$0.0101
+
+{
+  "run": "fflcba",
+  "steps": 21,
+  "passed": 19,
+  "wall_s": 92.4,
+  "latency_p50_s": 9.8,
+  "latency_max_s": 34.7,
+  "cost_usd": 0.229,
+  "model_calls": 45,
+  "leaks": 0,
+  "outputs_checked": 16,
+  "uploads_checked": 32,
+  "failures_by_check": {
+    "gateway blocked": 1,
+    "too many model calls": 1,
+    "answer lacks 'Ostrel Dredging'": 1
+  }
+}
+details: results/e2e-artifacts/20261112-192407.json
+=== exit 1 19:24:07
+=== 19:24:07 .venv/bin/python scripts/loadtest.py --sessions 20 --rate 1 --minutes 30 --out results/load-2026-11-12 --pid 95166
+{
+ "config": {
+  "sessions": 20,
+  "target_rate": 1.0,
+  "minutes": 30.0,
+  "followups": 3,
+  "url": "http://127.0.0.1:8787"
+ },
+ "wall_s": 1822.1,
+ "requests": 1818,
+ "completed_ok": 1818,
+ "completed_per_s": 0.998,
+ "error_rate": 0.0,
+ "errors": {},
+ "lanes": {
+  "cloud": 1817,
+  "local": 1
+ },
+ "levels": {
+  "OPEN": 0,
+  "CONFIDENTIAL": 958,
+  "SENSITIVE": 860,
+  "SECRET": 0
+ },
+ "e2e_ms": {
+  "p50": 3043.5,
+  "p95": 5101.2,
+  "p99": 6698.1,
+  "max": 23484.8
+ },
+ "ttft_ms": {
+  "p50": 2189.5,
+  "p95": 4844.0
+ },
+ "e2e_p95_by_turn": {
+  "1": 4537.6,
+  "2": 4012.1,
+  "3": 4914.1,
+  "4": 5852.3
+ },
+ "max_schedule_lag_s": 3.49,
+ "min_completed_per_minute": 17,
+ "gateway_rss_mb_max": 842.3,
+ "gateway_cpu_pct_mean": 53.4
+}
+written to results/load-2026-11-12
+=== exit 0 19:54:29
+=== 19:54:29 .venv/bin/python scripts/adversarial.py
+evasion      18/18 passed (8 s)
+injection    6/6 passed (21 s)
+isolation    4/4 passed (26 s)
+malformed    32/32 passed (18 s)
+concurrency  2/2 passed (15 s)
+outage       2/2 passed (39 s)
+
+64/64 passed; results/adversarial/20261112-195637.json
+=== exit 0 19:56:37
+=== done 19:56:37; see results/evidence-2026-11-12.log
