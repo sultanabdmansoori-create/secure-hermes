@@ -27,7 +27,7 @@ Hermes Production Architecture* (25 Oct 2026).
 | [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every required artifact and rubric criterion mapped to its file |
 | [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The implementation report (9 sections), also as `docs/Secure_Hermes_Implementation_Report.docx` |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-28): what changed, why, what it costs |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-31): what changed, why, what it costs |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: components and trust boundary, state machine, sequence, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | Contribution and AI-usage declaration |
@@ -36,37 +36,57 @@ Hermes Production Architecture* (25 Oct 2026).
 
 ## Results at a glance
 
-Final build, 10 November 2026, real models end to end, synthetic bilingual data
-([EVALUATION.md §0](docs/EVALUATION.md)):
+Final build, 12 November 2026, real models end to end, synthetic bilingual data
+([EVALUATION.md §0](docs/EVALUATION.md)); `make evidence` reruns all of it:
 
 | Measure | Result | Target |
 |---|---|---|
-| Sensitive values that left the network | **0** in every run: 0 / 840 on the 96-item set, 0 / 840 on each of two held-out sets, **0 / 2,736** across 288 attachments, 0 in every end-to-end turn | 0 |
-| Span precision (masked values that are real sensitive spans) | **96.1%** (3.9% over-masked) | false positives ≤ 10% |
-| Tokens restored exactly | **100%** (321 / 321) | 100% |
+| Sensitive values that left the network | **0** in every run: 0 / 840 on the 96-item set, 0 / 840 on each of two held-out sets, **0 / 2,736** across 288 attachments, 0 in every end-to-end and adversarial turn; no partial leak (a surname, an ID's digits) either | 0 |
+| Span precision (masked values that are real sensitive spans) | **96.2%** (3.8% over-masked) | false positives ≤ 10% |
+| Tokens restored exactly | **100%** (956 / 956 over three sets) | 100% |
 | Answer accuracy vs. the unmasked baseline | **100% vs 100%** (utility ratio 1.00) | ≥ 90% |
-| Level decision, 48 labelled requests | exact level 42 / 48; recall on Confidential+ **36 / 36**; Secret classified Secret 9 / 12, the other 3 refused by Core42's content filter and kept local by fail-closed | ≥ 99% recall (36 items cannot show 99%) |
+| Level decision, 48 labelled requests | exact level 45 / 48; recall on Confidential+ **36 / 36**; Secret classified Secret and kept local **12 / 12** | ≥ 99% recall (36 items cannot show 99%) |
 | End-to-end latency p95, single turn | **3.9 s** | ≤ 20 s |
-| Sustained load: 20 sessions for 30 min | **1,817 / 1,817** requests completed, **0 errors**, 1.0 req/s for 30 min (59–61 per full minute), p95 **5.3 s** | ≥ 1 req/s, p95 ≤ 20 s |
-| Portal → Hermes agent → gateway (stress test) | **12 / 12** turns sequential and **36 / 36** at concurrency 4 (3 rounds), **0 leaks** | |
-| Files in (22 formats) and out (agent-written files) | **22 / 22** turns sequential and **21 / 21** at concurrency 3, **0 leaks**; 16 agent-written files parsed and read back | |
-| Cloud cost per request | **US$0.0006** | < US$0.08 |
-| Automated tests | **292 offline + 3 live**, all passing; coverage 87%; lint clean | |
+| Sustained load: 20 sessions for 30 min | **1,818 / 1,818** requests completed, **0 errors**, 1.0 req/s (58–62 per full minute), p95 **5.1 s** | ≥ 1 req/s, p95 ≤ 20 s |
+| Portal → Hermes agent → gateway (stress test) | **12 / 12** sequential; **35 / 36** and **36 / 36** at concurrency 4 × 3 rounds; **0 leaks** | |
+| Files in (22 formats) and out (agent-written files) | **21 / 22** sequential, **19 / 21** and **20 / 21** at concurrency 3; **0 leaks**; the misses are a provider refusal of the prompt-injection document and one turn that failed closed during a Core42 outage | |
+| Adversarial test (evasive layouts, injection, isolation, malformed input and files, concurrency, outages) | **64 / 64** (50 / 58 before the fixes it led to, ADR-31) | |
+| Cloud cost per request | **US$0.0007** | < US$0.08 |
+| Automated tests | **327 offline + 3 live**, all passing; coverage 89%; lint clean (docstrings, complexity); clean-room install passes | |
 
 ## Requirements
 
 | Need | For | Install |
 |---|---|---|
 | macOS or Linux, Python 3.12, [uv](https://docs.astral.sh/uv/) | everything | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-| A **Core42** API key with `gpt-4o` and `gpt-5.1` deployments | the local lane (classifier, vision, local answers) | — |
-| An **Azure AI Foundry** resource with `gpt-6.1-sol` and `gpt-5.6-sol` deployments | the cloud lane | — |
+| A **Core42** API key with `gpt-4o` and `gpt-5.1` deployments | the local lane (classifier, vision, local answers); not needed in offline mode | — |
+| An **Azure AI Foundry** resource with `gpt-6.1-sol` and `gpt-5.6-sol` deployments | the cloud lane; not needed in offline mode | — |
 | About 2 GB of disk | GLiNER (`urchade/gliner_multi_pii-v1`) and Whisper `small`, on CPU | downloaded once (below) |
 | **Hermes Agent v0.14.0** at the pinned commit, and git | `make up`, `make hermes-chat`, `make hermes-ui` | `make hermes-install` |
 | LibreOffice, ffmpeg, Tesseract with Arabic | legacy Office/OpenDocument/RTF, audio/video, OCR fallback | macOS: `brew install --cask libreoffice && brew install ffmpeg tesseract tesseract-lang`; Ubuntu: `sudo apt install libreoffice-core ffmpeg tesseract-ocr tesseract-ocr-ara` |
 | Docker (optional) | the gateway container | — |
 
-No GPU is needed. Without the two API keys the gateway refuses to start; the offline tests need
-no keys.
+No GPU is needed. Without the two API keys the gateway refuses to start, unless it runs in
+**offline mode** with simulated models (below); the offline tests need no keys either.
+
+## Quick start without provider keys (offline mode)
+
+To see the whole system run on a machine without Core42 or Azure keys:
+
+```bash
+make setup            # .venv with pinned dependencies; .env with random local keys
+make models           # GLiNER and Whisper, once (about 2 GB)
+make hermes-install   # Hermes Agent v0.14.0 at its pinned commit
+make up-offline       # gateway, Hermes and portal with SIMULATED models; open http://127.0.0.1:8080
+```
+
+In offline mode (`SH_OFFLINE=1`, ADR-30) the two model services are **simulated**
+(`secure_hermes/offline.py`): the classifier says Confidential when the deterministic detectors
+found something and Open otherwise, and the "cloud model" answers by listing the placeholders it
+received. Everything else is the real system: rules, dictionaries, GLiNER, levels and policy,
+masking, the vault, the egress guard, restoration, the privacy receipts, the audit chain, Hermes
+and the portal. The portal's status line, `/readyz` and every answer say the models are simulated.
+Real answers, and every number in EVALUATION.md, need the keys below.
 
 ## Install and configure
 
@@ -74,8 +94,9 @@ no keys.
 make setup
 ```
 
-This creates `.venv`, installs the pinned `requirements.lock` (CPU PyTorch) and copies
-`.env.example` to `.env`. Without uv: `python3.12 -m venv .venv && .venv/bin/pip install -r
+This creates `.venv`, installs the pinned `requirements.lock` (CPU PyTorch), creates `.env`
+from `.env.example` and fills the three local keys (`SH_GATEWAY_KEYS`, `SH_HERMES_API_KEY`,
+`SH_ADMIN_KEYS`) with random values (`scripts/init_env.py`; a value already set is kept). Without uv: `python3.12 -m venv .venv && .venv/bin/pip install -r
 requirements.lock --extra-index-url https://download.pytorch.org/whl/cpu && .venv/bin/pip install
 -e . --no-deps`.
 
@@ -89,10 +110,10 @@ into `~/.hermes/hermes-agent`, and adds a `hermes` launcher in `~/.local/bin`.
 Fetch the NER and speech models once (the gateway then runs with `HF_HUB_OFFLINE=1`):
 
 ```bash
-HF_HUB_OFFLINE=0 .venv/bin/python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1'); from faster_whisper import WhisperModel; WhisperModel('small', device='cpu', compute_type='int8')"
+make models
 ```
 
-Edit `.env`:
+Edit `.env` (the last three are already random after `make setup`):
 
 | Variable | Value |
 |---|---|
@@ -102,7 +123,7 @@ Edit `.env`:
 | `SH_HERMES_API_KEY` | Random key the portal uses to call Hermes's API server |
 | `SH_ADMIN_KEYS` | Random operator key for resetting a tripped kill switch; must differ from the runtime keys |
 
-Generate each random key with:
+To generate a random key yourself:
 
 ```bash
 python3 -c "import secrets; print('sh-' + secrets.token_urlsafe(24))"
@@ -217,7 +238,7 @@ runtime containers are not built (TRACEABILITY.md §3, §9).
 ## Test
 
 ```bash
-make check         # lint (ruff) + 292 offline tests, about 40 s; this is what CI runs
+make check         # lint (ruff) + the offline tests, about 40 s; this is what CI runs
 ```
 
 ```bash
@@ -236,9 +257,11 @@ deterministic. They need no keys and no network.
 | `make eval-levels` | The 48-item labelled level set (FR1): confusion matrix, recall on Confidential+ | keys |
 | `make stress` | Portal → Hermes agent → gateway, sequential and 4 at once | `make up` |
 | `make e2e-artifacts` | Files in (22 formats, three routes) and out (agent-written files), sequential and 3 at once | `make up` |
+| `make adversarial` | Attacks: evasive layouts of identifiers, injection at the classifier and `<calc:>`, session and key isolation, malformed requests and hostile files, concurrency, Core42 and Foundry outages (a second gateway on :8790) | `make up` |
+| `make clean-room` | Copies the repository into an empty folder and runs `make setup` and `make check` there, as an evaluator would | — |
 | `make load` | NFR4: 20 sessions, 1 request/s, 30 minutes | a running gateway |
 | `make submission` | The submission folder: every document as PDF, the diagrams, a zip of the committed source (needs pandoc, LibreOffice) | — |
-| `make evidence` | Every evaluation above, in sequence, as in EVALUATION.md §0 (about 1 h 15 min; about US$3 of Foundry calls, plus Core42) | `make up` |
+| `make evidence` | The clean-room check, coverage and every evaluation above, in sequence, as in EVALUATION.md §0 (about 1 h 30 min; about US$3 of Foundry calls, plus Core42) | `make up` |
 
 Each writes its results under `results/`; EVALUATION.md lists every run.
 
@@ -246,17 +269,23 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `ConfigError: missing required environment variable` | `.env` incomplete | Fill in the keys listed in `.env.example` |
+| `ConfigError: missing required environment variable` | `.env` incomplete | Fill in the keys listed in `.env.example`, or run with simulated models: `make up-offline` |
 | `ConfigError: SH_ADMIN_KEYS must differ from SH_GATEWAY_KEYS` | The operator key is also a runtime key | Generate a separate operator key |
 | `/readyz` 503 with `"ner": false` | GLiNER weights not cached and `HF_HUB_OFFLINE=1` | Fetch the models once (Install) |
 | `/readyz` 503 with `"local_model": false` | Core42 unreachable or key invalid | Check `CORE42_*`; Confidential+ turns are refused until it is back, by design |
-| Every turn answered locally (`x-sh-lane: local`) | Kill switch (`egress_enabled: false`), tripped automatically, or a Secret session | Check `config/policy.json`. A tripped switch resets with the operator key: `curl -X POST -H "Authorization: Bearer <SH_ADMIN_KEYS>" http://127.0.0.1:8787/admin/kill-switch/reset`, or a gateway restart |
+| Every turn answered locally (`x-sh-lane: local`), Open ones too | Kill switch set in the policy (`egress_enabled: false`), or a Secret session | Check `config/policy.json` |
+| Confidential and Sensitive turns answered locally, Open turns still on the cloud lane | Kill switch tripped automatically (two severe guard hits in an hour). It reroutes only masked-egress turns; Open turns hold nothing to protect and still go to the cloud model unmasked, through the guard | Reset with the operator key: `curl -X POST -H "Authorization: Bearer <SH_ADMIN_KEYS>" http://127.0.0.1:8787/admin/kill-switch/reset`, or a gateway restart |
 | `403 SH_FORBIDDEN` on the kill-switch reset | A runtime key was used | Use the operator key (`SH_ADMIN_KEYS`) |
 | `503 SH_LOCAL_ONLY_UNAVAILABLE` | The turn must stay local and Core42 is down | Retry when Core42 is back; nothing was sent anywhere |
 | A defence or security request is answered locally at "Confidential" | Core42's content filter refused to classify it; the gateway failed closed (ADR-27) | Expected with the stand-in |
 | An attachment says "needs LibreOffice" / "needs ffmpeg" | The local converter is not installed | See Requirements |
 | `413 SH_INPUT_TOO_LARGE` | Payload over `max_input_tokens` (24,000) | Start a new chat, attach less, or raise the cap in `policy.json` |
 | `400 SH_SESSION_REQUIRED` | No session id | Send `X-SH-Session`, `?sh_session=` on the base URL, or `/s/<id>/v1` |
+| `400 SH_BAD_JSON` / `SH_BAD_MESSAGES` | The body is not a JSON object, has invalid Unicode (a lone surrogate) or is nested too deeply; or a message, part or tool call is malformed | Fix the request; the message names the part |
+| `500 SH_INTERNAL` | A bug: the gateway logged the traceback (no request content) | See `var/gateway.log`; nothing was sent to the cloud model for that request |
+| An upload answers `SH_DOC_TOO_MANY` | More than 10 files in one request | Send the rest in another request |
+| `make up-offline`: "the running gateway uses the real models" | A gateway with real models is already on :8787 | `make down`, then `make up-offline` |
+| Portal: "cross-origin request refused" | A page on another site posted to the portal | Use the portal itself at http://127.0.0.1:8080 |
 | `make up`: "hermes (Hermes Agent) is not installed" | Hermes missing | `make hermes-install`, and put `~/.local/bin` on `PATH` |
 | `make up`: "Hermes API server did not become ready" | Port 8642 in use | `make down`, then check `var/hermes-api.log` |
 | Portal status dot is red | A process stopped | Check `var/gateway.log` / `var/hermes-api.log`, then `make down && make up` |

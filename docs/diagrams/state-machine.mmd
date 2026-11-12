@@ -1,6 +1,6 @@
 stateDiagram-v2
     [*] --> RECEIVED: auth (runtime key), session = owner + runtime + chat, JSON checks
-    RECEIVED --> BLOCKED: tool limit reached, bad messages, workspace path outside
+    RECEIVED --> BLOCKED: tool limit, bad JSON or messages, input over the cap (before masking), workspace path outside
     RECEIVED --> ATTACHMENTS_READ: image/file parts read locally into text
     ATTACHMENTS_READ --> SANITIZED
     RECEIVED --> SANITIZED: detect → label/rule floors → classify (Core42) → decide

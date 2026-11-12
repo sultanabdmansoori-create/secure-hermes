@@ -23,11 +23,12 @@ and change in the defence.
 | Tool | Used for | How the output was checked |
 |---|---|---|
 | Claude Code (Anthropic), model Claude Opus 5.5, in the Claude desktop app | Reading the architecture document and the §L experiment code; probing the Core42 and Foundry APIs before design decisions; writing the `secure_hermes` package, the portal, the tests, the evaluation, stress, end-to-end and load scripts, the Docker files and the documentation; running the evaluations | Every item below |
-| Claude Code sub-agent as an independent reviewer (2026-11-10) | Grading the repository against the course rubric without seeing the author's own assessment | Its findings were checked one by one; the real ones were fixed with regression tests (ADR-26, ADR-28) or corrected in the documents |
+| Claude Code sub-agent as an independent reviewer (2026-11-10 and 2026-11-12) | Grading the repository against the course rubric without seeing the author's own assessment | Its findings were checked one by one against the code; the real ones were fixed with regression tests (ADR-26, ADR-28, ADR-29, ADR-30) or corrected in the documents |
+| Claude Code sub-agents for bounded edits (2026-11-12) | Documentation corrections the review listed (matrix statuses, report typos, paths in result files) and docstrings for public classes and functions | Each was given a file scope it could not leave; its diff was read, ruff (now enforcing docstrings) and the full test suite were run before it was kept |
 
 **How generated code was validated.**
 
-- **Tests are written with the code, and regression tests are shown to fail first.** 292 offline
+- **Tests are written with the code, and regression tests are shown to fail first.** 327 offline
   tests and 3 live tests (EVALUATION §1). The regression tests for ADR-26 and ADR-27 were run
   against the code with the fix removed and failed there; the classifier-client tests failed
   before their fix (defect 26 below).
@@ -36,13 +37,14 @@ and change in the defence.
   schema and log-prob support was confirmed before the classifier design (ADR-6).
 - **Real-model evaluations on every change of behaviour**: the 96-item EXP-1 set with an unmasked
   baseline, two held-out sets, 288 attachments, a 48-item level set, the 30-minute load test, the
-  stress test through the portal and the Hermes agent, and the 22-format files-in-and-out check
-  (EVALUATION §0).
-- **Reproducibility checked from scratch:** a clean-room install from `requirements.lock` in an
-  empty folder (lint and the full offline suite pass), a fresh pinned Hermes install
-  (`scripts/install_hermes.sh`), and a CI workflow that repeats lint and tests on every push.
-- **Static checks:** `ruff` with an explicit rule set (pyproject.toml) passes on the package,
-  tests and scripts.
+  stress test through the portal and the Hermes agent, the 22-format files-in-and-out check, and
+  an adversarial test that tries to break the gateway on purpose (EVALUATION §0, §6b).
+- **Reproducibility checked from scratch:** `make clean-room` copies the repository into an
+  empty folder and runs `make setup` and `make check` there (log in `results/`), a fresh pinned
+  Hermes install (`scripts/install_hermes.sh`), and a CI workflow that repeats lint and tests on
+  every push.
+- **Static checks:** `ruff` with an explicit rule set (pyproject.toml), including docstrings on
+  every public definition and a complexity limit, passes on the package, tests and scripts.
 
 **Defects found in generated code, each fixed with a regression test** (details in EVALUATION.md):
 
@@ -73,9 +75,25 @@ and change in the defence.
 25. A turn the classifier refused (content filter) left its follow-up to be classified on the follow-up's words alone (ADR-27, found by the level evaluation).
 26. An empty `choices` list or a wrongly shaped JSON answer from the classifier escaped its retry as `IndexError`/`TypeError` instead of failing closed (found by the new classifier-client tests).
 27. There was no `.dockerignore`, so every image build sent `.env` and `var/` to the Docker daemon (the image never contained them).
+28. The Hermes document reader loaded the whole `.env` (provider and operator keys) in a process Hermes starts, and called Core42 vision outside the gateway's audit; the portal also loaded the whole `.env` (ADR-29, found by the second independent review).
+29. Image reading repeated the Core42 URL and key header instead of using the local-model client, so the "one class to swap" claim of ADR-6 was false (ADR-29).
+30. A JSON body nested 50,000 deep returned 500 (`RecursionError`) (ADR-31, found by the adversarial test).
+31. A lone surrogate (`\ud800`) in a message returned 500 (`UnicodeEncodeError`) (ADR-31).
+32. `tool_calls` given as a string returned 500 (`AttributeError`) (ADR-31).
+33. A 500,000-character request ran detection for the whole 8 s budget and then reached the local model uncapped (ADR-31).
+34. An e-mail address in fullwidth letters reached the cloud model (ADR-31).
+35. An e-mail address written `name [at] host [dot] ae` reached the cloud model (ADR-31).
+36. A zero-width space inside an e-mail address left its first part unmasked; inside an Emirates ID, and phone numbers with brackets or dots, the rules missed the value and only GLiNER or the classifier caught it (ADR-31).
+37. Files beyond ten per upload were dropped without a word (ADR-31).
+38. The portal had no CSRF protection and no Content-Security-Policy, which the architecture asks for on I1 (ADR-31).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit.
+
+The reviews also found documentation that claimed more than the code did, corrected in place:
+the README said a tripped kill switch answers every turn locally (it reroutes Confidential+ turns
+only); four matrix rows were marked Completed although their stated targets were not shown
+(now Partial); and the report's page count and one denominator were wrong.
 
 ## 3. Understanding and ownership
 
@@ -90,7 +108,8 @@ What the author can explain and change in the defence, with where to look:
 | Egress guard | `guard.py` | The two stages, what counts as severe, why the rescan has no vault access |
 | Restoration | `restore.py` | The streaming hold-back rules, `[withheld]`, the safe `<calc:>` evaluator with money dimensions |
 | Egress | `egress.py` | Responses vs Chat Completions, retries only before the first token, route fallback, the content-filter finish reason |
-| Attachments | `attachments/` | Type sniffing, label reading, limits, the vision and Whisper paths, the MCP reader's path rules |
-| Portal | `portal/app.py`, `portal/static/` | Why the browser never sees a key; how a turn's empty answer is explained; the chat id |
+| Attachments | `attachments/` | Type sniffing, label reading, limits, the vision and Whisper paths, the MCP reader's path rules and why it posts files to the gateway instead of reading them itself (ADR-29) |
+| Portal | `portal/app.py`, `portal/static/` | Why the browser never sees a key; how a turn's empty answer is explained; the chat id; the same-origin check and the CSP; why external links ask first |
+| Offline mode | `offline.py`, `config.py`, `scripts/up.sh` | What is simulated and what is real; how it is labelled; why no evaluation uses it (ADR-30) |
 | Policy and audit | `policy.py`, `config/policy.json`, `audit.py`, `retention.py` | Level routing, tools per level, hot reload; the hash chain; what is purged and when |
-| Evaluation | `scripts/evaluate*.py`, `scripts/stress.py`, `scripts/e2e_artifacts.py`, `scripts/loadtest.py` | What "leaked" means (gold values in the payload that left), the unmasked baseline, and the limits of synthetic templates |
+| Evaluation | `scripts/evaluate*.py`, `scripts/stress.py`, `scripts/e2e_artifacts.py`, `scripts/adversarial.py`, `scripts/loadtest.py` | What "leaked" means (gold values, whole or in part, in the payload that left), the rule-of-three bound, the unmasked baseline, each attack and its pass condition, and the limits of synthetic templates |
