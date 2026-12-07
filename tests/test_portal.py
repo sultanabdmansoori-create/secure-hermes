@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
+import hmac
 import json
 import pathlib
 import tempfile
+from dataclasses import replace
 
 import httpx
 import pytest
@@ -232,6 +235,21 @@ def test_portal_settings_never_load_provider_keys(tmp_path, monkeypatch):
 
 SVC = {"Authorization": "Bearer svc-secret"}
 ALICE, BOB = "u1a2b3c4d5e6f7a8", "u9f8e7d6c5b4a3f2"
+
+
+async def test_service_hello_proves_the_key_without_revealing_it(portal):
+    nonce = "ab" * 16
+    r = await portal.get("/api/service/hello", params={"nonce": nonce})
+    want = hmac.new(b"svc-secret", f"secure-hermes-portal:{nonce}".encode(), hashlib.sha256).hexdigest()
+    assert r.status_code == 200 and r.json() == {"service": "secure-hermes-portal", "proof": want}
+    assert "svc-secret" not in r.text
+    for bad in ("", "xyz", "AB" * 16, "a" * 31, "a" * 129):
+        assert (await portal.get("/api/service/hello", params={"nonce": bad})).status_code == 422
+    app = create_portal_app(
+        replace(CFG, service_key=""), client=httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+        assert (await c.get("/api/service/hello", params={"nonce": nonce})).status_code == 503
 
 
 async def test_naming_a_user_needs_the_service_key(portal):

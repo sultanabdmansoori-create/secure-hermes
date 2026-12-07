@@ -11,7 +11,9 @@ description: Hermes Agent behind the Secure Hermes privacy gateway. Sensitive va
 # this path (scripts/webui_setup.py); edit it here, not in Open WebUI's function editor. It talks
 # to one service only: the Secure Hermes portal's service API on 127.0.0.1 (secure_hermes/portal),
 # with the portal's service key. It holds no provider key and no gateway key, and it never calls
-# a model itself: every model call goes portal -> Hermes -> gateway, where it is masked.
+# a model itself: every model call goes portal -> Hermes -> gateway, where it is masked. Before it
+# sends the key or any of the user's text, it asks the portal to prove it holds the key
+# (/api/service/hello): if the portal is down, another server on the same port gets nothing.
 #
 # Background tasks Open WebUI would send to a model (titles, tags, follow-ups, queries) are
 # answered here without any model call, so nothing about a chat leaves for them.
@@ -22,9 +24,11 @@ import asyncio
 import base64
 import binascii
 import hashlib
+import hmac
 import html
 import json
 import re
+import secrets
 import time
 from collections import OrderedDict
 from pathlib import Path
@@ -313,6 +317,30 @@ class Pipe:
     def _headers(self) -> dict:
         return {"Authorization": f"Bearer {self.valves.SERVICE_KEY}"}
 
+    async def _portal_problem(self, http: httpx.AsyncClient) -> str | None:
+        """None when SERVICE_URL is the portal holding our service key, else what is wrong. Asked
+        before the key or any of the user's text is sent: when the portal is down, another server
+        answering on its port (found on a developer laptop: a Caddy server on *:8080) must receive
+        neither. The portal answers HMAC(key, nonce), so the key itself never travels here."""
+        nonce = secrets.token_hex(16)
+        url = self.valves.SERVICE_URL
+        try:
+            r = await http.get(f"{url}/api/service/hello", params={"nonce": nonce}, timeout=10.0)
+        except httpx.HTTPError as exc:
+            return f"no answer from {url} ({type(exc).__name__})"
+        try:
+            proof = str(r.json().get("proof") or "") if r.status_code == 200 else ""
+        except (ValueError, AttributeError):
+            proof = ""
+        want = hmac.new(
+            self.valves.SERVICE_KEY.encode(), f"secure-hermes-portal:{nonce}".encode(), hashlib.sha256
+        ).hexdigest()
+        if hmac.compare_digest(proof, want):
+            return None
+        if r.status_code == 200 and proof:
+            return "the portal holds a different service key (re-run `make up`)"
+        return f"something other than the Secure Hermes portal answers at {url} (is the portal running?)"
+
     async def _file_bytes(self, file_id: str, owui_user_id: str) -> tuple[str, bytes] | None:
         """A file the user uploaded to Open WebUI: its name and bytes, only if it is theirs."""
         try:
@@ -474,6 +502,11 @@ class Pipe:
         conv = conversation_id(meta.get("chat_id") or chat_id, body.get("messages") or [])
         timeout = httpx.Timeout(float(self.valves.TIMEOUT_S), connect=5.0)
         async with self._client(timeout) as http:
+            problem = await self._portal_problem(http)
+            if problem:
+                yield f"> ⚠️ Secure Hermes is not reachable: {problem}. Nothing was sent anywhere."
+                await self._status(emitter, "Secure Hermes unreachable", done=True)
+                return
             await self._status(emitter, "Reading attachments on this machine…" if files else "Checking sensitivity…")
             docs, errors = await self._attachments(http, body, files, str(owui_user.get("id") or ""), uid)
             for line in errors:
@@ -512,6 +545,10 @@ class Pipe:
                     detail = (await r.aread()).decode("utf-8", "replace")[:300]
                     yield f"Secure Hermes refused the request (HTTP {r.status_code}): {detail}"
                     await self._status(emitter, "Refused", done=True)
+                    return
+                if not r.headers.get("content-type", "").startswith("text/event-stream"):
+                    yield "\n\n> ⚠️ Secure Hermes answered with something other than a chat stream; nothing was shown."
+                    await self._status(emitter, "Unexpected answer", done=True)
                     return
                 async for event in _sse(r):
                     async for out in self._on_event(event, state, http, emitter, uid, owui_user, request):

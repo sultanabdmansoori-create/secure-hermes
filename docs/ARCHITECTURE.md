@@ -73,7 +73,7 @@ What crosses each boundary:
 | From → to | Carries | Protection |
 |---|---|---|
 | Browser → Open WebUI | Sign-in, the user's messages and uploads | Loopback HTTP; Open WebUI's own accounts and session; no model route but the Secure Hermes pipe (`deploy/webui/open-webui.env`, ADR-32) |
-| Open WebUI → portal | The conversation, attachments, the signed-in user's id and the chat id | Portal service key (`SH_PORTAL_SERVICE_KEY`); Open WebUI holds no provider, Hermes or gateway key |
+| Open WebUI → portal | The conversation, attachments, the signed-in user's id and the chat id | Portal service key (`SH_PORTAL_SERVICE_KEY`), sent only after the portal proves it holds the key (HMAC of a nonce, `/api/service/hello`); Open WebUI holds no provider, Hermes or gateway key |
 | Browser → portal (classic page) | The user's messages and uploads; the chat id | Loopback HTTP; the browser never sees a key; cross-origin POSTs refused, Content-Security-Policy on every page (ADR-31) |
 | Portal → Hermes, Hermes → gateway | Plaintext conversation, inside the boundary; the chat id and the signed-in user's id as system-prompt markers | Loopback; bearer keys held by the portal backend and by Hermes's environment; sessions scoped by key, user and chat; file tools confined to the user's folder (ADR-26, ADR-32); admission control (ADR-34) |
 | Gateway → on-device model | Plaintext of Sovereign turns | Loopback only (llama-server on 127.0.0.1:8089); never falls back to Core42 (ADR-33) |

@@ -278,11 +278,59 @@ async def test_unreachable_service_and_missing_key_are_explained(chain):
 
 
 async def test_a_wrong_service_key_is_refused(chain):
-    pipe, _ = chain
+    pipe, up = chain
     pipe.valves.SERVICE_KEY = "wrong"
     body = {"model": "secure_hermes.agent", "messages": [{"role": "user", "content": "hi"}]}
     outs, _ = await run(pipe, body, __user__=ALICE, __metadata__={"chat_id": "c8"})
-    assert "HTTP 401" in text_of(outs)
+    assert "different service key" in text_of(outs) and up.hermes_bodies == []
+
+
+class Impostor:
+    """Another server on the portal's port while the portal is down (seen: a Caddy server on *:8080)."""
+
+    def __init__(self, proof=None, chat_json=False):
+        self.requests: list[httpx.Request] = []
+        self.proof, self.chat_json = proof, chat_json
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        self.requests.append(request)
+        if request.url.path == "/api/service/hello" and self.proof:
+            return httpx.Response(200, json={"proof": self.proof(request.url.params["nonce"])})
+        if self.chat_json:
+            return httpx.Response(200, json={"ok": True})
+        return httpx.Response(
+            200, text="<!doctype html><title>Another app</title>", headers={"content-type": "text/html"}
+        )
+
+
+@pytest.mark.parametrize(
+    "impostor, said",
+    [
+        (Impostor(), "something other than the Secure Hermes portal"),
+        (Impostor(proof=lambda nonce: "0" * 64), "different service key"),
+    ],
+)
+async def test_another_server_on_the_portal_port_gets_neither_the_key_nor_the_text(chain, impostor, said):
+    pipe, _ = chain
+    pipe._client = lambda timeout: httpx.AsyncClient(transport=httpx.MockTransport(impostor), timeout=timeout)
+    body = {"model": "secure_hermes.agent", "messages": [{"role": "user", "content": "Aisha Al Suwaidi's IBAN"}]}
+    outs, ev = await run(pipe, body, __user__=ALICE, __metadata__={"chat_id": "c9"})
+    assert said in text_of(outs) and "Nothing was sent anywhere" in text_of(outs)
+    assert ev.of("status")[-1]["description"] == "Secure Hermes unreachable"
+    assert [r.url.path for r in impostor.requests] == ["/api/service/hello"]
+    sent = impostor.requests[0]
+    assert "authorization" not in sent.headers and b"Aisha" not in sent.content and "Aisha" not in str(sent.url)
+
+
+async def test_a_reply_that_is_not_a_chat_stream_is_not_shown_as_an_answer(chain):
+    pipe, _ = chain
+    from secure_hermes.portal.app import service_proof
+
+    impostor = Impostor(proof=lambda nonce: service_proof("svc-secret", nonce), chat_json=True)
+    pipe._client = lambda timeout: httpx.AsyncClient(transport=httpx.MockTransport(impostor), timeout=timeout)
+    body = {"model": "secure_hermes.chat", "messages": [{"role": "user", "content": "hi"}]}
+    outs, ev = await run(pipe, body, __user__=ALICE, __metadata__={"chat_id": "c10"})
+    assert "other than a chat stream" in text_of(outs) and ev.of("status")[-1]["description"] == "Unexpected answer"
 
 
 def test_history_is_cleaned_for_the_portal():

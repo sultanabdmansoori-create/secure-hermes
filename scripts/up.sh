@@ -26,10 +26,13 @@ HERMES_KEY=$(env_get SH_HERMES_API_KEY)
 [ -n "$GATEWAY_KEY" ] && [ -n "$HERMES_KEY" ] || { echo "Set SH_GATEWAY_KEYS and SH_HERMES_API_KEY in .env"; exit 1; }
 command -v hermes >/dev/null || { echo "hermes (Hermes Agent) is not installed"; exit 1; }
 
-wait_for() {  # url, name, seconds
-  for _ in $(seq 1 "$3"); do curl -sf "$1" >/dev/null 2>&1 && { echo "  $2 ready"; return 0; }; sleep 2; done
+wait_for() {  # url, name, seconds[, text the answer must contain: another server may share the port]
+  for _ in $(seq 1 "$3"); do
+    curl -sf "$1" 2>/dev/null | grep -q -- "${4:-}" && { echo "  $2 ready"; return 0; }; sleep 2
+  done
   echo "  $2 did not become ready; see var/*.log"; exit 1
 }
+is_portal() { curl -sf http://127.0.0.1:8080/api/health 2>/dev/null | grep -q '"hermes"'; }
 
 # 0. On-device model for strict Sovereign turns (ADR-33), when it can run here
 DEVICE_URL=""
@@ -76,11 +79,17 @@ env -u OPENROUTER_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u NOUS_API_KEY
 echo $! > var/run/hermes.pid
 wait_for http://127.0.0.1:8642/health "Hermes API server" 60
 
-# 3. Portal
+# 3. Portal. Another server may listen on *:8080 (seen: Caddy for another project); the portal's
+# 127.0.0.1:8080 takes loopback traffic from it while the portal runs, so it can still start, but
+# readiness checks the portal's own answer, and Open WebUI's pipe checks the portal's service key.
+if is_portal; then echo "a Secure Hermes portal already listens on :8080; stop it first (scripts/down.sh)"; exit 1; fi
+if curl -s -o /dev/null --max-time 2 http://127.0.0.1:8080/ 2>/dev/null; then
+  echo "  note: another server also listens on :8080; open http://127.0.0.1:8080 (not localhost) for the portal"
+fi
 echo "starting portal on :8080"
 SH_PORTAL_SESSION="$SESSION" nohup .venv/bin/secure-hermes-portal > var/portal.log 2>&1 &
 echo $! > var/run/portal.pid
-wait_for http://127.0.0.1:8080/api/health portal 30
+wait_for http://127.0.0.1:8080/api/health portal 30 '"hermes"'
 
 # 4. Open WebUI, the multi-user front end (ADR-32)
 WEBUI=""

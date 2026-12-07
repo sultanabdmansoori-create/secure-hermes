@@ -24,6 +24,9 @@ service key (``SH_PORTAL_SERVICE_KEY``) and name the signed-in user (``user``) a
 receipts and thinking, and the Library (``var/workspace/users/<id>/``), and the gateway confines
 the agent's file tools to that folder. ``inline: true`` on ``/api/chat`` adds the restored thinking
 and the receipts to the stream itself, so a service client needs one call per turn.
+``GET /api/service/hello?nonce=…`` answers ``HMAC(service key, nonce)``: the pipe checks it before it
+sends the key or any text, so a different server on the portal's port while the portal is down
+gets nothing.
 
 Not built here: login (Open WebUI provides it in front of this API), per-user Hermes runtimes, and
 server-side chat history for the classic page (its chats live in the browser's local storage on
@@ -34,11 +37,13 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import hashlib
 import hmac
 import json
 import logging
 import mimetypes
 import os
+import re
 import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -68,6 +73,8 @@ MAX_MESSAGES = 60
 MAX_CHARS = 150_000
 MAX_UPLOAD = Limits().max_bytes  # the document service's own limits, checked here before relaying
 MAX_FILES = Limits().max_files
+SERVICE_NAME = "secure-hermes-portal"
+NONCE_RE = re.compile(r"^[0-9a-f]{32,128}$")
 
 # "table" used to be in the list of things to save as a file: in the portal on 2026-11-09, "put the
 # comparison in a table" became a CSV that the model rewrote until the tool limit (ADR-23).
@@ -235,6 +242,17 @@ def _status_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -
             pass
         return out
 
+    @app.get("/api/service/hello")
+    async def service_hello(nonce: str = ""):
+        """Prove to a front end that this is the portal holding its service key, without revealing
+        the key. Open WebUI's pipe asks before it sends the key or a word of the user's text: when the
+        portal is down, another server answering on the same port must receive neither."""
+        if not cfg.service_key:
+            raise HTTPException(503, "no service key is configured (SH_PORTAL_SERVICE_KEY)")
+        if not NONCE_RE.match(nonce):
+            raise HTTPException(422, "nonce must be 32-128 lowercase hex characters")
+        return {"service": SERVICE_NAME, "proof": service_proof(cfg.service_key, nonce)}
+
     @app.get("/api/models")
     async def models():
         """What answers: the cloud route (masked text only) and the local lane (sovereign)."""
@@ -289,6 +307,11 @@ def _scope(request: Request, cfg: PortalSettings, user, conversation, *, need_co
     if len(conversation) > MAX_SCOPED_CONVERSATION:
         raise HTTPException(422, f"conversation must be at most {MAX_SCOPED_CONVERSATION} characters for a user")
     return Scope(user, f"{user}-{conversation}")
+
+
+def service_proof(key: str, nonce: str) -> str:
+    """HMAC-SHA256 of the nonce under the service key: what the pipe checks before trusting the portal."""
+    return hmac.new(key.encode(), f"{SERVICE_NAME}:{nonce}".encode(), hashlib.sha256).hexdigest()
 
 
 def _gateway_session(cfg: PortalSettings, scope: Scope) -> str:

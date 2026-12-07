@@ -96,6 +96,7 @@ and change in the defence.
 43. "You" in "You are a helpful assistant" was masked as a person (found while building the on-device lane).
 44. Forty sessions at once against the new cap of 32 in flight: eight were refused at once with 429 `SH_BUSY` instead of being served a second later (ADR-34, found by the adversarial test).
 45. The classic page attached to a Chat answer a file that another chat had written in the same minute, because new files were matched by time alone (found by hand in the browser).
+46. With the portal down, Open WebUI's pipe would have sent a user's unmasked text and the service key to whatever else listened on port 8080 (on the build laptop, another project's Caddy server on `*:8080`), and shown its HTML reply as an empty answer. The pipe now checks the portal's HMAC proof of the key first (ADR-32, found by hand while restarting the portal).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit.

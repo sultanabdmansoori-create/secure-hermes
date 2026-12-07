@@ -342,7 +342,7 @@ These phrases come from the test templates, so they were not added to the allowl
 
 ## 5.3 Failures found, and what changed
 
-The evaluations and reviews found real defects, each fixed with a regression test (45 are listed
+The evaluations and reviews found real defects, each fixed with a regression test (46 are listed
 in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 
 | Found by | Defect | Fix |
@@ -362,6 +362,7 @@ in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 | Multi-user scenario test | A user typing "[PERSON_1]" twice tripped the kill switch for everyone; IDs spelled out digit by digit in English and Arabic reached the cloud model; a signed-in user was told the server account's name from Hermes's system prompt; a user's agent could not read back its own files | ADR-32 (36 / 36 scored scenarios, 0 leaks after the fixes) |
 | Adversarial test on the multi-user build | 40 sessions at once against the new cap of 32 in flight: 8 refused at once with 429 `SH_BUSY` | ADR-34: a request over the cap waits up to 10 s for a slot (40 / 40, 64 / 64) |
 | Classic page, by hand | A Chat answer listed a file another chat had written in the same minute, because files were matched by time alone | A file is attached only when one of the turn's own write steps names it (`test_a_file_is_attached_only_if_a_write_step_of_the_turn_names_it`) |
+| Restarting the portal by hand | Another project's Caddy server on `*:8080` answered for the portal while it was down: the Open WebUI pipe would have sent it a user's unmasked text and the service key | The pipe checks an HMAC proof of the service key from `/api/service/hello` before sending anything (ADR-32) |
 
 ## 5.4 Interpretation and limitations
 
@@ -457,7 +458,7 @@ script on the running system; the video says so on its title card (`demo/README.
 - A clean-room install, a fresh Hermes install and a CI workflow check reproducibility.
 - ruff runs with an explicit rule set; its findings were fixed or justified in `pyproject.toml`.
 
-Forty-five defects found in generated code are listed in AI_USAGE.md, with the test that now
+Forty-six defects found in generated code are listed in AI_USAGE.md, with the test that now
 guards each. Some test-side errors were fixed in the tests, such as a hand-written Emirates ID
 with a wrong check digit.
 
