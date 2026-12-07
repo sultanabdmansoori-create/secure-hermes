@@ -180,7 +180,7 @@ class LocalModel:
         self, messages: list[dict], tools: list[dict] | None, max_tokens: int, timeout_s: float = 45.0
     ) -> dict:
         """Answer the original (unmasked) request locally. Returns ``{"message", "usage", "model"}``."""
-        body: dict = {"messages": [_clean_message(m) for m in messages], "max_completion_tokens": max(max_tokens, 256)}
+        body: dict = {"messages": [clean_message(m) for m in messages], "max_completion_tokens": max(max_tokens, 256)}
         if tools:
             body["tools"] = tools
         data = await self.complete(self.answer_deployment, body, timeout_s)
@@ -211,7 +211,8 @@ class LocalModel:
         return ok
 
 
-def _clean_message(m: dict) -> dict:
+def clean_message(m: dict) -> dict:
+    """A message with only the keys a chat-completions server accepts; ``developer`` becomes ``system``."""
     out = {k: v for k, v in m.items() if k in _ALLOWED_MESSAGE_KEYS and v is not None}
     if out.get("role") == "developer":
         out["role"] = "system"

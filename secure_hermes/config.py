@@ -86,6 +86,11 @@ class Settings:
     # SH_OFFLINE=1: simulated stand-ins for Core42 and Azure Foundry (secure_hermes.offline), so the
     # system runs without provider keys. Never used for an evaluation.
     offline: bool = False
+    # SH_DEVICE_MODEL_URL: an OpenAI-compatible model on this machine (llama-server, ADR-33). When
+    # set, Sovereign turns are classified without Core42 and answered by it; None: Core42 as before.
+    device_model_url: str | None = None
+    device_model_name: str = "qwen3.5-9b"
+    device_timeout_s: float = 120.0
 
 
 def _offline() -> bool:
@@ -99,6 +104,14 @@ def _require(name: str) -> str:
     if not value:
         raise ConfigError(f"missing required environment variable {name} (or set SH_OFFLINE=1)")
     return value
+
+
+def _device_model_url() -> str | None:
+    """``SH_DEVICE_MODEL_URL`` (e.g. http://127.0.0.1:8089/v1), or None when unset."""
+    url = os.environ.get("SH_DEVICE_MODEL_URL", "").strip().rstrip("/")
+    if url and not url.startswith(("http://", "https://")):
+        raise ConfigError("SH_DEVICE_MODEL_URL must be an http(s) base URL, e.g. http://127.0.0.1:8089/v1")
+    return url or None
 
 
 def _load_cloud_models(path: Path) -> tuple[CloudModel, ...]:
@@ -170,4 +183,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         uploads_dir=Path(os.environ.get("SH_UPLOADS_DIR", REPO_ROOT / "var" / "uploads")),
         workspace_dir=Path(os.environ.get("SH_WORKSPACE_DIR", REPO_ROOT / "var" / "workspace")),
         offline=_offline(),
+        device_model_url=_device_model_url(),
+        device_model_name=os.environ.get("SH_DEVICE_MODEL_NAME", "").strip() or "qwen3.5-9b",
+        device_timeout_s=float(os.environ.get("SH_DEVICE_TIMEOUT_S", "120")),
     )

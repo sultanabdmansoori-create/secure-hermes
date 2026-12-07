@@ -39,6 +39,45 @@ LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
 _STATISTICAL = {"ner", "llm"}
 
 
+def has_local_only_marker(messages: object) -> bool:
+    """Whether the Sovereign marker appears in any string of the request's messages. Iterative,
+    so a deeply nested body cannot exhaust the stack; wider than the segmenter's keys, which only
+    makes more turns local."""
+    stack = [messages]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, str):
+            if LOCAL_ONLY_MARKER in node:
+                return True
+        elif isinstance(node, list):
+            stack.extend(node)
+        elif isinstance(node, dict):
+            stack.extend(node.values())
+    return False
+
+
+def without_local_only_marker(messages: list[dict]) -> list[dict]:
+    """The messages with the Sovereign marker removed from their text: it is an instruction to the
+    gateway, not to the model that answers. The input is not changed."""
+
+    def clean(text: str) -> str:
+        return text.replace(LOCAL_ONLY_MARKER + "\n", "").replace(LOCAL_ONLY_MARKER, "")
+
+    out = []
+    for m in messages:
+        content = m.get("content") if isinstance(m, dict) else None
+        if isinstance(content, str):
+            m = {**m, "content": clean(content)}
+        elif isinstance(content, list):
+            parts = [
+                {**p, "text": clean(p["text"])} if isinstance(p, dict) and isinstance(p.get("text"), str) else p
+                for p in content
+            ]
+            m = {**m, "content": parts}
+        out.append(m)
+    return out
+
+
 @dataclass
 class SanitizeResult:
     """Outcome of sanitizing one model call: level and where it came from, decision, spans, and the masked segments."""
@@ -169,6 +208,18 @@ def _mask_with_echoes(text: str, spans: list[Span], regions: list[tuple[int, int
     return "".join(out)
 
 
+def _found_stats(detected: list[list[Span]]) -> dict[tuple[str, str], list[float]]:
+    """Span counts per ``(type, source)`` of what the detectors found, for a turn that is answered
+    without masking (Sovereign, on the device): the receipt shows what was there."""
+    stats: dict[tuple[str, str], list[float]] = {}
+    for spans in detected:
+        for sp in merge(spans):
+            entry = stats.setdefault((sp.type, sp.source), [0, 0.0])
+            entry[0] += 1
+            entry[1] += sp.score
+    return stats
+
+
 def escalate(level: Level, distribution: dict[Level, float] | None) -> tuple[Level, str]:
     """Level for a low-confidence classification, and a note for the audit's level source.
 
@@ -240,9 +291,19 @@ class Sanitizer:
     # ---------------------------------------------------------------- main entry
 
     async def sanitize(
-        self, messages: list[dict], vault: SessionVault, *, new_session: bool, task_type: str | None = None
+        self,
+        messages: list[dict],
+        vault: SessionVault,
+        *,
+        new_session: bool,
+        task_type: str | None = None,
+        sovereign: bool = False,
     ) -> SanitizeResult:
-        """The privacy steps of one turn (§D): detect, floors, classify, decide, mask."""
+        """The privacy steps of one turn (§D): detect, floors, classify, decide, mask.
+
+        ``sovereign``: the turn is answered by the on-device model (ADR-33), so the classifier,
+        which is off this machine, is not called; the level comes from the deterministic floors.
+        """
         t_start = time.perf_counter()
         segmented = segment_messages(messages)  # raises MessageFormatError on bad input
         timings: dict[str, float] = {}
@@ -254,13 +315,19 @@ class Sanitizer:
         timings["detect_ms"] = (time.perf_counter() - t0) * 1000
 
         level, source = self._floors(segmented.segments, detected, vault)  # step 1
-        level, source, confidence, llm_terms, failure = await self._classify(  # step 2
-            messages, segmented, detected, vault, new_session, level, source, timings
-        )
+        if sovereign:
+            level, source, confidence, llm_terms, failure = self._sovereign_level(level, source, vault)
+            force_local = force_local or "user_requested_local"
+        else:
+            level, source, confidence, llm_terms, failure = await self._classify(  # step 2
+                messages, segmented, detected, vault, new_session, level, source, timings
+            )
         vault.raise_level(level)
 
         decision, reason = self._decide(level, segmented, task_type, force_local or failure)
         merged, stats = self._mask(segmented, detected, llm_terms, vault, decision)  # steps 3b + 5
+        if sovereign:  # nothing is masked, but the receipt still counts what the detectors found
+            stats = _found_stats(detected)
         timings["sanitize_ms"] = (time.perf_counter() - t_start) * 1000
         return SanitizeResult(
             level=level,
@@ -358,6 +425,20 @@ class Sanitizer:
         if proposed > level or source == "none":
             level, source = max(level, proposed), f"classifier{note}"
         return level, source, confidence, llm_terms, None
+
+    def _sovereign_level(self, level: Level, source: str, vault: SessionVault):
+        """Step 2 for a turn answered on the device (ADR-33): no classifier call, which would send
+        the plaintext off this machine. The level is the deterministic floor (session, label,
+        rules), at least the policy's default level, as for a turn the classifier could not judge.
+
+        The turn was never classified, so a later turn that is not Sovereign classifies the whole
+        conversation (ADR-27): otherwise a Secret request asked in Sovereign mode could reach the
+        cloud model, masked, in the history of a follow-up classified on its own words.
+        """
+        vault.classify_all_next = True
+        default = self.policy.current().default_level
+        note = "sovereign" if level <= default else f"sovereign, {source}"
+        return max(level, default), note, None, [], None
 
     def _decide(self, level: Level, segmented, task_type: str | None, force_local: str | None) -> tuple[Decision, str]:
         """Decision (ADR-5), before masking: Open and local-only turns need no tokens."""

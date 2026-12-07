@@ -6,6 +6,7 @@ const I18N = {
     hintAgent: "Agent reads your files and builds deliverables. Sensitive values are masked before any cloud model sees them.",
     hintChat: "Chat answers everyday questions directly. Sensitive values are masked before any cloud model sees them.",
     hintSov: "Sovereign is on: the local lane answers (Core42, standing in for an on-prem model); nothing goes to the cloud model.",
+    hintSovDevice: "Sovereign is on: the model on this device answers; nothing leaves this machine.",
     agent: "Agent", agentSub: "Research & deliverables", chat: "Chat", chatSub: "Everyday questions", files: "Files & sources",
     masking: "Masking · On", localOnly: "Local only", template: "Template", plain: "Plain", toSend: "to send", try: "Try",
     howBuilt: "How was this built?", sawCloud: "What the cloud model saw", sysPrompt: "Agent system prompt, as sent",
@@ -23,6 +24,7 @@ const I18N = {
     hintAgent: "الوكيل يقرأ ملفاتك ويُعدّ المخرجات. تُخفى القيم الحساسة قبل أن يراها أي نموذج سحابي.",
     hintChat: "المحادثة تجيب مباشرة. تُخفى القيم الحساسة قبل أن يراها أي نموذج سحابي.",
     hintSov: "الوضع السيادي مفعّل: يجيب المسار المحلي (Core42 بديلاً مؤقتاً عن نموذج داخلي)، ولا يُرسل شيء إلى النموذج السحابي.",
+    hintSovDevice: "الوضع السيادي مفعّل: يجيب النموذج على هذا الجهاز، ولا يغادر شيء هذا الجهاز.",
     agent: "وكيل", agentSub: "بحث ومخرجات", chat: "محادثة", chatSub: "أسئلة يومية", files: "ملفات ومصادر",
     masking: "الإخفاء · مفعّل", localOnly: "محلي فقط", template: "القالب", plain: "نص", toSend: "للإرسال", try: "جرّب",
     howBuilt: "كيف أُعدّت هذه الإجابة؟", sawCloud: "ما رآه النموذج السحابي", sysPrompt: "تعليمات النظام كما أُرسلت",
@@ -41,6 +43,7 @@ const store = { load() { try { return JSON.parse(localStorage.getItem("sh.chats"
                 save(c) { try { localStorage.setItem("sh.chats", JSON.stringify(c.filter(x => !x.temporary))); } catch {} } };
 let chats = store.load(), current = null, view = "chat", mode = localStorage.getItem("sh.mode") || "agent";
 let sovereign = false, temporary = false, busy = false, pending = [], library = [], libTab = "all";
+let deviceLane = false;  // the gateway answers Sovereign turns with a model on this device (ADR-33)
 
 const ICON = {
   send: '<svg viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>',
@@ -125,7 +128,9 @@ async function health() {
     $("statusText").textContent = (ok ? t("ready") : t("notReady")) + (offline ? " · OFFLINE: simulated models" : "");
     const row = (n, v) => `<div><span>${n}</span><b class="${v ? "" : "err"}">${v ? "✓" : "✕"}</b></div>`;
     $("statusTip").innerHTML = row("Hermes Agent", h.hermes) + row("Gateway", g.ready) + row("Name detector", c.ner)
-      + row("Local model (Core42)", c.local_model) + row("Kill switch off", !c.kill_switch_tripped);
+      + row("Local model (Core42)", c.local_model) + ("device_model" in c ? row("On-device model (Sovereign)", c.device_model) : "")
+      + row("Kill switch off", !c.kill_switch_tripped);
+    if (deviceLane !== ("device_model" in c)) { deviceLane = "device_model" in c; renderDock(); }
   } catch { $("statusDot").className = "dot bad"; $("statusText").textContent = t("notReady"); }
 }
 
@@ -154,7 +159,7 @@ function renderDock() {
   if (!host) return;
   const keep = $("input") ? $("input").value : "";
   if (home) $("dockWrap").innerHTML = "";  // exactly one composer in the page at a time
-  const hint = sovereign ? t("hintSov") : mode === "chat" ? t("hintChat") : t("hintAgent");
+  const hint = sovereign ? t(deviceLane ? "hintSovDevice" : "hintSov") : mode === "chat" ? t("hintChat") : t("hintAgent");
   host.innerHTML = `<div class="composer">
     <div class="files" id="pendingFiles">${pending.map(fileChip).join("")}</div>
     <div class="row1"><textarea id="input" dir="auto" rows="1" placeholder="${t("placeholder")}"></textarea>
@@ -163,7 +168,7 @@ function renderDock() {
     <div class="chips">
       <div class="seg"><button data-mode="agent" class="${mode === "agent" ? "on" : ""}"><b>${t("agent")}</b><small>${t("agentSub")}</small></button><button data-mode="chat" class="${mode === "chat" ? "on" : ""}"><b>${t("chat")}</b><small>${t("chatSub")}</small></button></div>
       <span class="sep"></span>
-      <span class="chip static">${ICON.cpu}<span>${sovereign ? "Core42 GPT-5.1 · local lane (stand-in)" : "GPT-6.1 Sol · masked"}</span></span>
+      <span class="chip static">${ICON.cpu}<span>${sovereign ? (deviceLane ? "On-device model · local lane" : "Core42 GPT-5.1 · local lane (stand-in)") : "GPT-6.1 Sol · masked"}</span></span>
       <button class="chip" id="attachBtn">${ICON.plus}<span>${t("files")}</span></button>
       <span class="chip static teal" title="Names, IDs, accounts, amounts and dates are replaced with tokens before any cloud model sees them">${ICON.shield}<span>${sovereign ? t("localOnly") : t("masking")}</span></span>
       <span class="kbd">↵ ${t("toSend")}</span>
@@ -276,7 +281,7 @@ function traceHTML(m) {
     const spans = Object.entries(c.masked_spans || {}).map(([k, v]) => `${k}×${v}`).join(", ");
     const shown = (c.sent_to_cloud || []).filter(x => x.role !== "system"), sys = (c.sent_to_cloud || []).filter(x => x.role === "system");
     steps.push([local ? "local" : "", `Model call ${n + 1}: ${lvName(c.level)}, ${local ? "answered locally (" + (c.reason || "policy").replace(/_/g, " ") + ")" : "masked and sent to " + c.model}`,
-      `level from ${c.level_source || "?"}${spans ? " · masked " + spans : ""}${c.input_tokens != null ? " · " + c.input_tokens + " in / " + c.output_tokens + " out tokens" : ""}${c.cost_usd ? " · US$" + c.cost_usd.toFixed(5) : ""}${c.duration_ms ? " · " + (c.duration_ms / 1000).toFixed(1) + " s" : ""}`,
+      `level from ${c.level_source || "?"}${spans ? (local ? " · found " : " · masked ") + spans : ""}${c.input_tokens != null ? " · " + c.input_tokens + " in / " + c.output_tokens + " out tokens" : ""}${c.cost_usd ? " · US$" + c.cost_usd.toFixed(5) : ""}${c.duration_ms ? " · " + (c.duration_ms / 1000).toFixed(1) + " s" : ""}`,
       (shown.length ? `<details class="inner" open><summary>${t("sawCloud")}</summary><div class="masked" dir="auto">${shown.map(x => esc(x.role) + ": " + tokens(x.text)).join("\n\n")}</div></details>` : "")
       + (sys.length ? `<details class="inner"><summary>${t("sysPrompt")}</summary><div class="masked" dir="auto">${sys.map(x => tokens(x.text)).join("\n\n")}</div></details>` : "")]);
   });
@@ -371,7 +376,9 @@ function summarise(calls, attachments) {
   // again and again ("491 masked" for nine values). Count the distinct tokens that left instead.
   const seen = new Set(calls.flatMap(c => (c.sent_to_cloud || []).flatMap(x => x.text.match(/\[(?:PERSON|ORG|LOC|CODENAME|ID|IBAN|TRN|CONTACT|AMOUNT|DATE|ENCODED)_\d+\]/g) || [])));
   const perCall = Math.max(0, ...calls.map(c => Object.values(c.masked_spans || {}).reduce((a, b) => a + b, 0)));
-  const model = local ? (last.model || "").replace(/^local:/, "").replace(/-\d{4}-\d{2}-\d{2}$/, "") + " (Core42)" : last.model;
+  const lm = (last.model || "").replace(/^local:/, "");  // "device:<name>": answered on this machine (ADR-33)
+  const model = !local ? last.model : lm.startsWith("device:") ? lm.slice(7) + " (this device)"
+    : lm.replace(/-\d{4}-\d{2}-\d{2}$/, "") + " (Core42)";
   return { level, lane: local ? "local" : "cloud", model, calls, attachments,
            masked: seen.size || (local ? 0 : perCall),
            cost: calls.reduce((s, c) => s + (c.cost_usd || 0), 0), secs: calls.reduce((s, c) => s + (c.duration_ms || 0), 0) / 1000 };
