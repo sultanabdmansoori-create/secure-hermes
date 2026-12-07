@@ -70,10 +70,20 @@ sed -e "s/\${SH_SESSION}/$SESSION/" -e "s|\${SH_PYTHON}|$PWD/.venv/bin/python|" 
 if curl -sf http://127.0.0.1:8642/health >/dev/null 2>&1; then
   echo "something already listens on :8642; stop it first (scripts/down.sh)"; exit 1
 fi
+# Skills (ADR-35): the curated set in var/skills (Anthropic's document skills and secure-files)
+# replaces the ~90 Hermes ships, which mostly assume a terminal or web access. Hermes copies its
+# "bundled" skills into its home at start; HERMES_BUNDLED_SKILLS makes var/skills that set. Skills
+# Hermes copied there before are moved aside once (kept, not deleted).
+[ -d var/skills ] || scripts/install_skills.sh || echo "  skills not installed (no network?); files can still be made"
+if [ -f "$HOME_DIR/skills/.bundled_manifest" ] && [ ! -f "$HOME_DIR/skills/.secure-hermes" ]; then
+  mv "$HOME_DIR/skills" "$HOME_DIR/skills.hermes-bundled-$(date +%Y%m%d)"
+fi
+mkdir -p "$HOME_DIR/skills" var/skills && touch "$HOME_DIR/skills/.secure-hermes"
 echo "starting Hermes API server on :8642 (session $SESSION)"
 env -u OPENROUTER_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u NOUS_API_KEY -u GEMINI_API_KEY \
     -u AZURE_OPENAI_API_KEY -u XAI_API_KEY -u DEEPSEEK_API_KEY \
-    HERMES_HOME="$HOME_DIR" TERMINAL_CWD="$PWD/var/workspace" SH_GATEWAY_KEY="$GATEWAY_KEY" \
+    HERMES_HOME="$HOME_DIR" HERMES_BUNDLED_SKILLS="$PWD/var/skills" \
+    TERMINAL_CWD="$PWD/var/workspace" SH_GATEWAY_KEY="$GATEWAY_KEY" \
     API_SERVER_ENABLED=true API_SERVER_KEY="$HERMES_KEY" API_SERVER_HOST=127.0.0.1 API_SERVER_PORT=8642 \
     nohup hermes gateway run > var/hermes-api.log 2>&1 &
 echo $! > var/run/hermes.pid

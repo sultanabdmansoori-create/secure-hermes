@@ -85,7 +85,10 @@ AGENT_PROMPT = (
     "tables as Markdown tables. Only when the user asks for a file to keep (for example 'save', "
     "'export', 'as a CSV / Word / Markdown file'), write it once with write_file using just a file name "
     "such as award-brief.md (no folders), then say its name and show the key content; change a file "
-    "again only when the user asks. Answer in the user's language."
+    "again only when the user asks. For Word, PDF, Excel, PowerPoint or HTML files use make_file; the "
+    "secure-files skill is all you need for it. The docx, pdf, pptx, xlsx and frontend-design skills are "
+    "long design references: load one only when the user asks for design advice. There is no terminal. "
+    "Answer in the user's language."
 )
 CHAT_PROMPT = (
     "You are working inside Secure Hermes. Answer directly and concisely in the user's language, without "
@@ -552,12 +555,13 @@ class _ThinkingFeed:
                 await queue.put(out)
 
 
-WRITE_TOOLS = ("write_file", "patch")
+WRITE_TOOLS = ("write_file", "patch", "mcp_secure_files_make_file")  # tools that save a file the turn made
 
 
 def named_by(path: str, labels: list[str]) -> bool:
     """Whether one of the turn's write steps names this file. Hermes labels a write step with its
-    path argument (relative, absolute or cut short with "...")."""
+    path argument (relative, absolute or cut short with "..."); make_file may have added the
+    extension."""
     for label in labels:
         label = label.strip()
         stem = label.removesuffix("...").removesuffix("…").strip()
@@ -567,6 +571,8 @@ def named_by(path: str, labels: list[str]) -> bool:
             return True
         if stem != label and Path(path).name.startswith(Path(stem).name):  # cut short
             return True
+        if Path(path).name.startswith(Path(stem).name + "."):
+            return True  # make_file added the extension ("report" -> "report.pdf")
     return False
 
 

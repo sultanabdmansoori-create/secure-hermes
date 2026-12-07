@@ -44,6 +44,7 @@
     "clarify": "SECRET",
     "mcp_secure_docs_read_document": "SECRET",
     "mcp_secure_docs_list_documents": "SECRET",
+    "mcp_secure_files_make_file": "SECRET",
     "write_file": "SECRET",
     "patch": "SECRET",
     "search_files": "SECRET"

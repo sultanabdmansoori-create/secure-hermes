@@ -762,6 +762,64 @@ async def test_a_signed_in_user_reads_her_own_documents(client, fakes, name, arg
     assert msg["tool_calls"][0]["function"]["name"] == name
 
 
+MAKE = "mcp_secure_files_make_file"
+OTHER = "u9f8e7d6c5b4a3f2"
+
+
+@pytest.mark.parametrize(
+    "args",
+    [
+        {"path": "report.pdf", "spec": {"markdown": "x"}},  # the shared workspace root
+        {"path": "/Users/someone/Desktop/report.pdf"},
+        {"path": f"users/{OTHER}/report.pdf"},  # another user's folder
+        {"path": f"users/{ALICE}/../{OTHER}/report.pdf"},
+        {"path": f"users/{ALICE}/.config/report.pdf"},
+        {"path": f"users/{ALICE}/report.pdf", "source": f"users/{OTHER}/notes.md"},  # her file from his notes
+        {"path": f"users/{ALICE}/report.pdf", "source": "/etc/hosts.md"},
+        {"spec": {"markdown": "x"}},  # no path: the shared workspace
+    ],
+)
+async def test_make_file_writes_and_reads_only_in_her_folder(client, fakes, args):
+    msg, _ = await _scoped_tool_call(client, fakes, MAKE, args)
+    assert "tool_calls" not in msg and "was refused" in msg["content"] and f"users/{ALICE}/" in msg["content"]
+
+
+@pytest.mark.parametrize(
+    "path, refused",
+    [("/tmp/report.pdf", True), ("../report.pdf", True), ("~/report.pdf", True), ("reports/q3.pdf", False)],
+)
+async def test_make_file_without_a_signed_in_user_stays_in_the_workspace(client, fakes, path, refused):
+    msg, _ = await _scoped_tool_call(client, fakes, MAKE, {"path": path, "spec": {"markdown": "x"}}, user=None)
+    if refused:
+        assert "tool_calls" not in msg and "the agent's workspace" in msg["content"]
+    else:
+        assert msg["tool_calls"][0]["function"]["name"] == MAKE
+
+
+async def test_make_file_gets_the_real_values_and_the_cloud_never_does(client, fakes):
+    """ADR-35: the model fills a sheet with placeholders; the tool, on this machine, gets the values."""
+    _, _, egress = fakes
+    spec = {"sheets": [{"name": "Bids", "columns": ["Bidder", "Bid"], "rows": [["[ORG_2]", "[AMOUNT_1]"]]}]}
+    egress.script = [
+        ToolCall("c1", MAKE, json.dumps({"path": f"users/{ALICE}/bids.xlsx", "spec": spec})),
+        Finished("tool_calls", 10, 5),
+    ]
+    system = f"[[SH-CONV:{ALICE}-chat-1]]\n[[SH-USER:{ALICE}]]\nYou are Hermes."
+    r = await client.post(
+        "/v1/chat/completions",
+        json={
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": MEMO}],
+            "tools": [{"type": "function", "function": {"name": MAKE}}],
+        },
+        headers=headers(),
+    )
+    args = json.loads(r.json()["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
+    assert args["spec"]["sheets"][0]["rows"] == [["Oryx Gate Facilities", "AED 58,405,000"]]
+    assert args["path"] == f"users/{ALICE}/bids.xlsx"
+    sent = egress.payload_text()
+    assert "Oryx Gate Facilities" not in sent and "58,405,000" not in sent
+
+
 def _echo_system_token(messages):
     """The fake cloud names the first person token of the system prompt, as GPT did when Bob asked."""
     system = " ".join(m["content"] for m in messages if m["role"] == "system")

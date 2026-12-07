@@ -361,6 +361,10 @@ async def test_the_classic_page_does_not_see_users_folders(portal_users):
         ("brief.md", ["/abs/path/to/brief.md"], True),
         ("bids-56faba-1.csv", ["brief.md"], False),  # another session's file
         ("brief.md", [], False),  # a turn with no write step attaches nothing
+        ("reports/q3.pdf", ["users/u1a2b3c4d5e6f7a8/reports/q3"], True),  # make_file added ".pdf"
+        ("notes.v2.md", ["notes.v2"], True),
+        ("brief.csv", ["brief.md"], False),  # another chat's file with the same stem
+        ("q3.pdf", ["q3-draft"], False),
     ],
 )
 def test_a_file_is_attached_only_if_a_write_step_of_the_turn_names_it(path, labels, named):

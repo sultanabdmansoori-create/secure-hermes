@@ -93,6 +93,9 @@ _TOOL_WORDS = {
     "todo": "Planning",
     "mcp_secure_docs_read_document": "Reading document",
     "mcp_secure_docs_list_documents": "Listing documents",
+    "mcp_secure_files_make_file": "Making",
+    "skill_view": "Reading the skill",
+    "skills_list": "Looking up skills",
 }
 
 

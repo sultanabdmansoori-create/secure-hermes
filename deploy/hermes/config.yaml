@@ -19,8 +19,10 @@ providers:
     api_mode: chat_completions
 fallback_providers: []             # no second route around the gateway
 platform_toolsets:
-  cli: [todo, file]                # files: read/write/patch/search in the workspace; no network
-  api_server: [todo, file]         # terminal, browser, web, code execution stay off (§K exfiltration)
+  cli: [todo, file, skills]        # files: read/write/patch/search in the workspace; no network
+  api_server: [todo, file, skills] # terminal, browser, web, code execution stay off (§K exfiltration);
+                                   # skills: read the curated set in var/skills (scripts/up.sh); the
+                                   # gateway refuses skill_manage, so the agent cannot write skills
 memory:
   memory_enabled: false
   user_profile_enabled: false
@@ -101,3 +103,11 @@ mcp_servers:
       SH_GATEWAY_KEY: ${SH_GATEWAY_KEY}  # the runtime key: files go to the gateway's /v1/documents
       SH_GATEWAY_URL: http://127.0.0.1:8787
       TERMINAL_CWD: ${TERMINAL_CWD}      # relative paths resolve against the agent's workspace
+  # Makes Word, PDF, Excel, PowerPoint, HTML, CSV, Markdown and JSON files in the workspace, on this
+  # machine (ADR-35): the agent has no terminal, so this is how files other than text are made.
+  secure_files:
+    command: ${SH_PYTHON}
+    args: ["-m", "secure_hermes.artifacts.mcp_server"]
+    timeout: 300                         # a long PDF on a busy machine; LibreOffice itself stops at 180 s
+    env:
+      TERMINAL_CWD: ${TERMINAL_CWD}

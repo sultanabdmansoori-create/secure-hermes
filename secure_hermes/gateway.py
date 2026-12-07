@@ -642,6 +642,15 @@ class Gateway:
                 f"\n[Secure Hermes: '{name}' may only read files inside the folder '{scope}/' (paths such "
                 f"as '{scope}/report.pdf'); '{bad}' was refused. Attach other files to the chat instead.]\n"
             )
+        if name.startswith("mcp_secure_files_") and (bad := _bad_file_target(arguments, scope)) is not None:
+            # make_file writes into the workspace (ADR-35): the path it writes, and the source it
+            # converts, are confined like write_file's, to the user's folder for a signed-in user.
+            self.audit.event("policy", "tool.path_refused", turn.request_id, {"tool": name})
+            where = f"the folder '{scope}/' (paths such as '{scope}/report.pdf')" if scope else "the agent's workspace"
+            return TextOut(
+                f"\n[Secure Hermes: '{name}' may only write and read files inside {where}, by a "
+                f"relative path without '..' or hidden folders; '{bad}' was refused.]\n"
+            )
         if self.policy.allow_tool(name, turn.level):
             return ToolOut(call_id, name, arguments)
         self.audit.event("policy", "tool.denied", turn.request_id, {"tool": name, "level": turn.level.name})
@@ -753,6 +762,17 @@ def _outside_workspace(arguments: str, scope: str | None = None, keys: tuple[str
         if [p.casefold() for p in parts[: len(want)]] != [w.casefold() for w in want] or len(parts) < len(want):
             return text
     return None
+
+
+def _bad_file_target(arguments: str, scope: str | None) -> str | None:
+    """make_file's 'path' (always) and 'source' (when given) as _outside_workspace judges them."""
+    if (bad := _outside_workspace(arguments, scope, ("path",))) is not None:
+        return bad
+    try:
+        source = json.loads(arguments or "{}").get("source")
+    except (json.JSONDecodeError, AttributeError):
+        return None
+    return _outside_workspace(arguments, scope, ("source",)) if source else None
 
 
 def _complete_arguments(arguments: str) -> bool:

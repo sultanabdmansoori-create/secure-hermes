@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: clean-room setup models hermes-install webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
+.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -31,6 +31,9 @@ up-offline:       ## the same stack with SIMULATED models (no Core42 / Foundry k
 
 down:             ## stop what `make up` started
 	scripts/down.sh
+
+skills:           ## install the agent's skills into var/skills: 8 of github.com/anthropics/skills (pinned) + secure-files (ADR-35)
+	scripts/install_skills.sh
 
 device-model:     ## start only the on-device model for strict Sovereign turns (ADR-33; llama.cpp + models/Qwen3.5-9B-Q4_K_M.gguf)
 	scripts/device_model.sh start

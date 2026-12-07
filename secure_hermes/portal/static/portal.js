@@ -246,7 +246,9 @@ function asstHTML(m, i) {
 // restored on this machine; the steps come from Hermes's own tool-progress events.
 const TOOL_NAMES = { read_file: ["Read file", "قراءة ملف"], write_file: ["Wrote file", "كتابة ملف"], patch: ["Edited file", "تعديل ملف"],
   search_files: ["Searched files", "بحث في الملفات"], todo: ["Planned the steps", "تخطيط الخطوات"],
-  mcp_secure_docs_read_document: ["Read the document locally", "قراءة المستند محلياً"], mcp_secure_docs_list_documents: ["Listed the folder", "عرض محتوى المجلد"] };
+  mcp_secure_docs_read_document: ["Read the document locally", "قراءة المستند محلياً"], mcp_secure_docs_list_documents: ["Listed the folder", "عرض محتوى المجلد"],
+  mcp_secure_files_make_file: ["Made the file", "إنشاء الملف"], skill_view: ["Read the skill", "قراءة المهارة"],
+  skills_list: ["Looked up skills", "البحث في المهارات"] };
 function toolName(n) { const x = TOOL_NAMES[n]; return x ? x[lang === "ar" ? 1 : 0] : String(n || "tool").replace(/^mcp_[a-z0-9]+_/, "").replace(/_/g, " "); }
 function fmtSecs(s) { s = Math.max(1, Math.round(s)); return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`; }
 function thinkHTML(m) {
@@ -369,7 +371,7 @@ async function submit() {
   try { ans.meta = summarise((await (await fetch(`/api/receipts?since=${started - 1}&conversation=${encodeURIComponent(convId)}`)).json()).requests || [], userMsg.attachments); } catch {}
   // Files Hermes wrote during this turn appear under the answer and in the Library: only those a
   // write step of this turn names, not whatever another chat or session wrote meanwhile.
-  const wrote = ans.activity.filter(a => a.kind === "tool" && ["write_file", "patch"].includes(a.tool) && a.label)
+  const wrote = ans.activity.filter(a => a.kind === "tool" && ["write_file", "patch", "mcp_secure_files_make_file"].includes(a.tool) && a.label)
     .map(a => String(a.label).trim()).map(l => ({ stem: l.replace(/(\.\.\.|…)$/, "").trim(), cut: /(\.\.\.|…)$/.test(l) }))
     .filter(w => w.stem);
   const base = p => p.split("/").pop();

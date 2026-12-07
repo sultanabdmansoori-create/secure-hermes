@@ -234,6 +234,10 @@ def test_labels_and_tools(settings):
     assert p.label_level("doc [[SH-LABEL:SENSITIVE]] text") == Level.SENSITIVE
     assert p.label_level("the secret to good tea is patience") is None
     assert p.allow_tool("read_file", Level.SECRET) and not p.allow_tool("terminal", Level.OPEN)
+    # ADR-35: the agent makes files and reads skills, but cannot run code or change its skills
+    assert p.allow_tool("mcp_secure_files_make_file", Level.SECRET) and p.allow_tool("skill_view", Level.SECRET)
+    for tool in ("skill_manage", "execute_code", "terminal", "browser_navigate", "web_search"):
+        assert not p.allow_tool(tool, Level.OPEN), tool
 
 
 # ---------------------------------------------------------------- segments
