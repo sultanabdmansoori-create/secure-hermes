@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import sys
 from pathlib import Path
@@ -124,6 +125,9 @@ def test_models_carry_the_toggle_no_file_injection_and_read_access_for_everyone(
         assert not any(caps[k] for k in ("web_search", "image_generation", "code_interpreter", "memory"))
         assert m["meta"]["filterIds"] == ["secure_hermes_sovereign"]
         assert fake.grants[mid] == [{"principal_type": "user", "principal_id": "*", "permission": "read"}]
+        # Open WebUI shows only raster model pictures; an SVG is replaced by its own logo
+        image = m["meta"]["profile_image_url"]
+        assert image.startswith("data:image/png;base64,") and base64.b64decode(image.split(",", 1)[1])[:4] == b"\x89PNG"
 
 
 def test_setup_is_idempotent_and_never_toggles_an_active_function_off():

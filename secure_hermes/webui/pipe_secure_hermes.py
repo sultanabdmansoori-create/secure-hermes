@@ -62,6 +62,19 @@ _TYPE_NAMES = {
     "DATE": "dates",
     "ENCODED": "encoded values",
 }
+_TYPE_ONE = {
+    "PERSON": "person",
+    "ORG": "organisation",
+    "LOC": "place",
+    "CODENAME": "codename",
+    "ID": "ID",
+    "IBAN": "IBAN",
+    "TRN": "tax number",
+    "CONTACT": "contact",
+    "AMOUNT": "amount",
+    "DATE": "date",
+    "ENCODED": "encoded value",
+}
 _REASONS = {
     "policy": "policy for this level",
     "user_requested_local": "Sovereign was on",
@@ -141,6 +154,32 @@ def clean_history(messages: list[dict]) -> list[dict]:
     return merged
 
 
+# The gateway's placeholder shape (secure_hermes.masking.TOKEN_RE); this file runs inside Open WebUI
+# and imports nothing from the package.
+_TOKEN = re.compile(r"\[(PERSON|ORG|LOC|CODENAME|ID|IBAN|TRN|CONTACT|AMOUNT|DATE|ENCODED)_\d{1,4}\]")
+
+
+def _distinct_masked(calls: list[dict]) -> dict[str, int]:
+    """Distinct values masked in the turn, by type. Every call of an agent turn re-masks the whole
+    history, so summing the calls' span counts multiplies them (the classic page once showed "491
+    masked" for nine values, EVALUATION §5). Count the distinct placeholders in what left instead;
+    for a call that sent nothing to the cloud, its own span counts (the largest per type)."""
+    seen: dict[str, set[str]] = {}
+    other: dict[str, int] = {}
+    for r in calls:
+        sent = [str(s.get("text") or "") for s in (r.get("sent_to_cloud") or []) if isinstance(s, dict)]
+        if sent:
+            for m in _TOKEN.finditer("\n".join(sent)):
+                seen.setdefault(m.group(1), set()).add(m.group(0))
+        else:
+            for ty, n in (r.get("masked_spans") or {}).items():
+                other[ty] = max(other.get(ty, 0), int(n or 0))
+    out = {ty: len(v) for ty, v in seen.items()}
+    for ty, n in other.items():
+        out[ty] = max(out.get(ty, 0), n)
+    return {ty: n for ty, n in out.items() if n}
+
+
 def summarise(receipts: list[dict]) -> dict:
     """One line's worth of the turn's receipts: highest level, lane, what was masked, cost, time."""
     calls = [r for r in receipts if isinstance(r, dict)]
@@ -153,10 +192,7 @@ def summarise(receipts: list[dict]) -> dict:
     lane = "on-device" if on_device else ("local" if local and len(local) == len(models) else "cloud")
     if local and not on_device and len(local) != len(models):
         lane = "cloud + local"
-    masked: dict[str, int] = {}
-    for r in calls:
-        for ty, n in (r.get("masked_spans") or {}).items():
-            masked[ty] = masked.get(ty, 0) + int(n or 0)
+    masked = _distinct_masked(calls)
     reasons = sorted({r.get("reason") for r in calls if r.get("reason")})
     sources = sorted({r.get("level_source") for r in calls if r.get("level_source")})
     errors = [r.get("error_code") for r in calls if r.get("error_code")]
@@ -207,7 +243,7 @@ def receipt_html(s: dict, wall_s: float) -> str:
     }.get(s.get("lane", ""), "")
     chips = (
         "".join(
-            f'<span class="chip">{e(str(n))} {e(_TYPE_NAMES.get(t, t.lower()))}</span>'
+            f'<span class="chip">{e(str(n))} {e((_TYPE_ONE if n == 1 else _TYPE_NAMES).get(t, t.lower()))}</span>'
             for t, n in sorted(s.get("masked", {}).items(), key=lambda kv: -kv[1])
         )
         or '<span class="chip muted">nothing masked</span>'

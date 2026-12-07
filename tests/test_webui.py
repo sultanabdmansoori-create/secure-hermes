@@ -153,9 +153,9 @@ async def test_a_turn_streams_reasoning_text_status_and_the_privacy_receipt(chai
     assert reasoning == ["Comparing bids."] and text_of(outs) == "Oryx Gate won."
     statuses = [s["description"] for s in ev.of("status")]
     assert "📖 Reading memo.pdf" in statuses
-    assert statuses[-1].startswith("🔒 Sensitive · 6 values masked · masked → cloud model · US$0.0040")
+    assert statuses[-1].startswith("🔒 Sensitive · 3 values masked · masked → cloud model · US$0.0040")
     card = ev.of("embeds")[0]["embeds"][0]
-    assert "Privacy receipt" in card and "[PERSON_1] approved [AMOUNT_1]" in card and "2 people" in card
+    assert "Privacy receipt" in card and "[PERSON_1] approved [AMOUNT_1]" in card and "1 person" in card
     src = ev.of("source")[0]
     assert src["source"]["name"] == "What the cloud model saw" and "[AMOUNT_1]" in src["document"][0]
     sent = up.hermes_bodies[-1]
@@ -365,12 +365,28 @@ def test_the_pipe_maps_users_like_the_gateway():
 
 def test_summary_lane_and_status_line():
     s = summarise(RECEIPTS)
-    assert s["level"] == "SENSITIVE" and s["lane"] == "cloud" and s["masked_total"] == 6 and s["calls"] == 2
+    assert s["level"] == "SENSITIVE" and s["lane"] == "cloud" and s["calls"] == 2
+    assert s["masked"] == {"PERSON": 1, "AMOUNT": 1, "ID": 1} and s["masked_total"] == 3
     local = summarise([{"level": "SECRET", "model": "local:gpt-5.1", "reason": "policy"}])
     assert local["lane"] == "local" and "local lane only" in status_line(local, 1.2)
     device = summarise([{"level": "CONFIDENTIAL", "model": "local:device:qwen3.5-9b"}])
     assert device["lane"] == "on-device" and "on this device only" in status_line(device, 1.0)
     assert status_line({}, 2.0) == "Answered in 2.0 s"
+
+
+def test_an_agent_turn_counts_each_masked_value_once():
+    # Seen in the browser: every call of an agent turn re-masks the whole history, and the status
+    # line summed the calls' span counts ("3 people" for two; four calls would quadruple it).
+    history = (
+        "[system]\nUser home directory: /Users/[PERSON_1]\nCwd: /Users/[PERSON_1]/x\n[user]\n[PERSON_2] paid [AMOUNT_1]"
+    )
+    call = {"level": "SENSITIVE", "model": "gpt-6.1-sol", "masked_spans": {"PERSON": 3, "AMOUNT": 1}}
+    calls = [{**call, "sent_to_cloud": [{"role": "user", "text": history + "\n[tool]\nstep " * i}]} for i in range(4)]
+    s = summarise(calls)
+    assert s["masked"] == {"PERSON": 2, "AMOUNT": 1} and s["masked_total"] == 3
+    assert "3 values masked" in status_line(s, 1.0)
+    card = receipt_html(s, 1.0)
+    assert "2 people" in card and "1 amount<" in card and "1 amounts" not in card
 
 
 def test_receipt_card_escapes_what_the_model_saw():

@@ -18,6 +18,7 @@ It prints no secret. Exit status 0 when Open WebUI matches this repository.
 from __future__ import annotations
 
 import argparse
+import base64
 import re
 import sys
 import time
@@ -33,14 +34,9 @@ PIPE_ID = "secure_hermes"
 FILTER_ID = "secure_hermes_sovereign"
 EVERYONE = [{"principal_type": "user", "principal_id": "*", "permission": "read"}]
 
-AVATAR = (
-    "data:image/svg+xml;base64,"
-    "PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWln"
-    "aHQ9IjY0IiByeD0iMTYiIGZpbGw9IiMwZjc2NmUiLz48cGF0aCBkPSJNMzIgMTRsMTQgNnYxMGMwIDktNiAxNi42LTE0IDIwLTgtMy40LTE0"
-    "LTExLTE0LTIwVjIweiIgZmlsbD0ibm9uZSIgc3Ryb2tlPSIjZmZmIiBzdHJva2Utd2lkdGg9IjMuNSIgc3Ryb2tlLWxpbmVqb2luPSJyb3Vu"
-    "ZCIvPjxwYXRoIGQ9Ik0yNiAzMmw0LjUgNC41TDM5IDI4IiBmaWxsPSJub25lIiBzdHJva2U9IiNmZmYiIHN0cm9rZS13aWR0aD0iMy41IiBz"
-    "dHJva2UtbGluZWNhcD0icm91bmQiIHN0cm9rZS1saW5lam9pbj0icm91bmQiLz48L3N2Zz4="
-)
+# The models' picture. A PNG: Open WebUI serves only raster model images and replaces an SVG (which
+# could run script on its origin) with its own logo.
+AVATAR = "data:image/png;base64," + base64.b64encode((ROOT / "deploy" / "webui" / "avatar.png").read_bytes()).decode()
 
 CAPABILITIES = {
     "vision": True,  # images go to the portal, which masks them locally (OCR + faces) first
