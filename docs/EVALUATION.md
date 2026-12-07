@@ -77,6 +77,7 @@ another, against the running stack.
 | Files in and out, sequential (now with Word, PDF, Excel, PowerPoint, HTML and an Arabic workbook made by the agent) | **30 / 31**, **0 leaks**; 27 written files and 40 uploads checked; p50 22.7 s; US$0.89. Miss: `injection-doc`, refused by Foundry's input filter as on every run since 12 November | `results/e2e-artifacts/20261208-000013.json`, §6e |
 | Files in and out, concurrency 3 | **29 / 30**, **0 leaks**; 27 files and 40 uploads checked; p50 30.7 s, max 61.3 s; US$0.83. Same miss | `results/e2e-artifacts/20261208-000607.json` |
 | Open WebUI in the browser: attach, make a deck, a PDF and an Arabic workbook, download, another user's access | all as expected after the fixes; Bob 404 on Alice's files | §6d |
+| After replacing the gateway key (AI_USAGE item 57) | old key 401, new key 200; smoke 2 / 2; scenarios **37 / 37**, 0 leaks; make-file cases and roundtrip **9 / 9**, 0 leaks; a workbook made through Open WebUI with `SUM` computed | `results/scenarios/20261208-002209.json`, `results/e2e-artifacts/20261208-002339.json` |
 | Automated tests | **719 offline**, all pass: 570 tests plus a check of each of the 148 result files and the runner (no key, no home path); ruff clean | `make check` |
 
 ## 1. Automated tests

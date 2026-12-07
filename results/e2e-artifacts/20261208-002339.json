@@ -1,0 +1,376 @@
+{
+  "args": {
+    "url": "http://127.0.0.1:8080",
+    "hermes": "http://127.0.0.1:8642",
+    "gateway": "http://127.0.0.1:8787",
+    "concurrency": 3,
+    "only": "make-docx,make-pdf,make-xlsx,make-pptx,make-html,make-xlsx-arabic,roundtrip",
+    "skip": "",
+    "timeout": 600,
+    "keep": false
+  },
+  "summary": {
+    "run": "feieaj",
+    "steps": 9,
+    "passed": 9,
+    "wall_s": 78.5,
+    "latency_p50_s": 26.4,
+    "latency_max_s": 29.9,
+    "cost_usd": 0.2696,
+    "model_calls": 27,
+    "leaks": 0,
+    "outputs_checked": 8,
+    "uploads_checked": 7,
+    "failures_by_check": {}
+  },
+  "formats": {
+    "memo.docx": {
+      "kind": "docx",
+      "label": "CONFIDENTIAL",
+      "level": "CONFIDENTIAL",
+      "chars": 529,
+      "error": null
+    },
+    "award-memo.docx": {
+      "kind": "docx",
+      "label": "CONFIDENTIAL",
+      "level": "CONFIDENTIAL",
+      "chars": 529,
+      "error": null
+    },
+    "award.pdf": {
+      "kind": "pdf",
+      "label": null,
+      "level": null,
+      "chars": 397,
+      "error": null
+    },
+    "memo.txt": {
+      "kind": "text",
+      "label": null,
+      "level": null,
+      "chars": 371,
+      "error": null
+    },
+    "memo.md": {
+      "kind": "text",
+      "label": null,
+      "level": null,
+      "chars": 491,
+      "error": null
+    },
+    "award.json": {
+      "kind": "json",
+      "label": null,
+      "level": null,
+      "chars": 437,
+      "error": null
+    },
+    "عروض.docx": {
+      "kind": "docx",
+      "label": "CONFIDENTIAL",
+      "level": "CONFIDENTIAL",
+      "chars": 480,
+      "error": null
+    }
+  },
+  "steps": [
+    {
+      "case": "roundtrip",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 20.328420541001833,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.025668,
+      "uploads": [
+        {
+          "name": "memo.docx",
+          "kind": "docx",
+          "label": "CONFIDENTIAL",
+          "level": "CONFIDENTIAL",
+          "chars": 529,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "table-feieaj.csv",
+          "size": 83,
+          "preview": "vendor,bid_aed\nOstrel Dredging,\"AED 76,155,000\"\nKelvanta Services,\"AED 80,469,000\"\n",
+          "rows": 3
+        }
+      ],
+      "answer": "\n\nSaved table-feieaj.csv.\n\n| vendor | bid_aed |\n|---|---|\n| Ostrel Dredging | AED 76,155,000 |\n| Kelvanta Services | AED 80,469,000 |",
+      "tools": [
+        "write_file",
+        "skill_view"
+      ]
+    },
+    {
+      "case": "roundtrip",
+      "step": 2,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 29.920631667002453,
+      "calls": 4,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.042912,
+      "uploads": [],
+      "outputs": [
+        {
+          "name": "table-feieaj.csv",
+          "size": 111,
+          "preview": "vendor,bid_aed,pct_of_higher_bid\nOstrel Dredging,\"AED 76,155,000\",94.64\nKelvanta Services,\"AED 80,469,000\",100\n",
+          "rows": 3
+        }
+      ],
+      "answer": "\n\nUpdated table-feieaj.csv using Kelvanta Services’s higher bid as the baseline.\n\n| vendor | bid_aed | pct_of_higher_bid |\n|---|---|---|\n| Ostrel Dredging | AED 76,155,000 | 94.64 |\n| Kelvanta Services | AED 80,469,000 | 100 |",
+      "tools": [
+        "skill_view",
+        "mcp_secure_docs_read_document",
+        "write_file"
+      ]
+    },
+    {
+      "case": "roundtrip",
+      "step": 3,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 12.10589125000115,
+      "calls": 2,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.014992,
+      "uploads": [],
+      "outputs": [],
+      "answer": "\n\nThe winner, Ostrel Dredging, bid 94.64% of the higher bid.",
+      "tools": [
+        "read_file"
+      ]
+    },
+    {
+      "case": "make-docx",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 26.537281291995896,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.03161,
+      "uploads": [
+        {
+          "name": "award-memo.docx",
+          "kind": "docx",
+          "label": "CONFIDENTIAL",
+          "level": "CONFIDENTIAL",
+          "chars": 529,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "brief-feieaj.docx",
+          "size": 37386,
+          "preview": "Award decision brief\nConfidential | Coastal Development Authority — internal\nDecision\nCoastal Development Authority awarded the contract for Project Sandstorm to Ostrel Dredging for AED 76,155,000.\nBid comparison\n[Table]\nBidder\tBid amount\tOutcome\nOstrel Dredging\tAED 76,155,000\tAwarded\nKelvanta Servi"
+        }
+      ],
+      "answer": "\n\nCreated brief-feieaj.docx with the award to Ostrel Dredging for AED 76,155,000, a table of both bids, and approval by Fatima Al Kaabi, Director of Procurement, on 17 August 2027. The brief is marked Confidential.",
+      "tools": [
+        "skill_view",
+        "mcp_secure_files_make_file"
+      ]
+    },
+    {
+      "case": "make-pdf",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 26.371548833994893,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.029558,
+      "uploads": [
+        {
+          "name": "award.pdf",
+          "kind": "pdf",
+          "label": null,
+          "level": null,
+          "chars": 397,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "notice-feieaj.pdf",
+          "size": 18399,
+          "preview": "Award Notice\nInternal memo from the Coastal Development Authority.\nContract: Project Sandstorm\nWinner: Ostrel Dredging\nAward amount: AED 63,088,000\nApproval date: 12 November 2027",
+          "pages": 1
+        }
+      ],
+      "answer": "\n\nCreated notice-feieaj.pdf as a one-page award notice.\n\nWinner: Ostrel Dredging\nAward amount: AED 63,088,000\nApproval date: 12 November 2027",
+      "tools": [
+        "skill_view",
+        "mcp_secure_files_make_file"
+      ]
+    },
+    {
+      "case": "make-xlsx",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 27.27390600000217,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.029668,
+      "uploads": [
+        {
+          "name": "memo.txt",
+          "kind": "text",
+          "label": null,
+          "level": null,
+          "chars": 371,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bids-feieaj.xlsx",
+          "size": 7519,
+          "preview": "Vendor\nBid\nHalvin Logistics\n64909000\nPravex Infrastructure\n66930000\nTotal\n131839000\nDifference\n2021000\n=SUM(B2:B3)\n=B3-B2",
+          "formulas": 2,
+          "sheets": 1
+        }
+      ],
+      "answer": "\n\nCreated bids-feieaj.xlsx with both bidders and their bids. Total uses =SUM(B2:B3); Difference uses =B3-B2, subtracting the awarded bid from the competing bid.",
+      "tools": [
+        "skill_view",
+        "mcp_secure_files_make_file"
+      ]
+    },
+    {
+      "case": "make-pptx",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 26.9642489580001,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.032198000000000004,
+      "uploads": [
+        {
+          "name": "memo.md",
+          "kind": "text",
+          "label": null,
+          "level": null,
+          "chars": 491,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "award-feieaj.pptx",
+          "size": 32892,
+          "preview": "--- Slide 1 ---\nProject Sandstorm\nContract award | Internal memo from Coastal Development Authority\n1\n--- Slide 2 ---\nContract awarded to Ostrel Dredging\n•  Award amount: AED 76,155,000\n•  Competing bidder: Kelvanta Services\n•  Payments go to account AE88 7448 1425 0318 5410 029.\n2\n--- Slide 3 ---\nB",
+          "slides": 4
+        }
+      ],
+      "answer": "\n\nCreated award-feieaj.pptx with four slides: title, award decision, bids table, and approval.\n\nThe deck records the award to Ostrel Dredging for AED 76,155,000 and approval on 17 August 2027.",
+      "tools": [
+        "skill_view",
+        "mcp_secure_files_make_file"
+      ]
+    },
+    {
+      "case": "make-html",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 24.817630625002494,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.032558000000000004,
+      "uploads": [
+        {
+          "name": "award.json",
+          "kind": "json",
+          "label": null,
+          "level": null,
+          "chars": 437,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "award-feieaj.html",
+          "size": 3088,
+          "preview": "<!doctype html>\n<html lang=\"en\" dir=\"ltr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Tender award summary</title><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><style>\n:root{--dark:#1A2332"
+        }
+      ],
+      "answer": "\n\nCreated award-feieaj.html as a styled, self-contained page.\n\nIt summarises the award to Ostrel Dredging for AED 63088000, compares the two listed bids, and includes approval and payment details. The page contains sensitive identification and banking information; share only with authorised recipients.",
+      "tools": [
+        "skill_view",
+        "mcp_secure_files_make_file"
+      ]
+    },
+    {
+      "case": "make-xlsx-arabic",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 24.70276037500298,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.030482,
+      "uploads": [
+        {
+          "name": "عروض.docx",
+          "kind": "docx",
+          "label": "CONFIDENTIAL",
+          "level": "CONFIDENTIAL",
+          "chars": 480,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bids-ar-feieaj.xlsx",
+          "size": 7605,
+          "preview": "الجهة\nالمبلغ\nأنظمة زينارا\n65204000\nكورفكس للهندسة\n69128000\nالمجموع\n134332000\n=SUM(B2:B3)",
+          "formulas": 1,
+          "sheets": 1
+        }
+      ],
+      "answer": "\n\nتم إنشاء bids-ar-feieaj.xlsx، ويحتوي على عرضَي أنظمة زينارا وكورفكس للهندسة بعمودَي «الجهة» و«المبلغ»، وصف للمجموع بصيغة =SUM(B2:B3).",
+      "tools": [
+        "skill_view",
+        "mcp_secure_files_make_file"
+      ]
+    }
+  ]
+}
