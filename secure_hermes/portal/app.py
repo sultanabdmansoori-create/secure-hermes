@@ -529,18 +529,41 @@ class _ThinkingFeed:
                 await queue.put(out)
 
 
-def _new_files(cfg: PortalSettings, scope: Scope, since: float) -> list[dict]:
-    """Files the agent wrote or changed during the turn, in the caller's Library."""
+WRITE_TOOLS = ("write_file", "patch")
+
+
+def named_by(path: str, labels: list[str]) -> bool:
+    """Whether one of the turn's write steps names this file. Hermes labels a write step with its
+    path argument (relative, absolute or cut short with "...")."""
+    for label in labels:
+        label = label.strip()
+        stem = label.removesuffix("...").removesuffix("…").strip()
+        if not stem:
+            continue
+        if path.endswith(stem) or stem.endswith(path) or Path(stem).name == Path(path).name:
+            return True
+        if stem != label and Path(path).name.startswith(Path(stem).name):  # cut short
+            return True
+    return False
+
+
+def _new_files(cfg: PortalSettings, scope: Scope, since: float, written: list[str]) -> list[dict]:
+    """Files this turn's agent wrote or changed, in the caller's Library.
+
+    Only files a write step of this turn names: in the browser check (2026-12-07) a Chat-mode
+    answer listed two CSV files another session's agent had written at the same moment."""
     root = _library_root(cfg, scope)
     out = []
     for path in root.rglob("*"):
         rel = path.relative_to(root)
-        if path.is_file() and _listed(rel, scope) and path.stat().st_mtime >= since:
+        if path.is_file() and _listed(rel, scope) and path.stat().st_mtime >= since and named_by(str(rel), written):
             out.append({"name": path.name, "path": str(rel), "size": path.stat().st_size})
     return sorted(out, key=lambda f: f["path"])[:20]
 
 
-async def _turn_extras(http: httpx.AsyncClient, cfg: PortalSettings, scope: Scope, feed: _ThinkingFeed) -> list[dict]:
+async def _turn_extras(
+    http: httpx.AsyncClient, cfg: PortalSettings, scope: Scope, feed: _ThinkingFeed, written: list[str]
+) -> list[dict]:
     """After the turn (``inline``): the rest of the thinking, the receipts and the files written."""
     out = await feed.poll()
     try:
@@ -548,7 +571,7 @@ async def _turn_extras(http: httpx.AsyncClient, cfg: PortalSettings, scope: Scop
     except HTTPException:
         recs = []
     out.append({"receipts": recs})
-    files = _new_files(cfg, scope, feed.since + 1)
+    files = _new_files(cfg, scope, feed.since + 1, written) if written else []
     if files:
         out.append({"files": files})
     return out
@@ -569,6 +592,7 @@ async def _relay(
     wrote files, ``{"files": …}``. Closing the stream stops reading from Hermes."""
     started = time.time()
     said = errored = False
+    written: list[str] = []  # the paths this turn's write steps name
     yield _event({"started": started})
     queue: asyncio.Queue = asyncio.Queue()
 
@@ -587,6 +611,8 @@ async def _relay(
         while (out := await queue.get()) is not _END:
             errored = errored or "error" in out
             said = said or bool(out.get("delta", "").strip())
+            if (step := out.get("tool")) and step.get("tool") in WRITE_TOOLS and step.get("label"):
+                written.append(str(step["label"]))
             yield _event(out)
     finally:
         for task in tasks:
@@ -595,7 +621,7 @@ async def _relay(
             with contextlib.suppress(asyncio.CancelledError, Exception):
                 await task
     if feed is not None:
-        for out in await _turn_extras(http, cfg, scope, feed):
+        for out in await _turn_extras(http, cfg, scope, feed, written):
             yield _event(out)
     if not said and not errored:
         yield _event({"error": await _why_empty(http, cfg, messages, started, scope)})

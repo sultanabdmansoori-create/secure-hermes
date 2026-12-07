@@ -671,6 +671,17 @@ def leaks(sent: list[str], values: list[str]) -> list[str]:
     return [v for v in values if len(squash(v)) >= 5 and squash(v) in hay]
 
 
+def scrub(text: str) -> str:
+    """Results are committed: drop this machine's paths and account name from what they quote.
+
+    Hermes's system prompt names its home and working folders, and the cloud model saw them masked
+    ("/Users/[PERSON_1]/..."); an answer may hold the account name when a check fails."""
+    text = re.sub(r"/Users/\[PERSON_\d+\][^\n\"\\]*", "<local path>", text)
+    for value in (str(ROOT), str(Path.home())):
+        text = text.replace(value, "<local path>")
+    return text.replace(OPERATOR, "<server account>") if len(OPERATOR) >= 3 else text
+
+
 def contains(text: str, value: str) -> bool:
     return squash(value) in squash(text) if len(squash(value)) >= 5 else value.lower() in text.lower()
 
@@ -1182,7 +1193,7 @@ async def main_async(args) -> int:
     out_dir = ROOT / "results" / "scenarios"
     out_dir.mkdir(parents=True, exist_ok=True)
     path = out_dir / f"{datetime.now():%Y%m%d-%H%M%S}.json"
-    path.write_text(json.dumps(summary, indent=2, ensure_ascii=False))
+    path.write_text(scrub(json.dumps(summary, indent=2, ensure_ascii=False)))
     print(
         f"\n{passed}/{len(scored)} scored scenarios passed in {wall:.0f} s; leaks: {summary['leaks']}; "
         f"by family: {summary['by_family']}\nresults: {path.relative_to(ROOT)}"

@@ -271,6 +271,14 @@ async def test_inline_turn_streams_thinking_receipts_and_new_files(tmp_path):
             folder = ws / "users" / ALICE
             folder.mkdir(parents=True, exist_ok=True)
             (folder / "brief.md").write_text("# Brief")
+            (folder / "other-chat.csv").write_text("a,b")  # written meanwhile by another chat's agent
+            reply = upstream(request)
+            step = {"tool": "write_file", "label": f"users/{ALICE}/brief.md", "toolCallId": "c2", "status": "done"}
+            return httpx.Response(
+                200,
+                text=f"event: hermes.tool.progress\ndata: {json.dumps(step)}\n\n" + reply.text,
+                headers=reply.headers,
+            )
         return upstream(request)
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(hermes_writes_a_file))
@@ -324,3 +332,22 @@ async def test_the_classic_page_does_not_see_users_folders(portal_users):
     assert [i["path"] for i in items] == ["classic.md"]
     r = await portal_users.get("/api/library/file", params={"path": f"users/{ALICE}/alice-brief.md"})
     assert r.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "path, labels, named",
+    [
+        ("brief.md", ["brief.md"], True),
+        ("reports/brief.md", ["users/u1a2b3c4d5e6f7a8/reports/brief.md"], True),
+        ("reports/a-very-long-file-name.md", ["reports/a-very-long-fi..."], True),  # label cut short
+        ("brief.md", ["/abs/path/to/brief.md"], True),
+        ("bids-56faba-1.csv", ["brief.md"], False),  # another session's file
+        ("brief.md", [], False),  # a turn with no write step attaches nothing
+    ],
+)
+def test_a_file_is_attached_only_if_a_write_step_of_the_turn_names_it(path, labels, named):
+    """Browser check, 2026-12-07: a Chat-mode answer (no tools) listed two CSV files another
+    session's agent had written at the same moment."""
+    from secure_hermes.portal.app import named_by
+
+    assert named_by(path, labels) is named

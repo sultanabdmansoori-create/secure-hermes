@@ -7,6 +7,8 @@ const I18N = {
     hintChat: "Chat answers everyday questions directly. Sensitive values are masked before any cloud model sees them.",
     hintSov: "Sovereign is on: the local lane answers (Core42, standing in for an on-prem model); nothing goes to the cloud model.",
     hintSovDevice: "Sovereign is on: the model on this device answers; nothing leaves this machine.",
+    sovTitle: "Answer with the local lane only (Core42, the stand-in for an on-prem model): nothing goes to the cloud model",
+    sovTitleDevice: "Answer with the model on this device only: nothing leaves this machine",
     agent: "Agent", agentSub: "Research & deliverables", chat: "Chat", chatSub: "Everyday questions", files: "Files & sources",
     masking: "Masking · On", localOnly: "Local only", template: "Template", plain: "Plain", toSend: "to send", try: "Try",
     howBuilt: "How was this built?", sawCloud: "What the cloud model saw", sysPrompt: "Agent system prompt, as sent",
@@ -25,6 +27,8 @@ const I18N = {
     hintChat: "المحادثة تجيب مباشرة. تُخفى القيم الحساسة قبل أن يراها أي نموذج سحابي.",
     hintSov: "الوضع السيادي مفعّل: يجيب المسار المحلي (Core42 بديلاً مؤقتاً عن نموذج داخلي)، ولا يُرسل شيء إلى النموذج السحابي.",
     hintSovDevice: "الوضع السيادي مفعّل: يجيب النموذج على هذا الجهاز، ولا يغادر شيء هذا الجهاز.",
+    sovTitle: "الإجابة عبر المسار المحلي فقط (Core42 بديلاً مؤقتاً عن نموذج داخلي): لا يُرسل شيء إلى النموذج السحابي",
+    sovTitleDevice: "الإجابة عبر النموذج على هذا الجهاز فقط: لا يغادر شيء هذا الجهاز",
     agent: "وكيل", agentSub: "بحث ومخرجات", chat: "محادثة", chatSub: "أسئلة يومية", files: "ملفات ومصادر",
     masking: "الإخفاء · مفعّل", localOnly: "محلي فقط", template: "القالب", plain: "نص", toSend: "للإرسال", try: "جرّب",
     howBuilt: "كيف أُعدّت هذه الإجابة؟", sawCloud: "ما رآه النموذج السحابي", sysPrompt: "تعليمات النظام كما أُرسلت",
@@ -160,6 +164,7 @@ function renderDock() {
   const keep = $("input") ? $("input").value : "";
   if (home) $("dockWrap").innerHTML = "";  // exactly one composer in the page at a time
   const hint = sovereign ? t(deviceLane ? "hintSovDevice" : "hintSov") : mode === "chat" ? t("hintChat") : t("hintAgent");
+  $("sovBtn").title = t(deviceLane ? "sovTitleDevice" : "sovTitle");
   host.innerHTML = `<div class="composer">
     <div class="files" id="pendingFiles">${pending.map(fileChip).join("")}</div>
     <div class="row1"><textarea id="input" dir="auto" rows="1" placeholder="${t("placeholder")}"></textarea>
@@ -362,9 +367,16 @@ async function submit() {
   if (!ans.thoughtSecs) ans.thoughtSecs = (performance.now() - t0) / 1000;
   ans.streaming = false;
   try { ans.meta = summarise((await (await fetch(`/api/receipts?since=${started - 1}&conversation=${encodeURIComponent(convId)}`)).json()).requests || [], userMsg.attachments); } catch {}
-  // Files Hermes wrote during this turn appear under the answer and in the Library.
+  // Files Hermes wrote during this turn appear under the answer and in the Library: only those a
+  // write step of this turn names, not whatever another chat or session wrote meanwhile.
+  const wrote = ans.activity.filter(a => a.kind === "tool" && ["write_file", "patch"].includes(a.tool) && a.label)
+    .map(a => String(a.label).trim()).map(l => ({ stem: l.replace(/(\.\.\.|…)$/, "").trim(), cut: /(\.\.\.|…)$/.test(l) }))
+    .filter(w => w.stem);
+  const base = p => p.split("/").pop();
+  const named = p => wrote.some(({ stem, cut }) => p.endsWith(stem) || stem.endsWith(p) || base(stem) === base(p)
+    || (cut && base(p).startsWith(base(stem))));
   const before = new Set(library.map(x => x.path)); await loadLibrary();
-  ans.meta.newFiles = library.filter(x => !before.has(x.path) && x.created_at >= started - 2);
+  ans.meta.newFiles = library.filter(x => !before.has(x.path) && x.created_at >= started - 2 && named(x.path));
   current.updated = Date.now(); saveChat(); busy = false; render(); health();
 }
 function summarise(calls, attachments) {
