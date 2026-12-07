@@ -70,6 +70,11 @@ class SessionVault:
     # Lines the gateway restored from the model's output -> the masked line the model wrote,
     # sealed like every value (the restored line holds originals). Keyed by an HMAC (ADR-23).
     _echo: dict[bytes, tuple[int, bytes, bytes]] = field(default_factory=dict, repr=False)
+    # Identifying tokens whose value reached a signed-in user's session only through the system
+    # prompt, e.g. the server account's name in Hermes's home-directory line. The user is shown
+    # them as [withheld]: typing "[PERSON_1]" must not reveal a value the user never supplied
+    # (scenario test, ADR-32). Set by the gateway on each scoped turn.
+    system_only: frozenset[str] = frozenset()
     _lock: threading.Lock = field(default_factory=threading.Lock, repr=False)
 
     AUTHORED_CAP: ClassVar[int] = 400_000  # characters of the model's own output kept per session
@@ -208,6 +213,23 @@ class SessionVault:
 
     def __len__(self) -> int:
         return len(self._by_token)
+
+    def user_view(self) -> SessionVault:
+        """The vault as its user may see it when restoring output: ``system_only`` tokens reveal nothing."""
+        return _UserView(self) if self.system_only else self  # type: ignore[return-value]
+
+
+class _UserView:
+    """A vault whose ``reveal`` withholds the ``system_only`` tokens; everything else is the vault's."""
+
+    def __init__(self, vault: SessionVault):
+        self._vault = vault
+
+    def reveal(self, token: str) -> str | None:
+        return None if token in self._vault.system_only else self._vault.reveal(token)
+
+    def __getattr__(self, name: str):
+        return getattr(self._vault, name)
 
 
 class VaultStore:

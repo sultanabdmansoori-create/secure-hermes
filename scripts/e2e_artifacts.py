@@ -658,19 +658,17 @@ async def run_case(
         secs = time.perf_counter() - t0
 
         # receipts for this conversation only
-        if step.inline_image is None:  # sessions.conversation_session with the chat id
-            sub = f"{runtime}.c{hashlib.sha256(conv.encode('utf-8')).hexdigest()[:12]}"
-        else:
-            sub = f"{runtime}.{hashlib.sha256(first.encode('utf-8')).hexdigest()[:12]}"
-        window = (await http.get(f"{args.url}/api/receipts", params={"since": started - 1})).json()["requests"]
-        # Hermes may rewrite the first message ("[1 image] …"), so a conversation is also found by
-        # its marker; an inline image's description call has its own session (sequential runs only).
-        subs = {sub} | {
-            r["session_id"]
-            for r in window
-            if any(marker in (m.get("text") or "") for m in (r.get("sent_to_cloud") or []))
-        }
-        recs = window if step.inline_image is not None else [r for r in window if r.get("session_id") in subs]
+        if step.inline_image is None:  # the portal shows one chat's receipts only
+            q = {"since": started - 1, "conversation": conv}
+            recs = (await http.get(f"{args.url}/api/receipts", params=q)).json()["requests"]
+        else:  # Hermes was called directly: the whole runtime session, from the gateway (sequential runs only)
+            recs = (
+                await http.get(
+                    f"{args.gateway}/admin/sessions/{runtime}/requests",
+                    params={"since": started - 1},
+                    headers={"Authorization": f"Bearer {args.gateway_key}"},
+                )
+            ).json()["requests"]
         sent = [m["text"] for r in recs for m in (r.get("sent_to_cloud") or [])]
         system = [m["text"] for r in recs for m in (r.get("sent_to_cloud") or []) if m.get("role") == "system"]
         lanes = {
@@ -777,6 +775,7 @@ async def main_async(args) -> int:
         cases = [c for c in cases if c.name not in set(args.skip.split(","))]
     env = dotenv_values(ROOT / ".env")
     hermes_key = os.environ.get("SH_HERMES_API_KEY") or env.get("SH_HERMES_API_KEY") or ""
+    args.gateway_key = (os.environ.get("SH_GATEWAY_KEYS") or env.get("SH_GATEWAY_KEYS") or "").split(",")[0]
     async with httpx.AsyncClient(timeout=httpx.Timeout(args.timeout, connect=5)) as http:
         health = (await http.get(f"{args.url}/api/health")).json()
         if not (health.get("hermes") and (health.get("gateway") or {}).get("ready")):
@@ -850,6 +849,7 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--url", default="http://127.0.0.1:8080", help="portal URL")
     ap.add_argument("--hermes", default="http://127.0.0.1:8642", help="Hermes API server (inline-image case)")
+    ap.add_argument("--gateway", default="http://127.0.0.1:8787", help="gateway (receipts of the inline-image case)")
     ap.add_argument("--concurrency", type=int, default=1)
     ap.add_argument("--only", default="")
     ap.add_argument("--skip", default="", help="comma-separated case names (inline-image needs --concurrency 1)")

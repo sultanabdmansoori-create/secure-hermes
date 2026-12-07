@@ -122,6 +122,76 @@ def _detect_visible(text: str) -> list[Span]:
             spans.append(Span(m.start(), m.end(), span_type, "rule", score))
     spans.extend(detect_money_cells(folded))
     spans.extend(detect_encoded(text))
+    spans.extend(detect_spelled_numbers(folded))
+    return spans
+
+
+# ---------------------------------------------------------------- numbers spelled out digit by digit
+#
+# Found by the scenario test (2026-12-07): "My Emirates ID is seven eight four, one nine nine
+# zero, …" and the same in Arabic words reached the cloud model, which wrote the ID back in
+# digits. A run of at least seven digit words (English or Arabic, "double"/"triple" counted, digits
+# mixed in) is an identifier; shorter runs ("one or two") are prose.
+
+_EN_DIGITS = {
+    "zero": "0", "nought": "0", "oh": "0", "one": "1", "two": "2", "three": "3", "four": "4",
+    "five": "5", "six": "6", "seven": "7", "eight": "8", "nine": "9",
+}  # fmt: skip
+_AR_DIGITS = {
+    fold(w): d
+    for d, words in enumerate(
+        (
+            "صفر",
+            "واحد واحدة",
+            "اثنان اثنين إثنان إثنين اثنتان اثنتين",
+            "ثلاثة ثلاث",
+            "أربعة أربع",
+            "خمسة خمس",
+            "ستة ست",
+            "سبعة سبع",
+            "ثمانية ثماني ثمان",
+            "تسعة تسع",
+        )
+    )
+    for w in words.split()
+}
+_AR_LETTER = "\u0621-\u064a\u0660-\u0669"
+_EN_WORD = "|".join(sorted(_EN_DIGITS, key=len, reverse=True))
+_AR_WORD = "|".join(sorted(_AR_DIGITS, key=len, reverse=True))
+_SPELLED_TOKEN = re.compile(
+    rf"(?P<rep>(?:double|triple)\s+)?(?<![A-Za-z])(?P<en>{_EN_WORD})(?![A-Za-z])"
+    rf"|(?<![{_AR_LETTER}])(?:و)?(?P<ar>{_AR_WORD})(?![{_AR_LETTER}])"
+    r"|(?<![\w])(?P<num>\d{1,7})(?![\w])",
+    re.I,
+)
+_SPELLED_GAP = re.compile(r"^[\s,.;:/\-–—()]*(?:(?:and|و)[\s,.;:/\-–—()]*)?$", re.I)
+_SPELLED_MIN_DIGITS = 7
+
+
+def detect_spelled_numbers(folded: str) -> list[Span]:
+    """Identifiers spelled out digit by digit in English or Arabic words (on the folded text)."""
+    spans: list[Span] = []
+    run: list[tuple[int, int, str, bool]] = []  # (start, end, digits, is_word)
+
+    def close() -> None:
+        digits = "".join(d for _, _, d, _ in run)
+        words = sum(w for *_, w in run)
+        if words >= 3 and len(digits) >= _SPELLED_MIN_DIGITS:
+            kind = "CONTACT" if digits.startswith(("971", "05", "00971")) and not digits.startswith("784") else "ID"
+            spans.append(Span(run[0][0], run[-1][1], kind, "rule", 0.9))
+        run.clear()
+
+    for m in _SPELLED_TOKEN.finditer(folded):
+        if run and not _SPELLED_GAP.match(folded[run[-1][1] : m.start()]):
+            close()
+        if m.group("num"):
+            run.append((m.start(), m.end(), m.group("num"), False))
+            continue
+        digit = _EN_DIGITS[m.group("en").lower()] if m.group("en") else str(_AR_DIGITS[m.group("ar")])
+        times = {"double": 2, "triple": 3}.get((m.group("rep") or "").strip().lower(), 1)
+        run.append((m.start(), m.end(), digit * times, True))
+    if run:
+        close()
     return spans
 
 

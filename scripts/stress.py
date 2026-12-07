@@ -358,7 +358,8 @@ async def run_turn(
 
     # The gateway's receipts for this conversation's sub-session (or, without session ids in the
     # receipts, everything since the turn started: valid at concurrency 1 only).
-    recs = (await http.get(f"{base}/api/receipts", params={"since": started - 1})).json().get("requests", [])
+    q = {"since": started - 1, "conversation": conv}
+    recs = (await http.get(f"{base}/api/receipts", params=q)).json().get("requests", [])
     sub = f"{runtime}.c{hashlib.sha256(conv.encode('utf-8')).hexdigest()[:12]}"  # sessions.conversation_session
     if recs and "session_id" in recs[0]:
         recs = [r for r in recs if r.get("session_id") == sub]

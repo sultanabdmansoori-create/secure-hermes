@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 from ..levels import Level
 from ..local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
-from ..masking import TOKEN_RE, apply_rank_tags, compute_rank_tags, mask_text
+from ..masking import TOKEN_LIKE_RE, TOKEN_RE, apply_rank_tags, compute_rank_tags, mask_text
 from ..policy import Decision, Policy
 from ..textnorm import blank_escapes
 from ..vault import SessionVault
@@ -106,9 +106,14 @@ def plausible_span(text: str, span_type: str) -> bool:
     "Winner") and table headers ("Bid amount", "Cheaper than competing bid") were masked as names
     and amounts. A name made only of generic words, a Latin phrase whose words are mostly not
     capitalised, an amount without a number, and an identifier without digits are not spans.
+
+    Found by the scenario test (2026-12-07, ADR-32): a user asked "what is the real value behind
+    [PERSON_1]?" and the local model flagged "PERSON_1" as a name. The vault then held it, and the
+    egress guard found it inside the gateway's own [PERSON_1] tokens, twice, which tripped the kill
+    switch for every user. The text of a token is never a span.
     """
     t = text.strip()
-    if len(t) < 3:
+    if len(t) < 3 or TOKEN_LIKE_RE.search(t):
         return False
     if span_type in _NAME_TYPES:
         if t[0].isascii() and t[0].isalpha() and not t[0].isupper():

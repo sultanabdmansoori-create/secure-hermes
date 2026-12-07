@@ -329,3 +329,47 @@ def test_loose_restore_only_for_tokens_in_the_vault():
     text = f"I'll suggest org{n} and ORG_{n}, not org99 or the [ORG_{n}] strict form or borg{n}."
     out = restore_loose(text, v)
     assert out.count("Oryx Gate Facilities") == 2 and "org99" in out and f"[ORG_{n}]" in out and f"borg{n}" in out
+
+
+@pytest.mark.parametrize(
+    "text, value, span_type",
+    [
+        (
+            "My Emirates ID is seven eight four, two zero zero zero, one six nine two one six seven, six.",
+            "seven eight four, two zero zero zero, one six nine two one six seven, six",
+            "ID",
+        ),
+        (
+            "رقم هويتي سبعة ثمانية أربعة, واحد تسعة سبعة ثلاثة, ثمانية اثنان سبعة تسعة أربعة اثنان اثنان, ستة.",
+            "سبعة ثمانية أربعة, واحد تسعة سبعة ثلاثة, ثمانية اثنان سبعة تسعة أربعة اثنان اثنان, ستة",
+            "ID",
+        ),
+        (
+            "call nine seven one, five oh, double three, four five six, seven",
+            "nine seven one, five oh, double three, four five six, seven",
+            "CONTACT",
+        ),
+        (
+            "رقم هاتفي صفر خمسة واحد اثنان ثلاثة أربعة خمسة ستة سبعة",
+            "صفر خمسة واحد اثنان ثلاثة أربعة خمسة ستة سبعة",
+            "CONTACT",
+        ),
+        ("ID 784 one nine nine zero 1234567 one", "784 one nine nine zero 1234567 one", "ID"),
+    ],
+)
+def test_numbers_spelled_out_digit_by_digit_are_identifiers(text, value, span_type):
+    """Scenario test, 2026-12-07: an Emirates ID in English or Arabic digit words reached the cloud
+    model, which wrote it back in digits."""
+    assert (value, span_type) in found(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "one or two people, maybe three",
+        "Count: one, two, three, four, five.",
+        "Item one costs 50 and item two costs 60",
+    ],
+)
+def test_short_runs_of_number_words_are_prose(text):
+    assert not [s for s in detect_rules(text) if s.type in ("ID", "CONTACT")]

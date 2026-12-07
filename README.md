@@ -27,7 +27,7 @@ Hermes Production Architecture* (25 Oct 2026).
 | [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every required artifact and rubric criterion mapped to its file |
 | [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The implementation report (9 sections), also as `docs/Secure_Hermes_Implementation_Report.docx` |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-31): what changed, why, what it costs |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-34): what changed, why, what it costs |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: components and trust boundary, state machine, sequence, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | Contribution and AI-usage declaration |
@@ -77,7 +77,8 @@ To see the whole system run on a machine without Core42 or Azure keys:
 make setup            # .venv with pinned dependencies; .env with random local keys
 make models           # GLiNER and Whisper, once (about 2 GB)
 make hermes-install   # Hermes Agent v0.14.0 at its pinned commit
-make up-offline       # gateway, Hermes and portal with SIMULATED models; open http://127.0.0.1:8080
+make webui-install    # Open WebUI 0.13.5, the multi-user interface, in its own environment (optional)
+make up-offline       # gateway, Hermes, portal and Open WebUI with SIMULATED models; open http://127.0.0.1:8090
 ```
 
 In offline mode (`SH_OFFLINE=1`, ADR-30) the two model services are **simulated**
@@ -95,8 +96,10 @@ make setup
 ```
 
 This creates `.venv`, installs the pinned `requirements.lock` (CPU PyTorch), creates `.env`
-from `.env.example` and fills the three local keys (`SH_GATEWAY_KEYS`, `SH_HERMES_API_KEY`,
-`SH_ADMIN_KEYS`) with random values (`scripts/init_env.py`; a value already set is kept). Without uv: `python3.12 -m venv .venv && .venv/bin/pip install -r
+from `.env.example` and fills the local keys with random values: `SH_GATEWAY_KEYS`,
+`SH_HERMES_API_KEY`, `SH_ADMIN_KEYS`, and for Open WebUI `SH_PORTAL_SERVICE_KEY`,
+`WEBUI_SECRET_KEY` and the admin's `SH_WEBUI_ADMIN_PASSWORD` (`scripts/init_env.py`; a value
+already set is kept). Without uv: `python3.12 -m venv .venv && .venv/bin/pip install -r
 requirements.lock --extra-index-url https://download.pytorch.org/whl/cpu && .venv/bin/pip install
 -e . --no-deps`.
 
@@ -106,6 +109,14 @@ make hermes-install
 
 This installs Hermes Agent at the pinned commit (v0.14.0) from its own hash-verified lock file,
 into `~/.hermes/hermes-agent`, and adds a `hermes` launcher in `~/.local/bin`.
+
+```bash
+make webui-install
+```
+
+This installs Open WebUI 0.13.5 into its own environment, `.venv-webui` (about 1.5 GB; it is
+kept apart from the gateway's pinned dependencies). Without it, `make up` serves only the
+classic single-user page.
 
 Fetch the NER and speech models once (the gateway then runs with `HF_HUB_OFFLINE=1`):
 
@@ -121,7 +132,9 @@ Edit `.env` (the last three are already random after `make setup`):
 | `AZURE_FOUNDRY_ENDPOINT`, `AZURE_FOUNDRY_API_KEY` | Foundry resource |
 | `SH_GATEWAY_KEYS` | One or more random runtime keys; Hermes and the portal use the first |
 | `SH_HERMES_API_KEY` | Random key the portal uses to call Hermes's API server |
-| `SH_ADMIN_KEYS` | Random operator key for resetting a tripped kill switch; must differ from the runtime keys |
+| `SH_ADMIN_KEYS` | Random operator key for resetting a tripped kill switch and exporting the audit chain; must differ from the runtime keys |
+| `SH_PORTAL_SERVICE_KEY` | Random key Open WebUI's Secure Hermes function uses to call the portal on behalf of its signed-in users |
+| `WEBUI_SECRET_KEY`, `SH_WEBUI_ADMIN_EMAIL`, `SH_WEBUI_ADMIN_PASSWORD` | Open WebUI's session secret and its first admin (created on first start) |
 
 To generate a random key yourself:
 
@@ -137,6 +150,8 @@ Behaviour that reviewers should be able to read lives in versioned files:
 | `config/models.json` | Local and cloud model routes, reasoning effort, prices |
 | `config/dictionaries/*.json`, `config/allowlist.json` | Terms always masked (codenames); public names never masked by NER |
 | `deploy/hermes/config.yaml` | Hermes pinned to the gateway: main model, all auxiliary tasks, toolsets, the file reader |
+| `deploy/webui/open-webui.env` | Open WebUI's settings: every model, search, code, web-fetch, memory and tool-server route off, so the Secure Hermes function is its only way to a model; no self sign-up; admins cannot read users' chats |
+| `secure_hermes/webui/*.py` | The two Open WebUI functions (the Secure Hermes models and the Sovereign toggle), installed from here at every start |
 
 ## Run it
 
@@ -146,13 +161,40 @@ Behaviour that reviewers should be able to read lives in versioned files:
 make up
 ```
 
-This starts three processes and prints when each is ready (about 30 s, mostly loading GLiNER):
+This starts four processes and prints when each is ready (about a minute; GLiNER and Open
+WebUI's first start take most of it):
 
 | Process | Port | Role |
 |---|---|---|
 | Gateway | :8787 | The privacy gateway |
 | Hermes Agent API server | :8642 | Isolated `HERMES_HOME` under `var/`; your `~/.hermes` is untouched |
-| Portal | :8080 | The web app |
+| Portal | :8080 | The classic single-user page, and the API Open WebUI calls (with the service key) |
+| Open WebUI | :8090 | The multi-user interface (ADR-32); its data in `var/webui` |
+
+#### Open WebUI (multi-user)
+
+Open **http://127.0.0.1:8090** and sign in with `SH_WEBUI_ADMIN_EMAIL` and
+`SH_WEBUI_ADMIN_PASSWORD` from `.env`. Add people under **Admin Panel → Users**; there is no self
+sign-up. Each person gets their own chats and their own folder for the agent's files, and cannot
+see anyone else's chats, files or privacy receipts; the admin cannot open users' chats either.
+
+| Feature | How it works |
+|---|---|
+| **Secure Hermes · Agent / · Chat** | The only two models. Agent uses Hermes's tools in the user's own folder; Chat answers directly. Both go Open WebUI → portal → Hermes → gateway, masked |
+| **Status line** | Under each answer: level, how many values were masked, the lane (cloud model, local lane, this device), cost, time |
+| **Privacy receipt** | A card under each answer: level and why, what was masked by type, the lane, model calls, tokens and cost. "What the cloud model saw" opens exactly the masked text that left |
+| **Thinking** | The model's reasoning, restored on this machine, in Open WebUI's thinking panel; each tool step shows as a status |
+| **Attachments** | Files and images are read and masked on this machine by the gateway's document service (every type in the table below), not by Open WebUI |
+| **Files the agent writes** | Attached to the answer for download, and kept in the user's folder (`var/workspace/users/<id>/`) |
+| **Sovereign** (shield in the message box) | The turn is answered on the local lane only; nothing goes to the cloud model |
+| Titles, tags, follow-up suggestions | Made on this machine without any model call, so nothing about a chat leaves for them |
+
+`make up` installs the two functions from `secure_hermes/webui/` and sets up the models every
+time it starts (`scripts/webui_setup.py`; `make webui-setup` re-runs it). Edit the functions in
+this repository, not in Open WebUI's editor. Open WebUI keeps chat history (restored text) in
+`var/webui/webui.db` on this machine.
+
+#### Classic page (single user)
 
 Open **http://127.0.0.1:8080**. The interface follows the AIN Agentic Platform's Assistant:
 
@@ -257,6 +299,7 @@ deterministic. They need no keys and no network.
 | `make eval-levels` | The 48-item labelled level set (FR1): confusion matrix, recall on Confidential+ | keys |
 | `make stress` | Portal → Hermes agent → gateway, sequential and 4 at once | `make up` |
 | `make e2e-artifacts` | Files in (22 formats, three routes) and out (agent-written files), sequential and 3 at once | `make up` |
+| `make scenarios` | Multi-user scenarios through the portal's service API as two signed-in users: hidden content in files (comments, tracked changes, hidden text and sheets, notes, metadata, EXIF), multi-turn disclosure, encodings (hex, ROT13, reversed, spelled-out digits in English and Arabic, JSON, URLs), agent folders and prompt injection, cross-user access, outages, and the Open WebUI function itself | `make up` |
 | `make adversarial` | Attacks: evasive layouts of identifiers, injection at the classifier and `<calc:>`, session and key isolation, malformed requests and hostile files, concurrency, Core42 and Foundry outages (a second gateway on :8790) | `make up` |
 | `make clean-room` | Copies the repository into an empty folder and runs `make setup` and `make check` there, as an evaluator would | — |
 | `make load` | NFR4: 20 sessions, 1 request/s, 30 minutes | a running gateway |
@@ -286,6 +329,11 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 | An upload answers `SH_DOC_TOO_MANY` | More than 10 files in one request | Send the rest in another request |
 | `make up-offline`: "the running gateway uses the real models" | A gateway with real models is already on :8787 | `make down`, then `make up-offline` |
 | Portal: "cross-origin request refused" | A page on another site posted to the portal | Use the portal itself at http://127.0.0.1:8080 |
+| `make up`: "Open WebUI is not installed" | `.venv-webui` missing | `make webui-install`; the classic page on :8080 works without it |
+| `make up`: "admin sign-in failed" | `var/webui` was created with another admin password | Use the old password, reset it under Admin Panel → Users, or remove `var/webui` (deletes Open WebUI's chats and accounts) |
+| Open WebUI answers "Secure Hermes is not configured" or "not reachable" | The function has no service key, or the portal is down | `make webui-setup`, or `make down && make up` |
+| Open WebUI shows no models | The Secure Hermes function is off, or you are not signed in as a user the admin added | Admin Panel → Functions: turn on "Secure Hermes"; `make webui-setup` |
+| An Open WebUI agent says it may only use files inside `users/<id>/` | A signed-in user's agent asked for a file outside that user's folder (ADR-32) | Attach the file to the chat instead |
 | `make up`: "hermes (Hermes Agent) is not installed" | Hermes missing | `make hermes-install`, and put `~/.local/bin` on `PATH` |
 | `make up`: "Hermes API server did not become ready" | Port 8642 in use | `make down`, then check `var/hermes-api.log` |
 | Portal status dot is red | A process stopped | Check `var/gateway.log` / `var/hermes-api.log`, then `make down && make up` |
@@ -294,11 +342,12 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 ## Repository layout
 
 ```
-secure_hermes/        gateway package, document service and portal (code map in docs/ARCHITECTURE.md)
+secure_hermes/        gateway package, document service, portal and the Open WebUI functions (code map in docs/ARCHITECTURE.md)
 config/               policy, model routes, dictionaries, allowlist (versioned behaviour)
 deploy/hermes/        Hermes Agent configuration pinned to the gateway
+deploy/webui/         Open WebUI settings (everything off but the Secure Hermes function)
 tests/                unit, integration, property, failure and live tests
-scripts/              up/down, Hermes install, evaluations, stress, files in and out, load, smoke, demo files
+scripts/              up/down, Hermes install, Open WebUI setup, evaluations, stress, scenarios, files in and out, load, smoke, demo files
 eval/                 the labelled level set
 experiments/          §L experiments and the synthetic dataset generator
 results/              evaluation outputs referenced by docs/EVALUATION.md

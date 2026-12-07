@@ -40,11 +40,12 @@ from .egress import (
 from .guard import EgressGuard
 from .levels import Level
 from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
+from .masking import TOKEN_RE
 from .policy import Decision, Policy
 from .restore import RestoreStats, StreamRestorer, restore_loose, restore_tool_arguments
 from .sanitizer.pipeline import Sanitizer, SanitizeResult
 from .sanitizer.segments import MessageFormatError, new_content_start
-from .textnorm import estimate_tokens
+from .textnorm import estimate_tokens, norm
 from .vault import SessionVault, VaultError, VaultStore
 
 log = logging.getLogger(__name__)
@@ -203,6 +204,8 @@ class Gateway:
         """
         turn = await self._prepare(body, session_id, turn_id)
         turn.workspace_scope = workspace_scope
+        if workspace_scope and turn.outbound is not None:
+            turn.vault.system_only = _system_only_tokens(turn.outbound, turn.original_messages, turn.vault)
         return turn
 
     async def _prepare(self, body: dict, session_id: str, turn_id: str | None) -> PreparedTurn:
@@ -462,7 +465,7 @@ class Gateway:
             vault = self.vaults.get(sid)
             for e in by_req.values():
                 if e["ts"] >= since:
-                    items.append({**e, "text": restore_loose(e["text"], vault) if vault else e["text"]})
+                    items.append({**e, "text": restore_loose(e["text"], vault.user_view()) if vault else e["text"]})
         return sorted(items, key=lambda e: e["ts"])
 
     def _think(self, turn: PreparedTurn, text: str = "", *, done: bool = False) -> None:
@@ -591,13 +594,14 @@ class Gateway:
                 f"\n[Secure Hermes: '{name}' may only use files inside {where}, by a "
                 f"relative path without '..' or hidden folders; '{bad}' was refused.]\n"
             )
-        if scope and name.startswith("mcp_secure_docs_"):
-            # The document reader's roots are shared by every user of the runtime; a signed-in
-            # user's files reach the conversation as attachments instead (ADR-32).
-            self.audit.event("policy", "tool.denied", turn.request_id, {"tool": name, "level": "USER_SCOPE"})
+        if scope and name.startswith("mcp_secure_docs_") and (bad := _outside_workspace(arguments, scope, _DOC_ARG)):
+            # The document reader's roots are shared by every user of the runtime. For a signed-in
+            # user it reads only that user's folder, by a relative path (resolved against the
+            # workspace, as the file tools are); attachments reach the chat directly (ADR-32).
+            self.audit.event("policy", "tool.path_refused", turn.request_id, {"tool": name})
             return TextOut(
-                f"\n[Secure Hermes: '{name}' reads the shared document folders, so it is off for signed-in "
-                "users. Ask the user to attach the file to the chat instead.]\n"
+                f"\n[Secure Hermes: '{name}' may only read files inside the folder '{scope}/' (paths such "
+                f"as '{scope}/report.pdf'); '{bad}' was refused. Attach other files to the chat instead.]\n"
             )
         if self.policy.allow_tool(name, turn.level):
             return ToolOut(call_id, name, arguments)
@@ -662,14 +666,18 @@ _FINAL_CALL_FALLBACK = (
 )
 
 
-def _outside_workspace(arguments: str, scope: str | None = None) -> str | None:
-    """The ``path`` of a workspace tool call if it can leave the workspace, else None.
+_DOC_ARG = ("path", "directory")  # the secure_docs reader's read_document / list_documents arguments
+
+
+def _outside_workspace(arguments: str, scope: str | None = None, keys: tuple[str, ...] = ("path",)) -> str | None:
+    """The path argument of a workspace tool call if it can leave the workspace, else None.
 
     With a ``scope`` (``users/<id>``, ADR-32) the path must also lie inside that folder; the
     default path (none, or ".") is then the whole shared workspace, so it is refused too.
     """
     try:
-        path = json.loads(arguments or "{}").get("path")
+        args = json.loads(arguments or "{}")
+        path = next((args.get(k) for k in keys if args.get(k) is not None), None)
     except (json.JSONDecodeError, TypeError, AttributeError):
         return None  # not a JSON object: the cut-off check handles it
     if path is None or path in ("", "."):
@@ -765,6 +773,25 @@ def _text_of(content) -> str:
     return ""
 
 
+_IDENTIFYING = frozenset({"PERSON", "ORG", "LOC", "CODENAME", "ID", "IBAN", "TRN", "CONTACT"})
+
+
+def _system_only_tokens(outbound: list[dict], messages: list[dict], vault: SessionVault) -> frozenset[str]:
+    """Identifying tokens in the masked system prompt whose value is in no message the user wrote.
+
+    A signed-in user is shown these as [withheld] (ADR-32). The scenario test found that Bob,
+    typing "[PERSON_1]", was answered with the server account's name, which only Hermes's system
+    prompt holds ("User home directory: /Users/<name>"). Tool results do not count as the user's:
+    they carry the same home-directory paths. Dates and amounts are not identifying.
+    """
+    system = "\n".join(_text_of(m.get("content")) for m in outbound if m.get("role") == "system")
+    tokens = {m.group(0) for m in TOKEN_RE.finditer(system) if m.group(1) in _IDENTIFYING}
+    if not tokens:
+        return frozenset()
+    typed = norm("\n".join(_text_of(m.get("content")) for m in messages if m.get("role") == "user"))
+    return frozenset(t for t in tokens if (value := vault.reveal(t)) and norm(value) not in typed)
+
+
 class _CloudStream:
     """One streamed cloud answer: restores text, reasoning and tool arguments as they arrive, and
     records what the model authored (masked) so the next turn can send it back unchanged (ADR-23).
@@ -772,8 +799,10 @@ class _CloudStream:
 
     def __init__(self, gateway: Gateway, turn: PreparedTurn):
         self.gw, self.turn = gateway, turn
-        self.restorer = StreamRestorer(turn.vault)
-        self.thinker = StreamRestorer(turn.vault)  # reasoning refers to [TYPE_n] tokens too
+        # What the user is shown is restored through the user's view of the vault (ADR-32); tool
+        # arguments are restored from the whole vault, so paths in the system prompt still work.
+        self.restorer = StreamRestorer(turn.vault.user_view())
+        self.thinker = StreamRestorer(turn.vault.user_view())  # reasoning refers to [TYPE_n] tokens too
         self.route = gateway.egress.models[0]
         self.model_name, self.attempts, self.started = "", 0, False
         self.authored_text: list[str] = []  # what the model wrote, masked: streamed text...

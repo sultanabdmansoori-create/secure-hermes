@@ -1,17 +1,23 @@
 #!/usr/bin/env bash
-# Start the whole stack locally:  portal :8080 -> Hermes API server :8642 -> gateway :8787 -> cloud
+# Start the whole stack locally:
+#   Open WebUI :8090 (multi-user) ─┐
+#   portal :8080 (classic page)  ──┴─> portal API -> Hermes API server :8642 -> gateway :8787 -> cloud
 #
-#   scripts/up.sh        (or: make up)      then open http://127.0.0.1:8080
+#   scripts/up.sh        (or: make up)      then open http://127.0.0.1:8090 (or the classic page on :8080)
 #   SH_OFFLINE=1 scripts/up.sh (or: make up-offline)   simulated models, no provider keys
+#   SH_NO_WEBUI=1 scripts/up.sh                         without Open WebUI
 #   scripts/down.sh      (or: make down)
 #
+# Open WebUI runs from its own environment (.venv-webui, `make webui-install`) with its data in
+# var/webui and the settings of deploy/webui/open-webui.env; scripts/webui_setup.py installs the
+# Secure Hermes functions into it at every start.
 # Hermes runs from an isolated HERMES_HOME (var/hermes-api-home); your ~/.hermes is untouched.
 # A gateway that is already running is reused. Logs and pid files go to var/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p var/run
 
-env_get() { grep -E "^$1=" .env | head -1 | cut -d= -f2- ; }
+env_get() { { grep -E "^$1=" .env || true; } | head -1 | cut -d= -f2- ; }
 GATEWAY_KEY=$(env_get SH_GATEWAY_KEYS | cut -d, -f1)
 HERMES_KEY=$(env_get SH_HERMES_API_KEY)
 [ -n "$GATEWAY_KEY" ] && [ -n "$HERMES_KEY" ] || { echo "Set SH_GATEWAY_KEYS and SH_HERMES_API_KEY in .env"; exit 1; }
@@ -60,6 +66,37 @@ SH_PORTAL_SESSION="$SESSION" nohup .venv/bin/secure-hermes-portal > var/portal.l
 echo $! > var/run/portal.pid
 wait_for http://127.0.0.1:8080/api/health portal 30
 
+# 4. Open WebUI, the multi-user front end (ADR-32)
+WEBUI=""
+if [ "${SH_NO_WEBUI:-}" = "1" ]; then
+  echo "Open WebUI skipped (SH_NO_WEBUI=1)"
+elif [ ! -x .venv-webui/bin/open-webui ]; then
+  echo "Open WebUI is not installed (make webui-install); only the classic page is up"
+elif curl -sf http://127.0.0.1:8090/health >/dev/null 2>&1; then
+  echo "something already listens on :8090; stop it first (scripts/down.sh)"; exit 1
+else
+  WEBUI_SECRET=$(env_get WEBUI_SECRET_KEY)
+  ADMIN_EMAIL=$(env_get SH_WEBUI_ADMIN_EMAIL)
+  ADMIN_PASSWORD=$(env_get SH_WEBUI_ADMIN_PASSWORD)
+  [ -n "$WEBUI_SECRET" ] && [ -n "$ADMIN_EMAIL" ] && [ -n "$ADMIN_PASSWORD" ] && [ -n "$(env_get SH_PORTAL_SERVICE_KEY)" ] \
+    || { echo "Set WEBUI_SECRET_KEY, SH_WEBUI_ADMIN_EMAIL/PASSWORD and SH_PORTAL_SERVICE_KEY in .env (scripts/init_env.py)"; exit 1; }
+  echo "starting Open WebUI on :8090 (first start creates var/webui; about 30 s)"
+  mkdir -p var/webui
+  (
+    set -a; . deploy/webui/open-webui.env; set +a
+    env -u OPENROUTER_API_KEY -u OPENAI_API_KEY -u ANTHROPIC_API_KEY -u GEMINI_API_KEY -u AZURE_OPENAI_API_KEY \
+        DATA_DIR="$PWD/var/webui" WEBUI_SECRET_KEY="$WEBUI_SECRET" \
+        WEBUI_ADMIN_EMAIL="$ADMIN_EMAIL" WEBUI_ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+        nohup .venv-webui/bin/open-webui serve --host 127.0.0.1 --port 8090 > var/webui.log 2>&1 &
+    echo $! > var/run/webui.pid
+  )
+  wait_for http://127.0.0.1:8090/health "Open WebUI" 120
+  .venv/bin/python scripts/webui_setup.py --url http://127.0.0.1:8090 --portal http://127.0.0.1:8080 \
+    || { echo "  Open WebUI setup failed; see above and var/webui.log"; exit 1; }
+  WEBUI="http://127.0.0.1:8090"
+fi
+
 echo
-echo "Secure Hermes is up:  http://127.0.0.1:8080"
+[ -n "$WEBUI" ] && echo "Secure Hermes is up:  $WEBUI   (sign in as $(env_get SH_WEBUI_ADMIN_EMAIL); password in .env)"
+echo "Classic page:         http://127.0.0.1:8080"
 echo "Stop with:            scripts/down.sh   (or make down)"

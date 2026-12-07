@@ -19,7 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from .levels import Level
-from .masking import RANK_TAG_RE, TOKEN_RE
+from .masking import RANK_TAG_RE, TOKEN_LIKE_RE, TOKEN_RE
 from .policy import Policy
 from .sanitizer.dictionary import Allowlist, Dictionary
 from .sanitizer.pipeline import plausible_span
@@ -80,13 +80,20 @@ class EgressGuard:
         Case-folded whole-word matches come back with their offsets. A value found only after
         normalisation, by an identifier's digits inside a number, in decoded base64 or in JSON
         unicode escapes comes back with ``span=None``: it cannot be re-masked in place.
+
+        Tokens and rank tags are blanked first: no original is ever inside one, and a vault that
+        somehow holds a token's text ("PERSON_1") must not match the gateway's own tokens (ADR-32).
         """
-        values = [(ty, orig) for _, ty, orig in vault.items() if len(norm(orig)) >= 3]
+        values = [
+            (ty, orig)
+            for _, ty, orig in vault.items()
+            if len(norm(orig)) >= 3 and not TOKEN_LIKE_RE.fullmatch(orig.strip(" []"))
+        ]
         hits: list[GuardHit] = []
         for i, text in enumerate(texts):
             if not text:
                 continue
-            view = blank_escapes(text)  # a JSON escape is a word boundary, not part of a word
+            view = blank_escapes(_blank_tokens(text))  # a JSON escape is a word boundary, not part of a word
             folded, normed = fold_ci(view), norm(view)
             # Digits per number-like run ("784 1990 1234567 6", "AE07-0331…"), not of the whole text:
             # joined across the text, a short ID's digits ("e2e 841138" -> 2841138) turned up wherever a

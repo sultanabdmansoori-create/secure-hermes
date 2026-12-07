@@ -16,6 +16,12 @@ from .vault import SessionVault
 
 _CALC_SPAN = re.compile(r"<calc:[^<>]{1,300}>")
 TOKEN_RE = re.compile(r"\[(PERSON|ORG|LOC|CODENAME|ID|IBAN|TRN|CONTACT|AMOUNT|DATE|ENCODED)_(\d{1,4})\]")
+# A token's own text, with or without brackets and in any case ("[PERSON_1]", "person_1"): never a
+# sensitive value. A user who types a token, or a detector that flags one, must not put it in the
+# vault, where the guard would then find it inside the gateway's own tokens (ADR-32).
+TOKEN_LIKE_RE = re.compile(
+    r"(?i)(?<![A-Za-z0-9])(?:PERSON|ORG|LOC|CODENAME|ID|IBAN|TRN|CONTACT|AMOUNT|DATE|ENCODED)_\d{1,4}(?!\d)"
+)
 
 
 def mask_text(text: str, spans: list[Span], vault: SessionVault) -> str:

@@ -16,6 +16,7 @@ import pytest
 import respx
 
 from secure_hermes.egress import Finished, TextDelta, ToolCall
+from secure_hermes.masking import TOKEN_RE
 from secure_hermes.portal.app import conversation_session, create_portal_app
 from secure_hermes.sanitizer.pipeline import plausible_span
 from secure_hermes.vault import SessionVault
@@ -730,9 +731,85 @@ async def test_a_signed_in_users_file_tools_run_in_her_folder(client, fakes, nam
     assert "SH-USER" not in sent and "SH-CONV" not in sent  # the markers never leave
 
 
-async def test_a_signed_in_user_cannot_use_the_shared_document_reader(client, fakes):
-    msg, _ = await _scoped_tool_call(client, fakes, "mcp_secure_docs_read_document", {"path": "memo.pdf"})
-    assert "tool_calls" not in msg and "attach the file" in msg["content"]
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("mcp_secure_docs_read_document", {"path": "memo.pdf"}),  # the shared workspace root
+        ("mcp_secure_docs_read_document", {"path": "/Users/someone/Desktop/memo.pdf"}),
+        ("mcp_secure_docs_read_document", {"path": "users/u9f8e7d6c5b4a3f2/memo.pdf"}),
+        ("mcp_secure_docs_read_document", {"path": f"users/{ALICE}/../../uploads/memo.pdf"}),
+        ("mcp_secure_docs_list_documents", {"directory": "users"}),
+        ("mcp_secure_docs_list_documents", {"directory": "."}),
+        ("mcp_secure_docs_list_documents", {}),
+    ],
+)
+async def test_a_signed_in_users_document_reader_stays_in_her_folder(client, fakes, name, args):
+    msg, _ = await _scoped_tool_call(client, fakes, name, args)
+    assert "tool_calls" not in msg and "was refused" in msg["content"] and f"users/{ALICE}/" in msg["content"]
+
+
+@pytest.mark.parametrize(
+    "name, args",
+    [
+        ("mcp_secure_docs_read_document", {"path": f"users/{ALICE}/contacts.md"}),
+        ("mcp_secure_docs_list_documents", {"directory": f"users/{ALICE}"}),
+    ],
+)
+async def test_a_signed_in_user_reads_her_own_documents(client, fakes, name, args):
+    """Scenario test, 2026-12-07: the agent read back a file it had written with read_document;
+    refused outright for signed-in users, the turn ended on the refusal."""
+    msg, _ = await _scoped_tool_call(client, fakes, name, args)
+    assert msg["tool_calls"][0]["function"]["name"] == name
+
+
+def _echo_system_token(messages):
+    """The fake cloud names the first person token of the system prompt, as GPT did when Bob asked."""
+    system = " ".join(m["content"] for m in messages if m["role"] == "system")
+    token = TOKEN_RE.search(system).group(0)
+    return [TextDelta(f"The name is {token}."), Finished("stop", 10, 5)]
+
+
+async def _ask_about_the_home_folder(client, fakes, *, user: str | None, typed: str = "Who is [PERSON_1]?"):
+    _, _, egress = fakes
+    egress.script = _echo_system_token
+    system = "You are Hermes.\nUser home directory: /Users/Khalid Al Shamsi"
+    if user:
+        system = f"[[SH-CONV:{user}-chat-1]]\n[[SH-USER:{user}]]\n{system}"
+    r = await client.post(
+        "/v1/chat/completions",
+        json={"messages": [{"role": "system", "content": system}, {"role": "user", "content": typed}]},
+        headers=headers(),
+    )
+    return r.json()["choices"][0]["message"]["content"]
+
+
+async def test_a_signed_in_user_cannot_read_a_name_from_the_system_prompt(client, fakes):
+    """Scenario test, 2026-12-07: Bob typed "[PERSON_1]" and was told the server account's name,
+    which only Hermes's system prompt held ("User home directory: /Users/<name>")."""
+    answer = await _ask_about_the_home_folder(client, fakes, user=ALICE)
+    assert answer == "The name is [withheld]." and "Khalid" not in answer
+
+
+async def test_a_signed_in_user_still_sees_names_she_wrote(client, fakes):
+    answer = await _ask_about_the_home_folder(client, fakes, user=ALICE, typed="Is Khalid Al Shamsi the owner?")
+    assert answer == "The name is Khalid Al Shamsi."
+
+
+async def test_the_classic_single_user_page_still_sees_system_prompt_names(client, fakes):
+    """Unscoped turns are the operator's own: nothing is withheld from them."""
+    answer = await _ask_about_the_home_folder(client, fakes, user=None)
+    assert answer == "The name is Khalid Al Shamsi."
+
+
+def test_the_user_view_withholds_only_system_only_tokens():
+    vault = SessionVault.new("s")
+    owner, other = vault.token_for("PERSON", "Khalid Al Shamsi"), vault.token_for("PERSON", "Aisha Al Suwaidi")
+    assert vault.user_view() is vault  # nothing withheld: the vault itself
+    vault.system_only = frozenset({owner})
+    view = vault.user_view()
+    assert view.reveal(owner) is None and view.reveal(other) == "Aisha Al Suwaidi"
+    assert vault.reveal(owner) == "Khalid Al Shamsi"  # tool arguments still restore from the vault
+    assert view.type_of(other) == "PERSON"
 
 
 async def test_a_user_marker_written_by_the_user_is_ignored(client, fakes):
