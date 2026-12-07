@@ -129,7 +129,7 @@ async def test_hermes_down_is_reported_in_stream(portal):
     )
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
         r = await c.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]})
-    assert "Hermes unreachable" in r.text
+    assert "Hermes agent is not reachable" in r.text and "Nothing was sent anywhere" in r.text
 
 
 async def test_mode_and_sovereign_reach_hermes_as_system_message(portal):

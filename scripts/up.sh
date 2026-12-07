@@ -6,11 +6,14 @@
 #   scripts/up.sh        (or: make up)      then open http://127.0.0.1:8090 (or the classic page on :8080)
 #   SH_OFFLINE=1 scripts/up.sh (or: make up-offline)   simulated models, no provider keys
 #   SH_NO_WEBUI=1 scripts/up.sh                         without Open WebUI
+#   SH_NO_DEVICE=1 scripts/up.sh                        without the on-device model (Sovereign uses Core42)
 #   scripts/down.sh      (or: make down)
 #
 # Open WebUI runs from its own environment (.venv-webui, `make webui-install`) with its data in
 # var/webui and the settings of deploy/webui/open-webui.env; scripts/webui_setup.py installs the
 # Secure Hermes functions into it at every start.
+# The on-device model (ADR-33) starts when llama-server and models/Qwen3.5-9B-Q4_K_M.gguf are both
+# present: Sovereign turns are then answered on this machine with no external call.
 # Hermes runs from an isolated HERMES_HOME (var/hermes-api-home); your ~/.hermes is untouched.
 # A gateway that is already running is reused. Logs and pid files go to var/.
 set -euo pipefail
@@ -28,12 +31,25 @@ wait_for() {  # url, name, seconds
   echo "  $2 did not become ready; see var/*.log"; exit 1
 }
 
+# 0. On-device model for strict Sovereign turns (ADR-33), when it can run here
+DEVICE_URL=""
+DEVICE_FILE="${SH_DEVICE_MODEL_FILE:-models/Qwen3.5-9B-Q4_K_M.gguf}"
+if [ "${SH_NO_DEVICE:-}" = "1" ]; then
+  echo "on-device model skipped (SH_NO_DEVICE=1): Sovereign turns use Core42"
+elif ! command -v "${LLAMA_SERVER:-llama-server}" >/dev/null || [ ! -f "$DEVICE_FILE" ]; then
+  echo "on-device model not available (llama-server or $DEVICE_FILE missing): Sovereign turns use Core42"
+else
+  scripts/device_model.sh start
+  DEVICE_URL="http://127.0.0.1:${SH_DEVICE_PORT:-8089}/v1"
+fi
+
 # 1. Gateway
 if curl -sf http://127.0.0.1:8787/healthz >/dev/null 2>&1; then
   echo "gateway already running on :8787 (reused)"
 else
   echo "starting gateway on :8787 (loading GLiNER takes ~20 s)"
-  SH_DB_PATH=var/dev.db nohup .venv/bin/secure-hermes > var/gateway.log 2>&1 &
+  SH_DB_PATH=var/dev.db SH_DEVICE_MODEL_URL="${DEVICE_URL:-$(env_get SH_DEVICE_MODEL_URL)}" \
+    nohup .venv/bin/secure-hermes > var/gateway.log 2>&1 &
   echo $! > var/run/gateway.pid
 fi
 wait_for http://127.0.0.1:8787/readyz gateway 90
@@ -99,4 +115,5 @@ fi
 echo
 [ -n "$WEBUI" ] && echo "Secure Hermes is up:  $WEBUI   (sign in as $(env_get SH_WEBUI_ADMIN_EMAIL); password in .env)"
 echo "Classic page:         http://127.0.0.1:8080"
+[ -n "$DEVICE_URL" ] && echo "On-device model:      $DEVICE_URL (Sovereign turns stay on this machine)"
 echo "Stop with:            scripts/down.sh   (or make down)"

@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: clean-room setup models hermes-install webui-install webui-setup demo-files up up-offline adversarial down test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
+.PHONY: clean-room setup models hermes-install webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -23,7 +23,7 @@ webui-install:    ## install Open WebUI 0.13.5, the multi-user front end (ADR-32
 webui-setup:      ## re-install the Secure Hermes functions and models into a running Open WebUI
 	$(PY) scripts/webui_setup.py
 
-up:               ## start gateway + Hermes API server + portal + Open WebUI, then open http://127.0.0.1:8090
+up:               ## start the on-device model (if present) + gateway + Hermes API server + portal + Open WebUI; open http://127.0.0.1:8090
 	scripts/up.sh
 
 up-offline:       ## the same stack with SIMULATED models (no Core42 / Foundry keys needed; see secure_hermes/offline.py)
@@ -31,6 +31,9 @@ up-offline:       ## the same stack with SIMULATED models (no Core42 / Foundry k
 
 down:             ## stop what `make up` started
 	scripts/down.sh
+
+device-model:     ## start only the on-device model for strict Sovereign turns (ADR-33; llama.cpp + models/Qwen3.5-9B-Q4_K_M.gguf)
+	scripts/device_model.sh start
 
 demo-files:       ## synthetic sample files for the demo (labelled Word, spreadsheet, CSV, scan, photo, Arabic) in var/demo
 	$(PY) scripts/demo_files.py
@@ -73,7 +76,7 @@ e2e-artifacts:    ## files in (uploads, agent reads, inline image) and out (agen
 	$(PY) scripts/e2e_artifacts.py --concurrency 1
 	$(PY) scripts/e2e_artifacts.py --concurrency 3 --skip inline-image
 
-scenarios:        ## multi-user scenarios via the portal's service API: hidden content, multi-turn, encodings, agent folders, cross-user, outages, the Open WebUI pipe (needs `make up`; ~15 min)
+scenarios:        ## multi-user scenarios via the portal's service API: hidden content, multi-turn, encodings, agent folders, cross-user, outages, the Open WebUI pipe (needs `make up`; ~2 min)
 	$(PY) scripts/scenarios.py --concurrency 4
 
 clean-room:       ## install from a clean copy into an empty folder, then lint and test there (log in results/)

@@ -1,17 +1,21 @@
 flowchart LR
     subgraph ORG["Trust boundary: organisation host (one laptop in this build)"]
-        U([User, browser]) -- "I1 HTTP + SSE<br/>chat id per conversation" --> P["sh-portal :8080<br/>AIN Assistant UI/UX<br/>chat · files · thinking · trace · Library<br/>holds the Hermes and runtime keys<br/>no provider key (ADR-29)"]
-        P -- "I3 OpenAI Chat Completions<br/>system prompt carries [[SH-CONV:id]]" --> H["Hermes Agent v0.14 API server :8642<br/>(or Hermes CLI / web UI)<br/>isolated HERMES_HOME · file tools on<br/>terminal, web, code execution off"]
+        W([Users, browser]) -- "I1 sign-in · chats per user" --> OW["Open WebUI :8090 (ADR-32)<br/>accounts · roles · chats<br/>Secure Hermes pipe + Sovereign toggle<br/>every other model route off<br/>no provider key"]
+        OW -- "service API: user + chat<br/>service key" --> P
+        U([User, browser]) -- "I1 HTTP + SSE<br/>classic single-user page" --> P["sh-portal :8080<br/>classic page + service API<br/>sessions per user and chat<br/>holds the Hermes and runtime keys<br/>no provider key (ADR-29)"]
+        P -- "I3 OpenAI Chat Completions<br/>system prompt carries [[SH-CONV:id]]<br/>and [[SH-USER:id]]" --> H["Hermes Agent v0.14 API server :8642<br/>(or Hermes CLI / web UI)<br/>isolated HERMES_HOME · file tools on<br/>terminal, web, code execution off"]
         P -- "I2 upload: POST /v1/documents" --> DOCS
         P -. "receipts (content-free + masked text that left)<br/>thinking (restored reasoning)<br/>own sessions only" .-> GW
         H -- "I4 main calls: /v1 ?sh_session=RUNTIME<br/>auxiliary calls (vision, compression, titles…):<br/>/s/RUNTIME/v1 · Bearer runtime key" --> GW
         H -- "MCP stdio: read_document" --> MCP["MCP secure_docs<br/>checks the path, reads the bytes<br/>var/uploads, var/workspace<br/>(SH_DOC_ROOTS to widen)<br/>no provider key"]
         MCP -- "I2 POST /v1/documents<br/>runtime key (ADR-29)" --> DOCS
-        H -- "write_file · patch · read_file<br/>(paths confined by the gateway)" --> WS[("var/workspace<br/>files Hermes writes:<br/>Markdown · CSV · HTML · JSON<br/>purged after 30 days")]
+        H -- "write_file · patch · read_file<br/>(paths confined by the gateway)" --> WS[("var/workspace<br/>files Hermes writes:<br/>Markdown · CSV · HTML · JSON<br/>users/id/ per signed-in user<br/>purged after 30 days")]
         WS -. "Library" .-> P
-        OP([Operator]) -. "admin key:<br/>kill-switch reset" .-> GW
+        OP([Operator, Prometheus,<br/>SIEM forwarder]) -. "admin key: kill-switch reset,<br/>audit export · /metrics (ADR-34)" .-> GW
+        DEV["On-device model :8089 (ADR-33)<br/>llama.cpp · Qwen3.5-9B Q4<br/>Sovereign turns only"]
         subgraph GW["Secure Hermes gateway: one FastAPI process (ADR-8)"]
             SES["sessions.py<br/>session = key owner + runtime + chat"]
+            ADM["admission.py<br/>32 in flight · 120 calls/min/user<br/>429 + Retry-After"]
             SM["gateway.py<br/>request state machine<br/>tool authorisation · kill switch"]
             DOCS["attachments/ (sh-docs)<br/>PDF · Office · e-mail · DB · archives<br/>labels · LibreOffice · Whisper"]
             SAN["sanitizer/<br/>rules · money cells · dictionaries<br/>Arabic names · GLiNER (CPU)"]
@@ -22,7 +26,7 @@ flowchart LR
             R["restore.py<br/>tokens · calc · streaming"]
             A[("audit.py: SQLite<br/>content-free, hash chain")]
             RET["retention.py<br/>vaults + uploads 24 h<br/>audit 30 d"]
-            SES --> SM
+            SES --> ADM --> SM
             SM --> DOCS
             SM --> SAN --> POL
             SAN <--> V
@@ -44,5 +48,6 @@ flowchart LR
     SAN -- "I6 HTTPS api-key" --> L1
     DOCS -- "images, scans, frames<br/>(through the local-model client)" --> L1
     SM -- "local-only lane" --> L2
+    SM -- "Sovereign turns:<br/>no external call" --> DEV
     EG -- "I7 HTTPS api-key<br/>masked payload + contract" --> P1
     EG -. "fallback" .-> P2

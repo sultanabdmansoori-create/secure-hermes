@@ -494,7 +494,11 @@ async def _hermes_events(http: httpx.AsyncClient, cfg: PortalSettings, messages:
                 for out in _translate(event, data):
                     yield out
     except httpx.HTTPError as exc:
-        yield {"error": f"Hermes unreachable: {type(exc).__name__}"}
+        # Said to the user as it is: nothing left, and what to do (scenario test, 2026-12-07).
+        yield {
+            "error": f"The Hermes agent is not reachable ({type(exc).__name__}). Nothing was sent anywhere; "
+            "try again in a moment."
+        }
 
 
 class _ThinkingFeed:

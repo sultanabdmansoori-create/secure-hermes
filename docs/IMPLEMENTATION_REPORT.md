@@ -89,7 +89,7 @@ Modified, Simulated and Not implemented. The requirements:
 
 ## 2.2 Deviations and justifications
 
-Twenty-six implementation decisions (ADR-6 to ADR-31) are recorded with the alternative, the
+Twenty-nine implementation decisions (ADR-6 to ADR-34) are recorded with the alternative, the
 reason, the evidence that prompted them and the trade-off accepted. The ones that change what
 the architecture promised:
 
@@ -112,6 +112,9 @@ the architecture promised:
 | 29 | Provider keys only in the gateway process: the document reader posts files to the gateway with the runtime key, the portal reads only its own settings, image reading uses the one Core42 client | The second review found both processes loading the whole `.env` | One local HTTP hop per file read |
 | 30 | Offline mode: Core42 and Foundry simulated by deterministic stand-ins, labelled everywhere | Evaluators without keys could only run the tests | Answers are not real; no evaluation uses it |
 | 31 | Hardening from the adversarial test: typed 400s for malformed bodies, the input cap before masking on both lanes, evasive layouts in the rules, no silent file drop, CSRF check and CSP | The attack battery found three 500s, an uncapped path and two e-mail layouts that reached the cloud model | Contrived prose can be over-masked; homoglyph names rely on GLiNER |
+| 32 | **Open WebUI** as the multi-user interface, in front of the portal's service API; sessions, receipts and thinking per user and chat; each user's agent confined to `users/<id>/`; fixes from the scenario test (typed placeholders, spelled-out digits, system-prompt values withheld from signed-in users) | The architecture's portal is multi-user with login (§E); the redesign brief named Open WebUI; the scenario test found a kill-switch trip any user could cause, spelled-out IDs leaking and the server account's name disclosed | Open WebUI's chat history is plaintext and outside the purge; local accounts, not SSO; one shared Hermes runtime |
+| 33 | **On-device Sovereign lane**: Qwen3.5-9B (4-bit) on llama.cpp answers turns marked Sovereign, with no Core42 call | "Strict sovereign mode: 0 external connections" was not true while Core42 was the local lane | The level of a Sovereign turn is not judged by a model; about 8 GB of memory; uploads on the classic page still use Core42 vision |
+| 34 | **Admission control** (32 in flight, 120 model calls per minute per user, 429 with Retry-After), Prometheus **metrics**, and a **SIEM export** of the audit chain | §G's admission rule and §K's monitoring were absent | Limits per process; no alert rules or dashboards shipped |
 
 The input cap per model call was raised from the architecture's 8,000 tokens to 24,000 with
 attachments (ADR-17): Hermes's own prompt and tools take about 2,000 tokens per call, and a
@@ -127,8 +130,8 @@ later. DECISIONS.md lists every parameter with its reason.
 | Image pixel redaction (EgoBlur, OWLv2, PaddleOCR boxes) | The cloud model reasons from a description, never the image | Pixels never reach the cloud model; visual elements raise the level |
 | Network egress firewall and managed Hermes config | A user who edits Hermes's config could bypass the gateway on this laptop | All model and auxiliary calls pinned; provider keys unset in Hermes's environment |
 | ClamAV and a gVisor sandbox for attachments | A parser exploit would run in the process that holds the provider key | Size, page, member, depth and entity limits; executables refused; macros never run |
-| OIDC login, per-user Hermes runtimes | Single user on localhost | Keys never reach the browser |
-| Observability stack, alerts | No dashboards or paging | Per-request states and timings in the audit DB; the portal's trace |
+| SSO (Keycloak/OIDC), per-user Hermes runtimes | Open WebUI's local accounts; users share one Hermes runtime | Per-user gateway sessions and folders (ADR-32); keys never reach the browser |
+| Dashboards, tracing, alert rules | No paging | Prometheus metrics for every §K alert input, a SIEM export of the audit chain (ADR-34) |
 | Signed releases, canary, MLflow gates | Gates are run by hand | Evaluation scripts and committed results; CI runs lint and tests |
 | Strict-profile generalisation and the Secret residual-risk check | Sensitive turns are masked like Confidential ones | Secret never goes to the cloud model; it goes to the local lane (Core42, the stand-in, ADR-6) |
 | The 1,000-request frozen set with blind reviewers | Results come from synthetic templates | Two held-out seeds, a labelled level set, 22 file formats, end-to-end runs |
@@ -355,6 +358,7 @@ in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 | Level evaluation | A refused classification left the follow-up to be judged on its own words | ADR-27 |
 | Second independent review | Provider keys loaded by the document reader and the portal; no way to run without provider keys | ADR-29; offline mode with simulated models (ADR-30) |
 | Adversarial test | Three 500s on malformed bodies; oversized input uncapped on the local lane; fullwidth and "[at] / [dot]" e-mail addresses reached the cloud model; files beyond ten dropped; no CSRF protection or CSP on the portal | ADR-31 (every attack passes after the fixes) |
+| Multi-user scenario test | A user typing "[PERSON_1]" twice tripped the kill switch for everyone; IDs spelled out digit by digit in English and Arabic reached the cloud model; a signed-in user was told the server account's name from Hermes's system prompt; a user's agent could not read back its own files | ADR-32 (36 / 36 scored scenarios, 0 leaks after the fixes) |
 
 ## 5.4 Interpretation and limitations
 
@@ -456,8 +460,9 @@ with a wrong check digit.
 
 # 8. Limitations and future improvements
 
-1. **An on-prem local model** (vLLM + Qwen3.5-9B, ADR-6 swap path) to restore "content never
-   leaves" for the local lane. Then re-run gates G3 and G6.
+1. **An on-prem local model for every local-lane step** (vLLM + Qwen3.5-9B, ADR-6 swap path).
+   Sovereign turns already run on the device (ADR-33); classification, span detection and image
+   reading still use Core42. Then re-run gates G3 and G6.
 2. **Image redaction** (OCR boxes, faces, logos, stamps) so the cloud model can reason over
    redacted images, not only descriptions (FR2).
 3. **A network egress pin:** sh-egress in its own network namespace with the only provider
@@ -466,15 +471,20 @@ with a wrong check digit.
 5. **A frozen evaluation set** of 1,000 realistic requests with two blind reviewers, precision
    measurement and level labels from data owners.
 6. **Provider diversity:** Claude as a second vendor when available on the resource.
-7. **A production portal:** OIDC, per-user Hermes runtimes and per-conversation workspaces. Or the
+7. **A production front end:** SSO for Open WebUI (OIDC through Keycloak), per-user Hermes
+   runtimes, and Open WebUI's chat history encrypted and purged with the rest (NFR7). Or the
    gateway as a model provider inside the AIN platform itself.
-8. **Operations:** OpenTelemetry traces, the §K alerts, signed release manifests and the G1–G8
-   gates in CI.
+8. **Operations:** OpenTelemetry traces, Alertmanager rules and dashboards over the metrics that
+   exist (ADR-34), signed release manifests and the G1–G8 gates in CI.
 9. **Arabic quality:** a dedicated Arabic OCR model for small scanned text, and the agreement
    rewrite pass around restored names.
 10. **A larger adversarial corpus:** confusable-character folding in the rules (a Cyrillic "а" in a
     name is caught only by GLiNER today), HTML entities, right-to-left overrides, and fuzzing of
     the file parsers.
+11. **Hidden document parts:** read Word comments and tracked changes, document properties, Excel
+    comments, PDF metadata and annotations, and EXIF, so they can be masked and shown to the cloud
+    model rather than dropped; and descriptions that identify a person without naming them (the
+    scenario test's inference family) need a model-based check.
 
 # 9. Individual contributions
 

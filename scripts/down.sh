@@ -8,3 +8,5 @@ for name in webui portal hermes gateway; do
   if kill "$pid" 2>/dev/null; then echo "stopped $name (pid $pid)"; fi
   rm -f "$f"
 done
+[ -f var/run/device-model.pid ] && scripts/device_model.sh stop
+exit 0

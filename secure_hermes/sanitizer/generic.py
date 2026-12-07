@@ -10,6 +10,10 @@ rest of the session: in the portal on 2026-11-09 every "user" in the agent's ins
 A word in this list is not a name *on its own*. It is still masked inside a longer name ("Oryx
 Gate Facilities" keeps "Facilities"), rules and organisation dictionaries are not affected, and
 the egress guard's vault match is unchanged. Keep entries generic; review additions like code.
+
+Pronouns were added after the on-device test (2026-12-07): the classifier labelled the "You" of
+"You are a helpful assistant" as a name, and the system prompt went out as "[PERSON_1] are a
+helpful assistant".
 """
 
 from __future__ import annotations
@@ -38,6 +42,8 @@ project projects programme program operation operations package packages phase p
 host home directory folder workspace system systems platform portal server service services agent
 assistant model models tool tools skill skills session sessions conversation conversations
 country city region location address site
+you your yours yourself yourselves he him his she her hers they them their theirs we us our ours
+it its me my mine myself i someone somebody anyone anybody everyone everybody nobody
 """.split()
 )
 

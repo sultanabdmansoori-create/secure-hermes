@@ -64,9 +64,11 @@ Final build, 12 November 2026, real models end to end, synthetic bilingual data
 | About 2 GB of disk | GLiNER (`urchade/gliner_multi_pii-v1`) and Whisper `small`, on CPU | downloaded once (below) |
 | **Hermes Agent v0.14.0** at the pinned commit, and git | `make up`, `make hermes-chat`, `make hermes-ui` | `make hermes-install` |
 | LibreOffice, ffmpeg, Tesseract with Arabic | legacy Office/OpenDocument/RTF, audio/video, OCR fallback | macOS: `brew install --cask libreoffice && brew install ffmpeg tesseract tesseract-lang`; Ubuntu: `sudo apt install libreoffice-core ffmpeg tesseract-ocr tesseract-ocr-ara` |
+| Open WebUI 0.13.5 (optional) | the multi-user interface on :8090 | `make webui-install` (its own environment, `.venv-webui`) |
+| llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional) | strict Sovereign turns answered on this machine (ADR-33) | macOS: `brew install llama.cpp`; put the GGUF file in `models/` |
 | Docker (optional) | the gateway container | — |
 
-No GPU is needed. Without the two API keys the gateway refuses to start, unless it runs in
+No GPU is needed (the optional on-device model uses Apple silicon's GPU through Metal). Without the two API keys the gateway refuses to start, unless it runs in
 **offline mode** with simulated models (below); the offline tests need no keys either.
 
 ## Quick start without provider keys (offline mode)
@@ -161,7 +163,7 @@ Behaviour that reviewers should be able to read lives in versioned files:
 make up
 ```
 
-This starts four processes and prints when each is ready (about a minute; GLiNER and Open
+This starts up to five processes and prints when each is ready (about a minute; GLiNER and Open
 WebUI's first start take most of it):
 
 | Process | Port | Role |
@@ -169,7 +171,8 @@ WebUI's first start take most of it):
 | Gateway | :8787 | The privacy gateway |
 | Hermes Agent API server | :8642 | Isolated `HERMES_HOME` under `var/`; your `~/.hermes` is untouched |
 | Portal | :8080 | The classic single-user page, and the API Open WebUI calls (with the service key) |
-| Open WebUI | :8090 | The multi-user interface (ADR-32); its data in `var/webui` |
+| Open WebUI | :8090 | The multi-user interface (ADR-32); its data in `var/webui`. Skipped if not installed, or with `SH_NO_WEBUI=1` |
+| On-device model (llama-server) | :8089 | Qwen3.5-9B for Sovereign turns (ADR-33). Started when llama.cpp and the model file are present; `SH_NO_DEVICE=1` skips it |
 
 #### Open WebUI (multi-user)
 
@@ -186,7 +189,7 @@ see anyone else's chats, files or privacy receipts; the admin cannot open users'
 | **Thinking** | The model's reasoning, restored on this machine, in Open WebUI's thinking panel; each tool step shows as a status |
 | **Attachments** | Files and images are read and masked on this machine by the gateway's document service (every type in the table below), not by Open WebUI |
 | **Files the agent writes** | Attached to the answer for download, and kept in the user's folder (`var/workspace/users/<id>/`) |
-| **Sovereign** (shield in the message box) | The turn is answered on the local lane only; nothing goes to the cloud model |
+| **Sovereign** (shield in the message box) | The turn is answered on the local lane only; nothing goes to the cloud model. With the on-device model running, nothing leaves this machine at all: the status line says "on this device only" |
 | Titles, tags, follow-up suggestions | Made on this machine without any model call, so nothing about a chat leaves for them |
 
 `make up` installs the two functions from `secure_hermes/webui/` and sets up the models every
@@ -206,7 +209,7 @@ Open **http://127.0.0.1:8080**. The interface follows the AIN Agentic Platform's
 | **Thinking** | The model's reasoning, restored on this machine, and each Hermes tool step (ADR-21) |
 | **How was this built?** | For every model call: the level and why, what was masked, and **exactly what the cloud model saw** |
 | **Output files** | Ask for a file ("save a brief as brief.md"); Hermes writes it into `var/workspace`, a link appears, and the **Library** lists it |
-| **Sovereign** | Answered on the local lane only (Core42 in this build); nothing goes to the cloud model |
+| **Sovereign** | Answered on the local lane only; nothing goes to the cloud model. With the on-device model running (`make up` starts it when it can), nothing leaves the machine: Core42 is not called, Qwen3.5-9B on llama.cpp answers, and the receipt names `local:device:qwen3.5-9b` (ADR-33); otherwise Core42 answers |
 | **Temporary** | The chat is not saved (others are kept in this browser only) |
 | **ع / ◐** | Arabic interface (right to left) and light/dark theme |
 
@@ -266,11 +269,34 @@ curl -s http://127.0.0.1:8787/v1/chat/completions \
 The response headers say which lane answered (`x-sh-lane: cloud|local`) and the level
 (`x-sh-level`).
 
+### Strict Sovereign mode (on-device model)
+
+Needs llama.cpp (`brew install llama.cpp`) and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB). `make up`
+starts it when both are present; on its own, `scripts/device_model.sh` (or `make device-model`)
+starts llama-server on 127.0.0.1:8089 with every layer on the GPU, thinking off and 40,960 tokens
+per request, and `scripts/device_model.sh stop` stops it. The gateway uses it when
+`SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1` is set (`make up` sets it; optionally
+`SH_DEVICE_MODEL_NAME`, default `qwen3.5-9b`). Sovereign turns are then classified by rules,
+dictionaries and GLiNER only and answered on this machine; `/readyz` shows `"device_model"`.
+Without it, Sovereign uses Core42 as before. Not yet covered: images uploaded with the classic
+page's "+ Files & sources" are still read by Core42, and Hermes's auxiliary calls (titles,
+compression) carry no Sovereign marker.
+
+### Monitoring and audit export
+
+`curl http://127.0.0.1:8787/metrics` gives Prometheus metrics (content-free: requests by lane,
+level and decision, refusals, admission, guard hits, kill switch, latency, cloud cost; scrape on
+loopback). `curl -H "Authorization: Bearer <SH_ADMIN_KEYS>"
+"http://127.0.0.1:8787/admin/audit/export?since=0&limit=1000"` gives the audit chain as NDJSON.
+`.venv/bin/python scripts/siem_export.py` polls it every 30 s into `var/siem/audit.jsonl` for a log
+forwarder (`--once --out -` for one pass to stdout); a `siem_export.chain_broken` line means an
+audit row was altered (ADR-34).
+
 ### Deployment options
 
 | Option | Command | What runs where |
 |---|---|---|
-| Whole stack on one host (tested) | `make up` | Gateway, Hermes API server and portal as host processes; state under `var/` |
+| Whole stack on one host (tested) | `make up` | Gateway, Hermes API server, portal, Open WebUI and the on-device model as host processes; state under `var/` |
 | Gateway in a container | `make docker` | The gateway (GLiNER and Whisper baked in, offline, non-root, read-only root file system) on 127.0.0.1:8787, reading `.env`. Hermes and the portal then run on the host against it (`make hermes-chat`, or the portal with `SH_GATEWAY_URL`) |
 
 The gateway is the component that holds the provider keys and does all the masking, so it is the
@@ -320,6 +346,10 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 | Confidential and Sensitive turns answered locally, Open turns still on the cloud lane | Kill switch tripped automatically (two severe guard hits in an hour). It reroutes only masked-egress turns; Open turns hold nothing to protect and still go to the cloud model unmasked, through the guard | Reset with the operator key: `curl -X POST -H "Authorization: Bearer <SH_ADMIN_KEYS>" http://127.0.0.1:8787/admin/kill-switch/reset`, or a gateway restart |
 | `403 SH_FORBIDDEN` on the kill-switch reset | A runtime key was used | Use the operator key (`SH_ADMIN_KEYS`) |
 | `503 SH_LOCAL_ONLY_UNAVAILABLE` | The turn must stay local and Core42 is down | Retry when Core42 is back; nothing was sent anywhere |
+| `503 SH_LOCAL_ONLY_UNAVAILABLE` on a Sovereign turn; `/readyz` `"device_model": false` | The on-device model is not running or is still loading | `scripts/device_model.sh` (or `… status`); nothing was sent anywhere, and the gateway never falls back to Core42 |
+| `429 SH_BUSY` | More than 32 requests in progress at once (`admission.max_in_flight`) | Retry after the `Retry-After` seconds (Hermes's client does); raise the cap in `policy.json` if the host can take it |
+| `429 SH_RATE_LIMITED` | Over 120 model calls in a minute for one key and user (`admission.per_principal_per_minute`) | Wait the `Retry-After` seconds; an agent turn makes up to 9 calls |
+| An answer shows `[withheld]` | The model wrote a placeholder this user may not see: one from another chat, or (for a signed-in user) a value only Hermes's system prompt holds, such as the server account's name (ADR-32) | Expected; write the value yourself if it is yours |
 | A defence or security request is answered locally at "Confidential" | Core42's content filter refused to classify it; the gateway failed closed (ADR-27) | Expected with the stand-in |
 | An attachment says "needs LibreOffice" / "needs ffmpeg" | The local converter is not installed | See Requirements |
 | `413 SH_INPUT_TOO_LARGE` | Payload over `max_input_tokens` (24,000) | Start a new chat, attach less, or raise the cap in `policy.json` |
@@ -347,7 +377,7 @@ config/               policy, model routes, dictionaries, allowlist (versioned b
 deploy/hermes/        Hermes Agent configuration pinned to the gateway
 deploy/webui/         Open WebUI settings (everything off but the Secure Hermes function)
 tests/                unit, integration, property, failure and live tests
-scripts/              up/down, Hermes install, Open WebUI setup, evaluations, stress, scenarios, files in and out, load, smoke, demo files
+scripts/              up/down, Hermes install, Open WebUI setup, on-device model, SIEM export, evaluations, stress, scenarios, files in and out, load, smoke, demo files
 eval/                 the labelled level set
 experiments/          §L experiments and the synthetic dataset generator
 results/              evaluation outputs referenced by docs/EVALUATION.md

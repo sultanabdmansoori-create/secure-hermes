@@ -373,3 +373,13 @@ def test_numbers_spelled_out_digit_by_digit_are_identifiers(text, value, span_ty
 )
 def test_short_runs_of_number_words_are_prose(text):
     assert not [s for s in detect_rules(text) if s.type in ("ID", "CONTACT")]
+
+
+@pytest.mark.parametrize("word", ["You", "They", "Her", "Everyone", "Your"])
+def test_a_pronoun_is_not_a_name(word):
+    """The classifier labelled "You" in "You are a helpful assistant" as a person (2026-12-07)."""
+    assert not plausible_span(word, "PERSON")
+
+
+def test_a_name_that_holds_a_pronoun_is_still_a_name():
+    assert plausible_span("Her Majesty Trading", "ORG")
