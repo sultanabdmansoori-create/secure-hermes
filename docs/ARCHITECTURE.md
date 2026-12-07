@@ -24,7 +24,9 @@ flowchart LR
         H -- "I4 main calls: /v1 ?sh_session=RUNTIME<br/>auxiliary calls (vision, compression, titles…):<br/>/s/RUNTIME/v1 · Bearer runtime key" --> GW
         H -- "MCP stdio: read_document" --> MCP["MCP secure_docs<br/>checks the path, reads the bytes<br/>var/uploads, var/workspace<br/>(SH_DOC_ROOTS to widen)<br/>no provider key"]
         MCP -- "I2 POST /v1/documents<br/>runtime key (ADR-29)" --> DOCS
-        H -- "write_file · patch · read_file<br/>(paths confined by the gateway)" --> WS[("var/workspace<br/>files Hermes writes:<br/>Markdown · CSV · HTML · JSON<br/>users/id/ per signed-in user<br/>purged after 30 days")]
+        H -- "write_file · patch · read_file<br/>(paths confined by the gateway)" --> WS[("var/workspace<br/>files Hermes writes:<br/>Markdown · CSV · HTML · JSON<br/>Word · PDF · Excel · PowerPoint<br/>users/id/ per signed-in user<br/>purged after 30 days")]
+        H -- "MCP stdio: make_file<br/>(arguments restored, paths<br/>confined by the gateway)" --> MF["MCP secure_files (ADR-35)<br/>renders docx · pdf · xlsx · pptx · html<br/>LibreOffice headless, no network<br/>no terminal, no code execution"]
+        MF --> WS
         WS -. "Library" .-> P
         OP([Operator, Prometheus,<br/>SIEM forwarder]) -. "admin key: kill-switch reset,<br/>audit export · /metrics (ADR-34)" .-> GW
         DEV["On-device model :8089 (ADR-33)<br/>llama.cpp · Qwen3.5-9B Q4<br/>Sovereign turns only"]
@@ -140,6 +142,7 @@ sequenceDiagram
 |---|---|---|
 | `secure_hermes/webui/` | The Open WebUI functions: the Secure Hermes pipe (models, status line, privacy receipt, thinking, files) and the Sovereign toggle (ADR-32) | 650 |
 | `secure_hermes/portal/` | Web app (`static/`: HTML, CSS, JS) and backend-for-frontend: chat, attachments, thinking and tool steps, trace, Library; the service API per user and chat; same-origin check and CSP (ADR-16, ADR-21, ADR-31, ADR-32) | 650 (+ the page) |
+| `secure_hermes/artifacts/` | `make_file`: a spec (Markdown, blocks, slides, sheets or a source file) rendered as Word, PDF (via LibreOffice), Excel (formula allowlist, computed values), PowerPoint, HTML, CSV, Markdown, JSON or text; the MCP server and its path checks (ADR-35) | 1,500 |
 | `secure_hermes/attachments/` | Document service: type detection, extractors, labels, local vision, LibreOffice/ffmpeg/Whisper; the MCP reader, which posts files to the gateway (ADR-17, ADR-29) | 2,010 |
 | `secure_hermes/sanitizer/` | Segmentation, rules (checksums, money cells, Arabic names, evasive layouts), dictionaries, NER, plausibility filter, pipeline | 1,350 |
 | `secure_hermes/gateway.py` | State machine (`prepare` in named steps), guard loop, kill switch, tool authorisation and per-user folders, lanes, the cloud stream (`_CloudStream`), receipts, thinking | 1,030 |
@@ -155,8 +158,8 @@ sequenceDiagram
 | `secure_hermes/masking.py`, `restore.py` | Tokens, rank tags, restoration, `<calc:>` | 480 |
 | `secure_hermes/policy.py`, `audit.py`, `config.py`, `retention.py`, `textnorm.py`, `levels.py` | Policy, persistence, configuration, retention, normalisation | 780 |
 
-Total: about 9,600 lines of Python in the package (plus the portal's page), 5,400 lines of tests
-and 6,300 lines of evaluation, stress, adversarial, scenario, end-to-end, load and operations scripts, all
+Total: about 11,300 lines of Python in the package (plus the portal's page), 6,200 lines of tests
+and 6,500 lines of evaluation, stress, adversarial, scenario, end-to-end, load and operations scripts, all
 formatted with `ruff format`. Every public module, class and function has a docstring, and no
 function exceeds a cyclomatic complexity of 15 (both enforced by ruff in CI). The HTTP layer is split into route groups (`app.py`: health, sessions,
 documents, operator, chat) and the sanitizer into one method per step of §D (detect, floors,

@@ -27,7 +27,7 @@ Hermes Production Architecture* (25 Oct 2026).
 | [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every required artifact and rubric criterion mapped to its file |
 | [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The implementation report (9 sections), also as `docs/Secure_Hermes_Implementation_Report.docx` |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-34): what changed, why, what it costs |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-35): what changed, why, what it costs |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: components and trust boundary, state machine, sequence, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | Contribution and AI-usage declaration |
@@ -67,6 +67,17 @@ admission control; ADR-32 to ADR-34), on the same laptop and models
 | Files in (22 formats) and out, through the agent | **21 / 22** sequential, **20 / 21** at concurrency 3, **0 leaks** (the miss: Foundry's filter refused the prompt-injection document) |
 | Automated tests | **449 offline + 3 live**; lint clean |
 
+Files and attachments build, 7–8 December 2026 (Word, PDF, Excel, PowerPoint and HTML made by the
+agent, Anthropic's skills; ADR-35), on the same laptop ([EVALUATION.md §0](docs/EVALUATION.md)):
+
+| Measure | Result |
+|---|---|
+| Multi-user scenario test, now with an attachment sent through Open WebUI's pipe | **37 / 37**, **0 leaks** |
+| Files in and out, with all five office formats and an Arabic workbook made by the agent | **30 / 31** sequential, **29 / 30** at concurrency 3, **0 leaks**, 27 made files opened and checked each run (the miss: Foundry's filter refused the prompt-injection document) |
+| Adversarial test; stress test | **64 / 64**; **12 / 12** sequential and **36 / 36** at concurrency 4, **0 leaks** |
+| Open WebUI in the browser | a Word memo attached, a deck, a PDF and an Arabic workbook with computed `SUM` made from it; another user gets 404 on those files |
+| Automated tests | **719 offline** (570 tests and a check of every result file for keys and local paths); lint clean |
+
 ## Requirements
 
 | Need | For | Install |
@@ -76,7 +87,7 @@ admission control; ADR-32 to ADR-34), on the same laptop and models
 | An **Azure AI Foundry** resource with `gpt-6.1-sol` and `gpt-5.6-sol` deployments | the cloud lane; not needed in offline mode | — |
 | About 2 GB of disk | GLiNER (`urchade/gliner_multi_pii-v1`) and Whisper `small`, on CPU | downloaded once (below) |
 | **Hermes Agent v0.14.0** at the pinned commit, and git | `make up`, `make hermes-chat`, `make hermes-ui` | `make hermes-install` |
-| LibreOffice, ffmpeg, Tesseract with Arabic | legacy Office/OpenDocument/RTF, audio/video, OCR fallback | macOS: `brew install --cask libreoffice && brew install ffmpeg tesseract tesseract-lang`; Ubuntu: `sudo apt install libreoffice-core ffmpeg tesseract-ocr tesseract-ocr-ara` |
+| LibreOffice, ffmpeg, Tesseract with Arabic | legacy Office/OpenDocument/RTF, audio/video, OCR fallback; PDFs and computed formulas in files the agent makes | macOS: `brew install --cask libreoffice && brew install ffmpeg tesseract tesseract-lang`; Ubuntu: `sudo apt install libreoffice-core ffmpeg tesseract-ocr tesseract-ocr-ara` |
 | Open WebUI 0.13.5 (optional) | the multi-user interface on :8090 | `make webui-install` (its own environment, `.venv-webui`) |
 | llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional) | strict Sovereign turns answered on this machine (ADR-33) | macOS: `brew install llama.cpp`; put the GGUF file in `models/` |
 | Docker (optional) | the gateway container | — |
@@ -132,6 +143,18 @@ make webui-install
 This installs Open WebUI 0.13.5 into its own environment, `.venv-webui` (about 1.5 GB; it is
 kept apart from the gateway's pinned dependencies). Without it, `make up` serves only the
 classic single-user page.
+
+```bash
+make skills
+```
+
+This installs the agent's skills into `var/skills`: docx, pdf, pptx, xlsx, theme-factory,
+frontend-design, doc-coauthoring and internal-comms from
+[anthropics/skills](https://github.com/anthropics/skills) at a pinned commit (Apache-2.0 at that
+commit; `var/skills/THIRD_PARTY_NOTICES.md`), and Secure Hermes's own `secure-files` skill. `make up`
+runs it once if `var/skills` is missing. LibreOffice (`brew install --cask libreoffice`) is needed
+for Arabic PDFs and for spreadsheets whose formulas are computed when the file is made; without
+it, PDFs are simpler and Excel computes the formulas on opening.
 
 Fetch the NER and speech models once (the gateway then runs with `HF_HUB_OFFLINE=1`):
 
@@ -251,6 +274,26 @@ Microsoft Purview sensitivity labels in Office and PDF files, and markings like 
 in headers, set the level. A signature or stamp in an image raises the level to Confidential, and
 an ID document to Sensitive.
 
+#### Files the agent makes
+
+Ask in Agent mode for a Word document, a PDF, an Excel workbook, a PowerPoint deck, a web page,
+or CSV, Markdown, JSON or text ("Make a two-page brief as brief.docx and a five-slide deck"). The
+agent has no terminal; it calls `make_file`, which renders the file on this machine from content
+written with placeholders, after the gateway has put the real values back (ADR-35):
+
+| Format | What you get |
+|---|---|
+| Word (.docx) | Title, themed headings, tables with a shaded header, Arabic paragraphs right to left |
+| PDF | The Word document printed by LibreOffice (Arabic shaped) |
+| Excel (.xlsx) | One table per sheet, styled header, number and currency formats, frozen header and filter; formulas (`=SUM`, `=B2-B3`, lookups) computed when the file is made; web, link and external-workbook functions refused |
+| PowerPoint (.pptx) | 16:9 deck: title and section slides, bullets, table slides, slide numbers, speaker notes; long slides continue on the next |
+| Web page (.html) | One self-contained styled page, no scripts, right to left when Arabic |
+| CSV, Markdown, JSON, text | CSV cells that would run as formulas are quoted; UTF-8 with BOM for Excel |
+
+Add a theme by name ("use the ocean-depths theme"): arctic-frost, botanical-garden, desert-rose,
+forest-canopy, golden-hour, midnight-galaxy, modern-minimalist, ocean-depths, sunset-boulevard,
+tech-innovation. The file appears under the answer (Open WebUI) and in the Library (classic page).
+
 ### In the terminal with Hermes
 
 ```bash
@@ -337,7 +380,7 @@ deterministic. They need no keys and no network.
 | `make eval-precision` | Span precision: how much of what is masked is really sensitive (96 memos) | keys |
 | `make eval-levels` | The 48-item labelled level set (FR1): confusion matrix, recall on Confidential+ | keys |
 | `make stress` | Portal → Hermes agent → gateway, sequential and 4 at once | `make up` |
-| `make e2e-artifacts` | Files in (22 formats, three routes) and out (agent-written files), sequential and 3 at once | `make up` |
+| `make e2e-artifacts` | Files in (22 formats, three routes) and out (agent-written files, and Word, PDF, Excel with formulas, PowerPoint, HTML and Arabic made with `make_file`), sequential and 3 at once | `make up` |
 | `make scenarios` | Multi-user scenarios through the portal's service API as two signed-in users: hidden content in files (comments, tracked changes, hidden text and sheets, notes, metadata, EXIF), multi-turn disclosure, encodings (hex, ROT13, reversed, spelled-out digits in English and Arabic, JSON, URLs), agent folders and prompt injection, cross-user access, outages, and the Open WebUI function itself | `make up` |
 | `make adversarial` | Attacks: evasive layouts of identifiers, injection at the classifier and `<calc:>`, session and key isolation, malformed requests and hostile files, concurrency, Core42 and Foundry outages (a second gateway on :8790) | `make up` |
 | `make clean-room` | Copies the repository into an empty folder and runs `make setup` and `make check` there, as an evaluator would | — |
@@ -389,7 +432,7 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 ```
 secure_hermes/        gateway package, document service, portal and the Open WebUI functions (code map in docs/ARCHITECTURE.md)
 config/               policy, model routes, dictionaries, allowlist (versioned behaviour)
-deploy/hermes/        Hermes Agent configuration pinned to the gateway
+deploy/hermes/        Hermes Agent configuration pinned to the gateway, and the secure-files skill
 deploy/webui/         Open WebUI settings (everything off but the Secure Hermes function)
 tests/                unit, integration, property, failure and live tests
 scripts/              up/down, Hermes install, Open WebUI setup, on-device model, SIEM export, evaluations, stress, scenarios, files in and out, load, smoke, demo files

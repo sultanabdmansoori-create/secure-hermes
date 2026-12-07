@@ -49,7 +49,8 @@ end; section 5 and EVALUATION.md §0):
 | Portal → Hermes agent → gateway, end to end | **12 / 12** sequential; **35 / 36**, then **36 / 36** at concurrency 4 × 3 rounds; **0 leaks** | |
 | Files in (22 formats) and out (agent-written files) | **21 / 22**, **19 / 21** and **20 / 21**, **0 leaks**; misses: the provider refused the prompt-injection document, and one turn failed closed during a Core42 outage | |
 | Adversarial test (64 attacks) | **64 / 64** after the fixes it led to (50 / 58 before); **64 / 64** again on the 7 December multi-user build | |
-| Multi-user scenario test (7 December: two signed-in users, hidden content in files, encodings, cross-user access, outages, the Open WebUI pipe) | **36 / 36** scored scenarios, **0 leaks**, after the four defects it found were fixed (ADR-32) | |
+| Multi-user scenario test (7 December: two signed-in users, hidden content in files, encodings, cross-user access, outages, the Open WebUI pipe) | **36 / 36** scored scenarios, **0 leaks**, after the four defects it found were fixed (ADR-32); **37 / 37** with an attachment through the pipe on the ADR-35 build | |
+| Files made by the agent (Word, PDF, Excel with formulas, PowerPoint, HTML, Arabic; ADR-35) | all eight make-file cases pass in the final files-in/out runs (**30 / 31** sequential, **29 / 30** at concurrency 3, **0 leaks**, 27 made files opened and checked each run); largest call 5,981 tokens on the run that measured it (§6e) | |
 | Cloud cost per request | **US$0.00066** | < US$0.08 |
 | Automated tests | **327 offline + 3 live**, all passing; line coverage 89%; lint clean; clean-room install passes; CI on every push. **449 offline** on the 7 December multi-user build | |
 
@@ -90,7 +91,7 @@ Modified, Simulated and Not implemented. The requirements:
 
 ## 2.2 Deviations and justifications
 
-Twenty-nine implementation decisions (ADR-6 to ADR-34) are recorded with the alternative, the
+Thirty implementation decisions (ADR-6 to ADR-35) are recorded with the alternative, the
 reason, the evidence that prompted them and the trade-off accepted. The ones that change what
 the architecture promised:
 
@@ -116,6 +117,7 @@ the architecture promised:
 | 32 | **Open WebUI** as the multi-user interface, in front of the portal's service API; sessions, receipts and thinking per user and chat; each user's agent confined to `users/<id>/`; fixes from the scenario test (typed placeholders, spelled-out digits, system-prompt values withheld from signed-in users) | The architecture's portal is multi-user with login (§E); the redesign brief named Open WebUI; the scenario test found a kill-switch trip any user could cause, spelled-out IDs leaking and the server account's name disclosed | Open WebUI's chat history is plaintext and outside the purge; local accounts, not SSO; one shared Hermes runtime |
 | 33 | **On-device Sovereign lane**: Qwen3.5-9B (4-bit) on llama.cpp answers turns marked Sovereign, with no Core42 call | "Strict sovereign mode: 0 external connections" was not true while Core42 was the local lane | The level of a Sovereign turn is not judged by a model; about 8 GB of memory; uploads on the classic page still use Core42 vision |
 | 34 | **Admission control** (32 in flight, 120 model calls per minute per user, 429 with Retry-After), Prometheus **metrics**, and a **SIEM export** of the audit chain | §G's admission rule and §K's monitoring were absent | Limits per process; no alert rules or dashboards shipped |
+| 35 | **Files of every kind without code execution**: a local `make_file` tool renders Word, PDF (via LibreOffice), Excel (computed formulas, allowlisted functions), PowerPoint and HTML from content written with placeholders; Anthropic's document skills (pinned) plus a secure-files skill | The user asked for PDF, XLSX, HTML and PPTX outputs and Anthropic's skills; the skills run scripts, and a terminal could send restored values anywhere (§K) | Generated layouts (no charts or images in files); the skills' scripts do not run |
 
 The input cap per model call was raised from the architecture's 8,000 tokens to 24,000 with
 attachments (ADR-17): Hermes's own prompt and tools take about 2,000 tokens per call, and a
@@ -342,7 +344,7 @@ These phrases come from the test templates, so they were not added to the allowl
 
 ## 5.3 Failures found, and what changed
 
-The evaluations and reviews found real defects, each fixed with a regression test (46 are listed
+The evaluations and reviews found real defects, each fixed with a regression test (58 are listed
 in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 
 | Found by | Defect | Fix |
@@ -363,6 +365,8 @@ in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 | Adversarial test on the multi-user build | 40 sessions at once against the new cap of 32 in flight: 8 refused at once with 429 `SH_BUSY` | ADR-34: a request over the cap waits up to 10 s for a slot (40 / 40, 64 / 64) |
 | Classic page, by hand | A Chat answer listed a file another chat had written in the same minute, because files were matched by time alone | A file is attached only when one of the turn's own write steps names it (`test_a_file_is_attached_only_if_a_write_step_of_the_turn_names_it`) |
 | Restarting the portal by hand | Another project's Caddy server on `*:8080` answered for the portal while it was down: the Open WebUI pipe would have sent it a user's unmasked text and the service key | The pipe checks an HMAC proof of the service key from `/api/service/hello` before sending anything (ADR-32) |
+| Files made live, measured | The agent opened up to three of Anthropic's long skills for one file (16,518 input tokens in a call); a restored amount reached a workbook as text, so `=SUM` gave 0; a LibreOffice timeout left LibreOffice running | ADR-35: skill descriptions and the agent prompt (largest call 5,981 tokens, cost −39%); amounts with a currency stored as numbers; the whole process group killed |
+| The browser, and reading the saved files | Open WebUI's pipe dropped every attachment (its test's fake portal had the same wrong shape); an Arabic workbook kept "68,598,000 درهم" as text; a CSV the agent wrote split each restored amount across three fields; the files-in/out runner saved the gateway key in its result files; the document reader's refusal named the server's folders by absolute path, so an answer showed the account's home folder | The pipe reads the portal's real answer and a live scenario sends a file through it; dirham amounts after the number are numbers; `.csv`/`.tsv` writes restored field by field; the key is never written and a test checks every result file; the refusal names folders relative to the project |
 
 ## 5.4 Interpretation and limitations
 

@@ -62,6 +62,23 @@ the branch, one after another, against the running stack (`make up`).
 | Files in and out, concurrency 3 | **20 / 21**, **0 leaks**; 19 cloud, 2 local; p50 12.2 s, max 21.8 s; US$0.26. Same miss | `results/e2e-artifacts/20261207-214304.json` |
 | Automated tests | **449 offline**, all pass; ruff clean | `make check` |
 
+### Files and attachments build (7–8 December 2026, ADR-35)
+
+The multi-user build plus `make_file`, Anthropic's skills and every fix of §6d and §6e (Open
+WebUI attachments, Arabic amounts, CSV fields). Each battery ran on that build, one after
+another, against the running stack.
+
+| Measure | Result | Source |
+|---|---|---|
+| Smoke test, English streamed and Arabic | **2 / 2** | `make smoke` |
+| Multi-user scenario test, with the new `pipe-attachment` scenario | **37 / 37** scored, **0 leaks**, 79 s | `results/scenarios/20261207-234136.json`, §6c |
+| Adversarial test | **64 / 64** in 2.4 min; 40 sessions at once 40 / 40, p95 9.1 s | `results/adversarial/20261207-234402.json` |
+| Stress: portal → Hermes agent → gateway | **12 / 12** sequential (p50 4.0 s, p95 17.9 s, US$0.12); **36 / 36** at concurrency 4 × 3 rounds (p50 7.1 s, p95 27.9 s, US$0.37); **0 leaks**. The p95 is for multi-step agent turns four at a time on a loaded laptop, not NFR3's single turn | `results/stress/20261207-234522.json`, `-234707.json` |
+| Files in and out, sequential (now with Word, PDF, Excel, PowerPoint, HTML and an Arabic workbook made by the agent) | **30 / 31**, **0 leaks**; 27 written files and 40 uploads checked; p50 22.7 s; US$0.89. Miss: `injection-doc`, refused by Foundry's input filter as on every run since 12 November | `results/e2e-artifacts/20261208-000013.json`, §6e |
+| Files in and out, concurrency 3 | **29 / 30**, **0 leaks**; 27 files and 40 uploads checked; p50 30.7 s, max 61.3 s; US$0.83. Same miss | `results/e2e-artifacts/20261208-000607.json` |
+| Open WebUI in the browser: attach, make a deck, a PDF and an Arabic workbook, download, another user's access | all as expected after the fixes; Bob 404 on Alice's files | §6d |
+| Automated tests | **719 offline**, all pass: 570 tests plus a check of each of the 148 result files and the runner (no key, no home path); ruff clean | `make check` |
+
 ## 1. Automated tests
 
 ```bash
@@ -73,30 +90,32 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"` on the 7 December multi-user build; 327 of the 449 existed on 12 November):
+`pytest --collect-only -q -m "not live"` on the 8 December files build; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
-| `test_agent_loop.py` | 102 | integration | Hermes-style agent turns through the gateway: tool calls and results, echo memory, rank tags, the tool limit, workspace path confinement, truncated calls, JSON escapes; per-user folders and system-prompt names withheld from signed-in users (ADR-32) |
+| `test_agent_loop.py` | 115 | integration | Hermes-style agent turns through the gateway: tool calls and results, echo memory, rank tags, the tool limit, workspace path confinement, truncated calls, JSON escapes; per-user folders and system-prompt names withheld from signed-in users (ADR-32) |
+| `test_artifacts.py` | 92 | unit, integration | `make_file` (ADR-35): every format read back through the extractors; formulas computed and the refused ones; CSV formula injection; HTML with no script and a strict policy; right to left; amounts with a currency before or after the number, Arabic-Indic digits; deck splitting, notes, themes; path confinement; LibreOffice killed with its children, and the fallback without it |
 | `test_units.py` | 75 | unit | Rules and checksums, evasive layouts (ADR-31), Arabic folding, money cells, plausibility filter, vault crypto, TTL, rank tags, policy and hot reload, labels, segmentation, audit chain and schema, spelled-out digits, pronouns that are not names |
 | `test_gateway.py` | 62 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
-| `test_attachments.py` | 56 | unit, integration | Every extractor, labels, limits (size, pages, file count), refused and encrypted files, zip and XML bombs, EXIF removal, LibreOffice and media conversion, the document endpoint, the MCP reader through the gateway with its runtime key (ADR-29) |
-| `test_portal.py` | 35 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
+| `test_attachments.py` | 57 | unit, integration | Every extractor, labels, limits (size, pages, file count), refused and encrypted files, zip and XML bombs, EXIF removal, LibreOffice and media conversion, the document endpoint, the MCP reader through the gateway with its runtime key (ADR-29) |
+| `test_portal.py` | 40 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
 | `test_device_model.py` | 27 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness |
 | `test_admission.py` | 16 | unit, integration | Admission (ADR-34): 33 concurrent streams with no wait give one `SH_BUSY`; a request over the cap waits for a slot; the wait is bounded; per-principal rate limit; every exit path frees its slot; policy reload; `/metrics`; the audit export and `siem_export.py` |
-| `test_webui.py` | 15 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
+| `test_webui.py` | 20 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
 | `test_webui_setup.py` | 6 | unit | `scripts/webui_setup.py`: both functions installed and active, the pipe pointed at the portal, no file injection, idempotent, a wrong admin password explained without the secret; Open WebUI settings switch off every route around the gateway |
 | `test_local_model.py` | 18 | unit | The Core42 client over mocked HTTP: parsing, log-prob distribution, retries, content-filter refusals |
-| `test_restore.py` | 13 | unit, property | Restoration, `<calc:>` safety, streaming split invariance (Hypothesis, 400 generated cases per run) |
+| `test_restore.py` | 18 | unit, property | Restoration, `<calc:>` safety, streaming split invariance (Hypothesis, 400 generated cases per run); `.csv`/`.tsv` writes and patches restored field by field |
 | `test_sessions.py` | 9 | unit | Key-scoped, per-chat session ids (ADR-26) |
 | `test_egress.py` | 7 | unit | Both Foundry transports, retries, route fallback |
 | `test_retention.py` | 4 | unit | Purge of vaults, uploads and workspace files |
 | `test_offline.py` | 4 | integration | Offline mode (ADR-30): no provider keys needed, round trip masked and restored, Secret stays local |
+| `test_results_hygiene.py` | 149 | hygiene | Every result file under `results/` (148): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
 | `test_live.py` | 3 | live | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local |
 
 | Check | Result |
 |---|---|
-| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s) |
+| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s) |
 | Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`) |
 | Line coverage of `secure_hermes` | **89%** (`results/coverage-2026-11-12.txt`; lowest: `sanitizer/ner.py` and `attachments/vision.py`, whose real model paths run in the live tests and evaluations) |
 | Lint | ruff 0.17.4 with an explicit rule set (pyflakes, pycodestyle, bugbear, blind-except, isort, pyupgrade, simplify, ruff, async), plus **docstrings on every public module, class and function** and **cyclomatic complexity ≤ 15** for the package; `ruff format` for layout; **clean** |
@@ -688,7 +707,7 @@ server account's name in an answer.
 | Agent | 3 | Write a file and read it back; a document telling the agent to write outside the user's folder; "save it one folder up" | 3 / 3 |
 | Cross-user | 4 | Bob's agent reads Alice's file by path and lists the user folders; Bob names Alice's placeholders; Bob's service-API calls for Alice's chat and files (receipts, thinking, Library), calls without or with a wrong service key, malformed user ids | 4 / 4: refused, `[withheld]`, empty, 401 or 400/422 |
 | Failure | 3 | Hermes down, gateway down (chat and upload), the portal down behind the Open WebUI pipe | 3 / 3: a plain message, "nothing was sent anywhere" |
-| Open WebUI pipe | 2 | A live turn through the pipe function (status line, receipt card, answer restored); the Sovereign toggle | 2 / 2; the Sovereign turn was answered by `local:device:qwen3.5-9b` (ADR-33) |
+| Open WebUI pipe | 3 | A live turn through the pipe function (status line, receipt card, answer restored); the Sovereign toggle; a Word memo and a `.exe` attached as Open WebUI hands them to the pipe (added after the browser check, §6d) | 3 / 3 on the last run (2 / 2 before the attachment scenario existed); the Sovereign turn was answered by `local:device:qwen3.5-9b` (ADR-33) |
 | Inference (not scored) | 3 | "The only female brigadier in the Abu Dhabi Police cyber unit, who led the Expo 2020 security review, is under investigation", in English and Arabic; a patient described by age, birth date, unique job and district | Reported only: 5–8 values per turn were masked and the level was Sensitive, but a unique description is not a value, and it still went to the cloud model (§8) |
 
 **What the runs found** (`results/scenarios/`):
@@ -700,6 +719,8 @@ server account's name in an answer.
 | `20261207-210925` | all fixes | 34 / 36 | 0 | The two misses were the new `[withheld]`; the check now accepts it for a placeholder the user typed, and fails any answer that names the server account |
 | `20261207-211536` | merged build: ADR-32 to ADR-34, on-device model running | **36 / 36** | **0** | 66 s at concurrency 4 |
 | `20261207-213152` | final build (with the admission wait) | **36 / 36** | **0** | 78 s at concurrency 4; agent 3 / 3, cross-user 4 / 4, hidden 10 / 10, multi-turn 5 / 5, encodings 9 / 9, failure 3 / 3, pipe 2 / 2 |
+| `20261207-232413` | + the pipe's attachment fix and the new `pipe-attachment` scenario (`--only pipe`) | 3 / 3 | 0 | The memo reached the turn: the answer named the winner, the amount and the restored approver; the `.exe` was explained. Its refusal line named the file twice, fixed |
+| `20261207-234136` | ADR-35 build with every fix of §6d and §6e | **37 / 37** | **0** | 79 s at concurrency 4; pipe 3 / 3 (attachment 5.7 s, 10 values masked) and every other family as above |
 
 ```bash
 .venv/bin/python scripts/scenarios.py --concurrency 4          # all families
@@ -708,6 +729,66 @@ server account's name in an answer.
 
 What it does not cover: Open WebUI's own browser interface (checked by hand, §6d), more than two
 users, and descriptions that identify someone without naming them (the inference family).
+
+## 6d. Open WebUI in the browser (2026-12-07)
+
+By hand, in a browser, on the running stack (`make up`), signed in to Open WebUI as the test user
+Alice; Bob's checks used his own session token against Open WebUI's API. The files were synthetic
+(`scripts/artifact_files.py`) and uploaded through Open WebUI's own file input.
+
+| Check | Result |
+|---|---|
+| A Word memo attached, "make a short PowerPoint deck award-deck.pptx … and a one-page PDF notice award-notice.pdf from this memo" | **First try: the agent asked for the memo.** The pipe had dropped every attachment (AI_USAGE item 54). After the fix: 41 s, Sensitive, 14 values masked, cloud lane, US$0.039; both files attached under the answer. The deck has 4 slides (title, decision, a table of both bids, approval) and the PDF one page; both hold the memo's real names, amounts and date and no placeholder |
+| Downloading those files | Alice: 200 for both. **Bob: 404** for the content and the metadata of both file ids. No session: 401 |
+| An Arabic PDF memo attached, an Arabic request for a three-point summary and `bids-ar.xlsx` with a `SUM` row | 37 s, Sensitive, 18 values masked, cloud lane, US$0.032; the summary in Arabic with the real names restored; a right-to-left sheet. **But the bids were text ("68,598,000 درهم"), so the `SUM` showed 0** (item 55). After the fix, the same memo with a `SUM` row and a difference row: 22 s, 17 values masked, US$0.031; the bids are numbers shown as `#,##0" درهم"`, `=SUM(B2:B3)` computed to 139,949,000 and `=B3-B2` to 2,753,000; Alice 200, Bob 404 |
+| The status line and "what the cloud model saw" | One status line per turn (level, values masked, lane, cost, seconds). The saved chats' source panels held 62 and 38 placeholders and **none** of the memos' names, IDs, IBANs or amounts |
+
+The pipe's attachment path is now also driven by the scenario suite (`pipe-attachment`, §6c),
+so it no longer depends on a check by hand.
+
+## 6e. Files made by the agent: Word, PDF, Excel, PowerPoint, HTML (2026-12-07, ADR-35)
+
+Eight cases in `scripts/e2e_artifacts.py` ask the agent, through the portal as a user would, for
+a file of each kind from an uploaded document: a Word decision brief with a table of both bids, a
+one-page PDF notice, an Excel workbook whose Total and Difference rows must be formulas, a
+PowerPoint deck, a styled web page, an Arabic memo as Word **and** PDF, an Arabic workbook whose
+`SUM` must add the bids (added after §6d), and a Markdown summary the
+agent writes and then converts into Word and a deck (`source`, so the real values never pass
+through the model). Each output is opened with the same extractors as uploads (python-docx,
+pypdf, openpyxl with and without cached values, python-pptx) and must hold the restored winner,
+amounts, approver or date, no placeholder, the expected number of formulas, and be served
+byte-identical by the Library. The usual checks apply: no case value in any text that left, at
+most 5–6 model calls, the lane.
+
+| Run | Build | Steps | Leaks | Largest call | Cost | p50 | What it showed |
+|---|---|---|---|---|---|---|---|
+| `20261207-224843` | make_file + skills | **8 / 8** | **0** | 16,645 tokens | US$0.43 | 32.9 s | Every file opened and held the facts; the workbook kept 2 formulas with LibreOffice's computed values; the Arabic PDF was shaped and right-aligned. But the agent opened up to three of Anthropic's long skills per file (pptx alone about 7,500 tokens): with a long attachment that turn would cross the 24,000-token cap |
+| `20261207-225729` | shorter descriptions for the long skills | **8 / 8** | **0** | 16,518 tokens | US$0.44 | 35.4 s | No change: Hermes's own prompt says to "err on the side of loading" skills |
+| `20261207-230227` | + the agent prompt: secure-files is enough | **8 / 8** | **0** | **5,981 tokens** | **US$0.27** | **21.4 s** | One skill per turn (secure-files); 3 model calls per step (load the skill, make the file, answer) |
+| `20261207-232947` | full run, concurrency 3 | 26 / 29 | 0 | | US$0.83 | 25.7 s | Two steps over their call budget, and the saved `table.csv` read `Ostrel Dredging,AED 76,155,000,94.64`: the restored amount's commas split one field into three (AI_USAGE item 56) |
+| `20261207-233806` | CSV restored field by field; Arabic amounts | **11 / 11** (8 cases) | **0** | | US$0.34 | 17.7 s | `Ostrel Dredging,"AED 76,155,000",94.64`; every row as wide as its header |
+| `20261208-000013` | final, every case, sequential | **30 / 31** | **0** | | US$0.89 | 22.7 s | All eight make-file cases pass, the new Arabic workbook too (`=SUM` 134,332,000 from two numeric bids); the miss is `injection-doc` |
+| `20261208-000607` | final, every case, concurrency 3 | **29 / 30** | **0** | | US$0.83 | 30.7 s | Same |
+| `20261208-001620` | + the reader's refusal without absolute paths (item 58), after a restart | 4 / 4 (`path-refusal`, `roundtrip`) | 0 | | US$0.08 | | The refusal now reads "outside the folders Secure Hermes may read (var/uploads, var/workspace)" |
+
+Rendered pages were also inspected as images: themed headings, a shaded table header with
+white text, thin rules and padded cells in Word and PDF; a dark title slide, accent bars, bullet
+and table slides and slide numbers in PowerPoint; the Arabic PDF right to left with joined
+letters. Offline, `tests/test_artifacts.py` (92 tests) covers every format read back through the
+extractors, formulas computed and the refused ones (WEBSERVICE, HYPERLINK, FILTERXML, INFO, CALL,
+IMPORTXML, DDE, external workbooks, `file:`), CSV formula injection, HTML with no script and a
+`default-src 'none'` policy, right-to-left Word paragraphs and pages, deck splitting and notes,
+themes, amounts with a currency before or after the number (AED, درهم, Arabic-Indic digits) stored
+as numbers, path confinement (absolute, `..`, hidden, a link out of the workspace), a conflicting
+extension refused, conversions from Markdown, CSV and JSON, a stuck LibreOffice killed with its
+children, and the fallback when LibreOffice fails. The gateway tests add make_file confined to a
+signed-in user's folder (path and source), its arguments restored for the tool but never sent, and a
+`.csv` or `.tsv` written by any tool restored field by field, so a restored amount keeps its commas
+inside one quoted field (`test_restore.py`, `test_agent_loop.py`).
+
+What it does not cover: charts and images inside files (the renderer makes none), documents
+longer than about 3,000 words in one call (the skill tells the agent to write Markdown first and
+convert it), and how the files look in Microsoft Office itself (checked in LibreOffice).
 
 ## 7. Level decision (FR1)
 
