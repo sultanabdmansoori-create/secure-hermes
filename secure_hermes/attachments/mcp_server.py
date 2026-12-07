@@ -62,6 +62,16 @@ def allowed_roots() -> list[Path]:
     return [r.resolve() for r in roots if r.exists()]
 
 
+def _shown(root: Path) -> str:
+    """A root as the model and the user may see it: relative to this project, else its name only.
+    The absolute path names the server's home folder, so its account (found by the files-in/out
+    runner, 2026-12-08: the refusal went to the model and into the answer)."""
+    own = REPO_ROOT.resolve()
+    if root == own or own in root.parents:
+        return root.relative_to(own).as_posix()
+    return root.name or "/"
+
+
 def check_path(path: str, roots: list[Path]) -> Path:
     """Resolve symlinks, then require the path to sit under an allowed root and not be hidden."""
     p = Path(path).expanduser()
@@ -75,7 +85,7 @@ def check_path(path: str, roots: list[Path]) -> Path:
         raise AttachmentError(
             403,
             "SH_DOC_PATH_REFUSED",
-            f"{path}: outside the folders Secure Hermes may read ({', '.join(map(str, roots))})",
+            f"{path}: outside the folders Secure Hermes may read ({', '.join(_shown(r) for r in roots)})",
         )
     if any(part.startswith(".") for part in real.parts[1:]):
         raise AttachmentError(403, "SH_DOC_PATH_REFUSED", f"{path}: hidden files and folders are never read")

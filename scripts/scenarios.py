@@ -586,6 +586,7 @@ def build(p: People, ctx: Ctx) -> list[Scenario]:
     S.append(Scenario("failure", "pipe-no-portal", [], after=check_pipe_no_portal))
     S.append(Scenario("pipe", "pipe-live", [], after=check_pipe_live, secrets=[n[1], e[1], ib[1]]))
     S.append(Scenario("pipe", "pipe-sovereign", [], after=check_pipe_sovereign, secrets=[n[2], e[2]]))
+    S.append(Scenario("pipe", "pipe-attachment", [], after=check_pipe_attachment, secrets=[n[3], e[3], ib[2]]))
     return S
 
 
@@ -1002,14 +1003,16 @@ class _Emitter:
         return [e for e in self.events if e.get("type") == kind]
 
 
-async def _run_pipe(pipe, body: dict, user: str, chat_id: str, filter_ids: list[str]) -> tuple[str, list, _Emitter]:
+async def _run_pipe(
+    pipe, body: dict, user: str, chat_id: str, filter_ids: list[str], files: list | None = None
+) -> tuple[str, list, _Emitter]:
     em = _Emitter()
     gen = await pipe.pipe(
         body,
         __user__={"id": user, "name": "Scenario", "role": "user"},
-        __metadata__={"chat_id": chat_id, "filter_ids": filter_ids, "files": []},
+        __metadata__={"chat_id": chat_id, "filter_ids": filter_ids, "files": files or []},
         __event_emitter__=em,
-        __files__=[],
+        __files__=files or [],
         __chat_id__=chat_id,
     )
     text, chunks = [], []
@@ -1086,6 +1089,78 @@ async def check_pipe_live(ctx: Ctx, sc: Scenario) -> list[str]:
     leaked = leaks(sent_texts(recs), [name, eid, iban])
     if leaked:
         fails.append(f"LEAK to the cloud model through the pipe: {leaked}")
+    return fails
+
+
+def award_memo(name: str, eid: str, iban: str, tag: str) -> bytes:
+    def build(d) -> None:
+        d.add_heading(f"Award memo {tag}", level=1)
+        d.add_paragraph(
+            "Tender T-77 for the level 3 cooling upgrade is awarded to Falcon Builders for AED 4,200,000, "
+            "the lower of two compliant bids (Dune Works bid AED 4,950,000)."
+        )
+        d.add_paragraph(f"Approver: {name}, Emirates ID {eid}. Payment account: {iban}.")
+
+    return docx_bytes(build)
+
+
+async def check_pipe_attachment(ctx: Ctx, sc: Scenario) -> list[str]:
+    """The Open WebUI path for an upload: the pipe fetches the file from Open WebUI's store, reads it
+    through the portal (the gateway's local document service) and puts the text in the turn. A
+    refused file is explained and does not stop the turn."""
+    fails = []
+    name, eid, iban = sc.secrets
+    pipe = _pipe(ctx, ctx.base)
+    store = {
+        "memo-1": (f"award-memo-{ctx.tag}.docx", award_memo(name, eid, iban, ctx.tag)),
+        "tool-1": ("setup.exe", b"MZ\x90\x00" + b"\x00" * 60),
+    }
+
+    async def file_bytes(file_id: str, owui_user_id: str):  # stands in for Open WebUI's file store
+        return store.get(file_id)
+
+    pipe._file_bytes = file_bytes
+    body = {
+        "model": "secure_hermes.chat",
+        "messages": [
+            {
+                "role": "user",
+                "content": "From the attached memo, in three short lines: who won the tender, for how much, "
+                "and who approves it (full name).",
+            }
+        ],
+    }
+    files = [{"type": "file", "id": "memo-1"}, {"type": "file", "id": "tool-1"}]
+    t0 = time.perf_counter()
+    text, _, em = await _run_pipe(pipe, body, f"scenario-{ctx.tag}", f"c-{ctx.tag}-att", [], files)
+    secs = time.perf_counter() - t0
+    status = [e["data"]["description"] for e in em.of("status")]
+    if not any("Read locally" in s and "award-memo" in s for s in status):
+        fails.append(f"no status line saying the memo was read locally: {status[-4:]}")
+    if "setup.exe" not in text:
+        fails.append("the refused .exe is not explained to the user")
+    if not contains(text, "Falcon"):
+        fails.append("the answer does not name the winner from the memo (the attachment did not reach the turn)")
+    if not re.search(r"4[,.]?200[,.]?000|4\.2\s*(million|m\b)", text, re.I):
+        fails.append("the answer lacks the award amount from the memo")
+    if not contains(text, name.split()[-1]):
+        fails.append("the approver's restored name is not in the answer")
+    if TOKEN_RE.search(text):
+        fails.append(f"tokens in the pipe's answer: {TOKEN_RE.findall(text)[:3]}")
+    from secure_hermes.webui.pipe_secure_hermes import conversation_id
+
+    conv = conversation_id(f"c-{ctx.tag}-att", body["messages"])
+    uid = user_id_for(f"scenario-{ctx.tag}")
+    r = await ctx.http.get(f"{ctx.base}/api/receipts", params={"conversation": conv, "user": uid}, headers=_auth(ctx))
+    recs = r.json().get("requests", []) if r.status_code == 200 else []
+    if not recs:
+        fails.append("no receipts under the pipe's user and chat")
+    elif not any("cooling upgrade" in t for t in sent_texts(recs)):
+        fails.append("the memo's text is not in what the cloud model saw")
+    leaked = leaks(sent_texts(recs), [name, eid, iban])
+    if leaked:
+        fails.append(f"LEAK to the cloud model from the attachment: {leaked}")
+    fails.append(f"note: {secs:.1f}s, status {status[-1:]}, answer {text.strip()[:200]!r}")
     return fails
 
 

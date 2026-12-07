@@ -443,10 +443,13 @@ class Pipe:
             if r.status_code != 200:
                 errors.append(f"Could not read the attachments locally (HTTP {r.status_code}).")
                 continue
-            for (key, name, _), got in zip(batch, r.json().get("files", []), strict=False):
+            # The portal relays the gateway's POST /v1/documents: {"documents": [{name, kind, label, text}
+            # or {name, error: {code, message}}]}, one per file, in order.
+            for (key, name, _), got in zip(batch, r.json().get("documents", []), strict=False):
                 got = {**got, "name": got.get("name") or name}
-                if got.get("error"):
-                    errors.append(f"{name}: {got.get('error')}")
+                if err := got.get("error"):
+                    msg = str(err.get("message") if isinstance(err, dict) else err)
+                    errors.append(msg if msg.startswith(name) else f"{name}: {msg}")  # most messages name the file
                     continue
                 self._docs[f"{uid}:{key}"] = got
                 self._docs.move_to_end(f"{uid}:{key}")

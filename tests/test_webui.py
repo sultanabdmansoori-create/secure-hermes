@@ -95,11 +95,15 @@ class Upstream:
         if request.url.host == "gw.test" and request.url.path == "/v1/documents":
             names = [part for part in request.content.split(b'filename="')[1:]]
             self.documents.append([n.split(b'"', 1)[0].decode() for n in names])
-            files = [
-                {"name": n, "kind": "docx", "label": "CONFIDENTIAL", "text": f"=== Attachment: {n} ===\nMemo text"}
+            # The real endpoint's shape (secure_hermes.app: POST /v1/documents); a fake that answered
+            # {"files": ...} hid that the pipe dropped every attachment (browser check, 2026-12-07).
+            docs = [
+                {"name": n, "error": {"code": "SH_DOC_TYPE_REFUSED", "message": f"{n}: executables are not read"}}
+                if n.endswith(".exe")
+                else {"name": n, "kind": "docx", "label": "CONFIDENTIAL", "text": f"=== Attachment: {n} ===\nMemo text"}
                 for n in self.documents[-1]
             ]
-            return httpx.Response(200, json={"files": files})
+            return httpx.Response(200, json={"documents": docs})
         return httpx.Response(404)
 
 
@@ -236,6 +240,22 @@ async def test_attachments_are_read_locally_once_and_kept_for_later_turns(chain,
     # Bob naming Alice's file id gets nothing: the file is looked up for its owner only
     await run(pipe, body, __user__=BOB, __metadata__={"chat_id": "c5"}, __files__=files)
     assert len(up.documents) == 1 and "Memo text" not in up.hermes_bodies[-1]["messages"][-1]["content"]
+
+
+async def test_a_refused_attachment_is_explained_and_the_rest_still_read(chain, monkeypatch):
+    pipe, up = chain
+
+    async def fake_bytes(file_id, owui_user_id):
+        return (file_id, b"bytes")
+
+    monkeypatch.setattr(pipe, "_file_bytes", fake_bytes)
+    files = [{"type": "file", "id": "tool.exe"}, {"type": "file", "id": "memo.docx"}]
+    body = {"model": "secure_hermes.agent", "messages": [{"role": "user", "content": "Summarise these"}]}
+    outs, _ = await run(pipe, body, __user__=ALICE, __metadata__={"chat_id": "c7"}, __files__=files)
+    text = text_of(outs)
+    assert "tool.exe: executables are not read" in text and "{" not in text.split("tool.exe")[1][:40]
+    assert "tool.exe: tool.exe" not in text  # the gateway's message already names the file
+    assert up.hermes_bodies[-1]["messages"][-1]["content"].startswith("=== Attachment: memo.docx ===")
 
 
 async def test_inline_images_are_read_locally(chain):

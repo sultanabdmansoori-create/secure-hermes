@@ -304,6 +304,22 @@ def test_mcp_paths_are_confined(tmp_path, monkeypatch):
             check_path(bad, roots)
 
 
+def test_a_refused_path_does_not_name_the_server_folders(tmp_path, monkeypatch):
+    """Found by the files-in/out runner (2026-12-08): the refusal listed the allowed folders as
+    absolute paths, so the server's home folder, its account name, went to the model and the answer."""
+    from secure_hermes.attachments import mcp_server as M
+
+    outside = tmp_path / "elsewhere" / "shared-drive"
+    outside.mkdir(parents=True)
+    roots = [(M.REPO_ROOT / "var" / "uploads").resolve(), outside.resolve()]
+    with pytest.raises(AttachmentError) as err:
+        M.check_path("/etc/passwd", roots)
+    message = err.value.message
+    assert "var/uploads" in message and "shared-drive" in message
+    assert str(M.REPO_ROOT) not in message and str(tmp_path) not in message
+    assert os.path.expanduser("~") not in message
+
+
 async def test_mcp_read_document_tool(tmp_path, monkeypatch, service):
     from secure_hermes.attachments.mcp_server import build_server, in_process_reader
 

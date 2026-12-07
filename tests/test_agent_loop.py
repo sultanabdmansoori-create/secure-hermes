@@ -109,10 +109,11 @@ async def test_model_own_words_are_not_masked_when_they_come_back(client, fakes,
         headers=headers(),
     )
     args = json.loads(r.json()["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
-    assert args["content"] == "Falconry Index,Bid\nOryx Gate Facilities,AED 58,405,000"  # restored for the tool
+    # restored for the tool, the amount quoted so its commas stay inside one CSV field
+    assert args["content"] == 'Falconry Index,Bid\nOryx Gate Facilities,"AED 58,405,000"'
 
     egress.script = [TextDelta("Saved t.csv."), Finished("stop", 10, 5)]
-    diff = "--- a/t.csv\n+Falconry Index,Bid\n+Oryx Gate Facilities,AED 58,405,000"
+    diff = '--- a/t.csv\n+Falconry Index,Bid\n+Oryx Gate Facilities,"AED 58,405,000"'
     r = await client.post(
         "/v1/chat/completions", json={"messages": _written_then_echoed(args, diff), "tools": WRITE}, headers=headers()
     )
@@ -337,7 +338,7 @@ async def test_restored_csv_line_goes_back_exactly_as_the_model_wrote_it(client,
     )
     args = json.loads(r.json()["choices"][0]["message"]["tool_calls"][0]["function"]["arguments"])
     restored_line = args["content"].split("\n")[1]
-    assert restored_line == "Desert Pearl Systems,AED 61,200,000,Not awarded,AED 2,795,000,100"
+    assert restored_line == 'Desert Pearl Systems,"AED 61,200,000",Not awarded,"AED 2,795,000",100'
 
     egress.script = [TextDelta("Done."), Finished("stop", 10, 5)]
     file_view = json.dumps({"content": "     1|Supplier,Bid,Outcome,Difference,Percent\n     2|" + restored_line})

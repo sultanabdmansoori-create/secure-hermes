@@ -41,9 +41,13 @@ SAFE_FUNCTIONS = frozenset(
 _FUNC = re.compile(r"([A-Za-z][A-Za-z0-9.]*)\s*\(")
 _NUMBER = re.compile(r"^-?(\d{1,3}(,\d{3})+|\d+)(\.\d+)?$")
 _CURRENCIES = "AED|USD|EUR|GBP|SAR|QAR|KWD|OMR|BHD|EGP|JOD|INR|CNY|JPY|CHF"
+_DIRHAM_WORDS = r"درهم|دراهم|د\.إ\.?|[Dd]irhams?|Dhs?"  # written after the number: "68,598,000 درهم"
 _MONEY = re.compile(
-    rf"^(?:(?P<pre>{_CURRENCIES}|[$€£])\s?)?(?P<num>-?(?:\d{{1,3}}(?:,\d{{3}})+|\d+)(?:\.\d+)?)(?:\s?(?P<post>{_CURRENCIES}))?$"
+    rf"^(?:(?P<pre>{_CURRENCIES}|[$€£])\s?)?(?P<num>-?(?:\d{{1,3}}(?:,\d{{3}})+|\d+)(?:\.\d+)?)"
+    rf"(?:\s?(?P<post>{_CURRENCIES}|{_DIRHAM_WORDS}))?$"
 )
+# Arabic-Indic and Persian digits, and the Arabic thousands and decimal separators, read as ASCII.
+_DIGITS = str.maketrans("٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹٬٫", "01234567890123456789,.")
 _ARABIC = re.compile(r"[؀-ۿݐ-ݿﭐ-﷿ﹰ-﻿]")
 _LATIN = re.compile(r"[A-Za-z]")
 
@@ -165,12 +169,17 @@ def cell(value: Any, *, formulas: bool) -> Any:
 def money(value: Any) -> tuple[int | float, str] | None:
     """An amount with its currency ('AED 58,405,000' -> (58405000, 'AED')), else None. Restored
     amounts arrive as such text; a workbook stores them as numbers so formulas can add them."""
-    if not isinstance(value, str) or not (m := _MONEY.match(value.strip())):
+    if not isinstance(value, str) or not (m := _MONEY.match(value.strip().translate(_DIGITS))):
         return None
     if bool(m["pre"]) == bool(m["post"]):
         return None  # a plain number, or a currency on both sides
     n = m["num"].replace(",", "")
-    return (float(n) if "." in n else int(n)), (m["pre"] or m["post"])
+    unit = m["pre"] or m["post"]
+    if re.fullmatch(r"[Dd]irhams?|Dhs?", unit):
+        unit = "AED"
+    elif _ARABIC.search(unit):
+        unit = "درهم"  # an Arabic sheet keeps its own word; the format puts it after the number
+    return (float(n) if "." in n else int(n)), unit
 
 
 # ---------------------------------------------------------------- reading a spec

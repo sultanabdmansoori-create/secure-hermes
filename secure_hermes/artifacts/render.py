@@ -533,7 +533,8 @@ def render_xlsx(doc: Doc, theme: Theme) -> Rendered:
             name = sh.columns[j] if j < len(sh.columns) else ""
             fmt = sh.number_formats.get(name) or sh.number_formats.get(letter)
             if not fmt and (fmt := _column_format(values)) and len(currency.get(j, ())) == 1:
-                fmt = f'"{next(iter(currency[j]))} "{fmt}'  # e.g. "AED "#,##0
+                unit = next(iter(currency[j]))  # "AED "#,##0, or #,##0" درهم" for an Arabic word
+                fmt = f'{fmt}" {unit}"' if is_rtl(unit) else f'"{unit} "{fmt}'
             if fmt:
                 for c in ws[letter][1:]:
                     c.number_format = fmt

@@ -137,6 +137,12 @@ def test_tables_become_sheets_named_by_their_heading():
         ("ABC 100", None),  # not a currency
         ("AED 1.2 million", None),
         (58405000, None),
+        # Arabic answers write the dirham after the number, sometimes in Arabic-Indic digits
+        ("68,598,000 درهم", (68598000, "درهم")),
+        ("٦٨٬٥٩٨٬٠٠٠ درهم", (68598000, "درهم")),
+        ("1,000 د.إ", (1000, "درهم")),
+        ("4,200,000 dirhams", (4200000, "AED")),
+        ("درهم 5", None),
     ],
 )
 def test_restored_amounts_are_read_as_numbers(text, expected):
@@ -275,6 +281,25 @@ def test_formulas_are_kept_and_their_values_computed():
     values = load_workbook(io.BytesIO(out.data), data_only=True)["Bids"]
     assert formulas["B4"].value == "=SUM(B2:B3)" and values["B4"].value == 350
     assert values["B2"].value == 250 and "AED" in formulas["B2"].number_format
+
+
+def test_arabic_amounts_become_numbers_so_a_sum_adds_them(monkeypatch):
+    """Found live: an Arabic workbook kept "68,598,000 درهم" as text, so =SUM(B2:B3) was 0."""
+    from openpyxl import load_workbook
+
+    monkeypatch.setenv("SH_SOFFICE", "off")  # the stored numbers are the point here, not the recalculation
+    spec = {
+        "sheets": [
+            {
+                "name": "العروض",
+                "columns": ["الجهة", "مبلغ العرض"],
+                "rows": [["شركة قسورة", "68,598,000 درهم"], ["كوركس", "٧١٬٣٥١٬٠٠٠ درهم"], ["المجموع", "=SUM(B2:B3)"]],
+            }
+        ]
+    }
+    ws = load_workbook(io.BytesIO(R.render("xlsx", from_any(spec)).data))["العروض"]
+    assert ws["B2"].value == 68598000 and ws["B3"].value == 71351000
+    assert ws["B2"].number_format == '#,##0" درهم"' and ws.sheet_view.rightToLeft
 
 
 def test_without_libreoffice_formulas_are_left_for_excel(monkeypatch):

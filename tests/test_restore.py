@@ -102,6 +102,63 @@ def test_tool_arguments_stay_valid_json():
     assert json.loads(args) == {"query": 'Quote "Co" \\ LLC contract', "n": 3}
 
 
+def _written(args: dict, v: SessionVault | None = None, stats: RestoreStats | None = None) -> str:
+    return json.loads(restore_tool_arguments(json.dumps(args), v or _vault(), stats or RestoreStats()))["content"]
+
+
+def test_a_restored_amount_with_commas_does_not_split_a_csv_field():
+    """Found live: write_file(table.csv, "Ostrel Dredging,[AMOUNT_1]") was saved as
+    "Ostrel Dredging,AED 76,155,000", three fields where the header has two."""
+    import csv
+    import io
+
+    stats = RestoreStats()
+    out = _written(
+        {"path": "users/u1/table.csv", "content": "vendor,bid\n[ORG_1],[AMOUNT_1]\nB,[AMOUNT_2]\n"}, stats=stats
+    )
+    rows = list(csv.reader(io.StringIO(out)))
+    assert rows == [["vendor", "bid"], ['Quote "Co" \\ LLC', "AED 58,405,000"], ["B", "AED 12,000,000"]]
+    assert out.endswith("\n") and stats.exact == 3  # each token counted once
+
+
+def test_a_csv_that_keeps_its_shape_is_written_exactly_as_restored():
+    out = _written({"path": "t.csv", "content": "name,note\n[PERSON_1],ok"})
+    assert out == "name,note\nAisha Al Suwaidi,ok"  # no quoting added, no final line break added
+
+
+def test_a_token_inside_a_quoted_field_and_a_tsv_file():
+    import csv
+    import io
+
+    out = _written({"path": "t.csv", "content": 'k,v\n"[ORG_1] note",1\r\n'})
+    assert list(csv.reader(io.StringIO(out, newline=""))) == [["k", "v"], ['Quote "Co" \\ LLC note', "1"]]
+    assert "\r\n" in out
+    tsv = _written({"path": "t.TSV", "content": "a\tb\n[AMOUNT_1]\t[PERSON_1]"})
+    assert tsv == "a\tb\nAED 58,405,000\tAisha Al Suwaidi"  # commas are harmless in a TSV
+
+
+def test_a_patch_to_a_csv_matches_the_quoted_line_the_file_holds():
+    """write_file saved 'X,"AED 58,405,000"'; a patch of that line must find it, so its old and new
+    text are restored the same way."""
+    args = {"mode": "replace", "path": "t.csv", "old_string": "[ORG_1],[AMOUNT_1]", "new_string": "[ORG_1],[AMOUNT_2]"}
+    out = json.loads(restore_tool_arguments(json.dumps(args), _vault(), RestoreStats()))
+    assert out["old_string"] == '"Quote ""Co"" \\ LLC","AED 58,405,000"'
+    assert out["new_string"] == '"Quote ""Co"" \\ LLC","AED 12,000,000"'
+    written = _written({"path": "t.csv", "content": "[ORG_1],[AMOUNT_1]"})
+    assert written == out["old_string"]  # what write_file saved is exactly what the patch looks for
+
+
+def test_only_the_content_of_a_table_file_is_restored_field_by_field():
+    md = _written({"path": "t.md", "content": "a,b\n[AMOUNT_1],x"})
+    assert md == "a,b\nAED 58,405,000,x"  # not a table file: plain restore
+    args = json.loads(
+        restore_tool_arguments(
+            json.dumps({"path": "t.csv", "content": "a\n1", "note": "[AMOUNT_1],x"}), _vault(), RestoreStats()
+        )
+    )
+    assert args["note"] == "AED 58,405,000,x"
+
+
 _alphabet = st.sampled_from(
     list("ab xX_[]()<>:*.,0123456789")
     + ["PERSON", "AMOUNT", "[PERSON_1]", "[AMOUNT_1]", " (higher amount)", "<calc: ", "_1", "[ORG 1]"]

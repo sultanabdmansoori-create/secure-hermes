@@ -13,11 +13,14 @@
 from __future__ import annotations
 
 import ast
+import csv
+import io
 import json
 import math
 import operator
 import re
 from dataclasses import dataclass, field
+from pathlib import PurePosixPath
 
 from .masking import RANK_TAG_RE, parse_amount
 from .vault import SessionVault
@@ -124,19 +127,67 @@ def restore_tool_arguments(
             pairs.append((out, arguments))
         return out
 
-    def walk(node):
+    delim = _table_delimiter(parsed)
+
+    def walk(node, key: str = ""):
         if isinstance(node, str):
-            out = restore_text(node, vault, stats)
+            if key in _TABLE_TEXT_KEYS and delim:
+                out = restore_table(node, delim, vault, stats)
+            else:
+                out = restore_text(node, vault, stats)
             if pairs is not None:
                 pairs.append((out, node))
             return out
         if isinstance(node, list):
             return [walk(x) for x in node]
         if isinstance(node, dict):
-            return {k: walk(v) for k, v in node.items()}
+            return {k: walk(v, k) for k, v in node.items()}
         return node
 
     return json.dumps(walk(parsed), ensure_ascii=False)
+
+
+_TABLE_DELIMITERS = {".csv": ",", ".tsv": "\t"}
+# write_file's body, and patch's text to find and its replacement: a patch must match the line as
+# the file holds it, with the quoted amount
+_TABLE_TEXT_KEYS = ("content", "old_string", "new_string")
+
+
+def _table_delimiter(args) -> str | None:
+    """The delimiter of the CSV/TSV file a write call's ``path`` names, else None."""
+    if not isinstance(args, dict) or not isinstance(args.get("path"), str):
+        return None
+    return _TABLE_DELIMITERS.get(PurePosixPath(args["path"].strip()).suffix.lower())
+
+
+def _rows(text: str, delim: str) -> list[list[str]] | None:
+    try:
+        return list(csv.reader(io.StringIO(text, newline=""), delimiter=delim))
+    except csv.Error:
+        return None
+
+
+def restore_table(masked: str, delim: str, vault: SessionVault, stats: RestoreStats) -> str:
+    """A CSV/TSV file body restored without changing its fields. The model writes ``[AMOUNT_1]`` as a
+    bare field; the restored "AED 76,155,000" holds commas, so a plain restore split one field into
+    three (found live), and a value with a quote would corrupt its field. The plain restore is kept
+    when it reads back as exactly the fields restored one by one; otherwise the table is re-written
+    from those fields, quoted where needed. Text that is not a table is restored as text."""
+    restored = restore_text(masked, vault, stats)
+    rows = _rows(masked, delim)
+    if rows is None:
+        return restored
+    again = RestoreStats()  # the tokens were counted once above
+    fields = [[restore_text(f, vault, again) for f in row] for row in rows]
+    if _rows(restored, delim) == fields:
+        return restored
+    newline = "\r\n" if "\r\n" in masked else "\n"
+    buf = io.StringIO()
+    csv.writer(buf, delimiter=delim, lineterminator=newline).writerows(fields)
+    out = buf.getvalue()
+    if not masked.endswith(("\n", "\r")) and out.endswith(newline):
+        out = out[: -len(newline)]  # keep the model's choice of a final line break
+    return out
 
 
 # ---------------------------------------------------------------- safe calculator
