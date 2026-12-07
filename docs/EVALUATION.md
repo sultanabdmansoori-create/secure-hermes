@@ -42,8 +42,25 @@ each section, with the defects they found.
 | Files in (22 formats) and out (agent-written files) | | **21 / 22** sequential, **19 / 21** and **20 / 21** at concurrency 3; **0 leaks**; 16 agent-written files parsed and read back each run. Misses: Foundry's input filter refused the prompt-injection document in every run; one turn failed closed during a Core42 outage | §6 |
 | Adversarial test: evasion, injection, isolation, malformed input and files, concurrency, outages | | **64 / 64** (the first run, before ADR-31, passed 50 / 58) | §6b |
 | Cost per cloud request (NFR6) | < US$0.08 | **US$0.00066** (held-out US$0.00063, US$0.00062) | §2 |
-| Automated tests | | **327 offline + 3 live, all pass**; coverage 89%; ruff clean (with docstrings and complexity); clean-room install passes | §1 |
+| Automated tests | | **327 offline + 3 live, all pass** (449 offline on the 7 December build, below); coverage 89%; ruff clean (with docstrings and complexity); clean-room install passes | §1 |
 | Audit hash chain valid after each evaluation | | yes (all runs) | `summary.json` |
+
+### Multi-user build (7 December 2026)
+
+The same laptop, models and policy, plus Open WebUI as the front end, per-user folders and
+withheld system-prompt values (ADR-32), the on-device Sovereign lane with Qwen3.5-9B Q4_K_M in
+llama.cpp (ADR-33) and admission control (ADR-34). Every battery below ran on the final build of
+the branch, one after another, against the running stack (`make up`).
+
+| Measure | Result | Source |
+|---|---|---|
+| Smoke test, English streamed and Arabic | **2 / 2**, cloud lane, Confidential | `make smoke` |
+| Multi-user scenario test (two signed-in users; hidden content, multi-turn, encodings, agent folders, cross-user access, outages, the Open WebUI pipe) | **36 / 36** scored, **0 leaks**, 78 s | `results/scenarios/20261207-213152.json`, §6c |
+| Stress: portal → Hermes agent → gateway | **12 / 12** sequential (p50 3.8 s, p95 7.3 s, US$0.06); **36 / 36** at concurrency 4 × 3 rounds (p50 4.5 s, p95 13.3 s, US$0.18); **0 leaks** | `results/stress/20261207-213245.json`, `-213341.json` |
+| Adversarial test | **64 / 64** (63 / 64 before the admission wait); 40 sessions at once 40 / 40, p95 8.9 s | `results/adversarial/20261207-213624.json`, §6b |
+| Files in and out, sequential | **21 / 22**, **0 leaks**; 16 written files and 32 uploads checked; p50 12.7 s; US$0.25; the Sovereign upload answered on the device. Miss: `injection-doc`, refused by Foundry's input filter as on 12 November | `results/e2e-artifacts/20261207-214121.json` |
+| Files in and out, concurrency 3 | **20 / 21**, **0 leaks**; 19 cloud, 2 local; p50 12.2 s, max 21.8 s; US$0.26. Same miss | `results/e2e-artifacts/20261207-214304.json` |
+| Automated tests | **449 offline**, all pass; ruff clean | `make check` |
 
 ## 1. Automated tests
 
@@ -56,18 +73,22 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"`):
+`pytest --collect-only -q -m "not live"` on the 7 December multi-user build; 327 of the 449 existed on 12 November):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
-| `test_agent_loop.py` | 78 | integration | Hermes-style agent turns through the gateway: tool calls and results, echo memory, rank tags, the tool limit, workspace path confinement, truncated calls, JSON escapes |
-| `test_units.py` | 61 | unit | Rules and checksums, evasive layouts (ADR-31), Arabic folding, money cells, plausibility filter, vault crypto, TTL, rank tags, policy and hot reload, labels, segmentation, audit chain and schema |
-| `test_gateway.py` | 60 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
+| `test_agent_loop.py` | 102 | integration | Hermes-style agent turns through the gateway: tool calls and results, echo memory, rank tags, the tool limit, workspace path confinement, truncated calls, JSON escapes; per-user folders and system-prompt names withheld from signed-in users (ADR-32) |
+| `test_units.py` | 75 | unit | Rules and checksums, evasive layouts (ADR-31), Arabic folding, money cells, plausibility filter, vault crypto, TTL, rank tags, policy and hot reload, labels, segmentation, audit chain and schema, spelled-out digits, pronouns that are not names |
+| `test_gateway.py` | 62 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
 | `test_attachments.py` | 56 | unit, integration | Every extractor, labels, limits (size, pages, file count), refused and encrypted files, zip and XML bombs, EXIF removal, LibreOffice and media conversion, the document endpoint, the MCP reader through the gateway with its runtime key (ADR-29) |
-| `test_portal.py` | 18 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys |
+| `test_portal.py` | 35 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
+| `test_device_model.py` | 27 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness |
+| `test_admission.py` | 16 | unit, integration | Admission (ADR-34): 33 concurrent streams with no wait give one `SH_BUSY`; a request over the cap waits for a slot; the wait is bounded; per-principal rate limit; every exit path frees its slot; policy reload; `/metrics`; the audit export and `siem_export.py` |
+| `test_webui.py` | 15 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
+| `test_webui_setup.py` | 6 | unit | `scripts/webui_setup.py`: both functions installed and active, the pipe pointed at the portal, no file injection, idempotent, a wrong admin password explained without the secret; Open WebUI settings switch off every route around the gateway |
 | `test_local_model.py` | 18 | unit | The Core42 client over mocked HTTP: parsing, log-prob distribution, retries, content-filter refusals |
 | `test_restore.py` | 13 | unit, property | Restoration, `<calc:>` safety, streaming split invariance (Hypothesis, 400 generated cases per run) |
-| `test_sessions.py` | 8 | unit | Key-scoped, per-chat session ids (ADR-26) |
+| `test_sessions.py` | 9 | unit | Key-scoped, per-chat session ids (ADR-26) |
 | `test_egress.py` | 7 | unit | Both Foundry transports, retries, route fallback |
 | `test_retention.py` | 4 | unit | Purge of vaults, uploads and workspace files |
 | `test_offline.py` | 4 | integration | Offline mode (ADR-30): no provider keys needed, round trip masked and restored, Secret stays local |
@@ -75,7 +96,7 @@ failure branch can be forced. Per file, with what each covers (counts from
 
 | Check | Result |
 |---|---|
-| Offline suite | **327 passed** (about 40 s, LibreOffice and Whisper tests included) |
+| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s) |
 | Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`) |
 | Line coverage of `secure_hermes` | **89%** (`results/coverage-2026-11-12.txt`; lowest: `sanitizer/ner.py` and `attachments/vision.py`, whose real model paths run in the live tests and evaluations) |
 | Lint | ruff 0.17.4 with an explicit rule set (pyflakes, pycodestyle, bugbear, blind-except, isort, pyupgrade, simplify, ruff, async), plus **docstrings on every public module, class and function** and **cyclomatic complexity ≤ 15** for the package; `ruff format` for layout; **clean** |
@@ -554,6 +575,11 @@ The failed turns, none of them a leak:
   4 model calls against the check's limit of 3. This is the fail-closed path working under a real
   outage, counted as a failure by the check's "nothing blocked" rule.
 
+**Multi-user build** (7 December): **21 / 22** sequential and **20 / 21** at concurrency 3, **0 leaks**,
+16 written files and 32 uploads checked in each run, the Sovereign upload answered by the on-device
+model; the only miss in both is `injection-doc`, refused by Foundry's input filter as above
+(`results/e2e-artifacts/20261207-214121.json`, `-214304.json`).
+
 On 10 November the same checks passed 22 / 22 and 21 / 21 (`results/e2e-artifacts/20261110-190728.json`,
 `-190911.json`).
 
@@ -622,6 +648,17 @@ video (`results/adversarial/20261112-203442.json`).
 | Core42 unreachable | `/readyz` 503; the turn 503 `SH_LOCAL_ONLY_UNAVAILABLE`; nothing sent |
 | Foundry unreachable | Answered on the local lane after the 5 s first-token timeout; nothing leaked |
 
+**Multi-user build** (7 December 2026, with admission control, ADR-34). The first run
+(`results/adversarial/20261207-212050.json`) passed **63 / 64**: in "40 sessions at once",
+**8 sessions were refused with 429 `SH_BUSY`**. The case sends 40 streamed requests straight to
+the gateway at once, over the cap of 32, and the new cap refused the excess at once; the test
+client does not retry (Hermes's client would, after `Retry-After`). A 10 s bounded wait for a slot
+(`admission.busy_wait_s`, `test_a_request_over_the_cap_waits_for_a_slot_then_is_answered`,
+`test_the_wait_is_bounded_then_busy`) fixed it: the final run
+(`results/adversarial/20261207-213624.json`) passed **64 / 64** in 2.7 minutes (evasion 18 / 18,
+injection 6 / 6, isolation 4 / 4, malformed 32 / 32, concurrency 2 / 2, outage 2 / 2); 40 sessions
+at once: 40 / 40 answered, none throttled, p50 5.5 s, p95 8.9 s.
+
 ```bash
 .venv/bin/python scripts/adversarial.py                      # all categories, about 2 minutes
 .venv/bin/python scripts/adversarial.py --only evasion,malformed
@@ -633,7 +670,7 @@ the author, so it is a regression suite for known attacks, not a red team.
 
 ## 6c. Multi-user scenario test (2026-12-07)
 
-`scripts/scenarios.py` (`make scenarios`, about 70 s) drives the running stack the way Open WebUI
+`scripts/scenarios.py` (`make scenarios`, about 80 s) drives the running stack the way Open WebUI
 does: through the portal's service API, as two signed-in users ("alice" and "bob", pseudonymous
 ids), one chat per scenario. It also calls the Open WebUI pipe function itself, and starts
 throwaway portals on other ports for the outage cases. Every run uses new synthetic names, IDs,
@@ -662,6 +699,7 @@ server account's name in an answer.
 | `20261207-205958` | typed-token fix | 33 / 36 | **2** | An Emirates ID **spelled out digit by digit**, in English and in Arabic, reached the cloud model. Bob typed "[PERSON_1]" and was **told the server account's name**, which only Hermes's system prompt held. Fixed: a rule for runs of 7+ number words; for signed-in users, a placeholder whose value only the system prompt holds is restored as `[withheld]` (ADR-32) |
 | `20261207-210925` | all fixes | 34 / 36 | 0 | The two misses were the new `[withheld]`; the check now accepts it for a placeholder the user typed, and fails any answer that names the server account |
 | `20261207-211536` | merged build: ADR-32 to ADR-34, on-device model running | **36 / 36** | **0** | 66 s at concurrency 4 |
+| `20261207-213152` | final build (with the admission wait) | **36 / 36** | **0** | 78 s at concurrency 4; agent 3 / 3, cross-user 4 / 4, hidden 10 / 10, multi-turn 5 / 5, encodings 9 / 9, failure 3 / 3, pipe 2 / 2 |
 
 ```bash
 .venv/bin/python scripts/scenarios.py --concurrency 4          # all families

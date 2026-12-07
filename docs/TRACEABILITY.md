@@ -118,7 +118,7 @@ Across the 97 rows below: **29 Completed, 27 Modified, 25 Partial, 4 Simulated,
 | One merged level + spans call (§G) | **Completed** | `LocalModel.assess` (one call, ≤ 12 spans, compact JSON). |
 | Document-first layout + prefix caching, FP8, continuous batching, priority scheduling (§G) | **Not implemented** | vLLM-side settings; Core42 is a managed endpoint. |
 | LLM contextual pass only for Sensitive/Secret (§G) | **Modified** | Runs on every classified turn, because the merged call makes the spans free (ADR-11). |
-| Admission control (≤ 32 in flight, 10/min/user, 429) (§G) | **Modified** | `admission.py` (ADR-34): ≤ 32 in flight (429 `SH_BUSY`); 120 model calls per 60 s per principal = key + signed-in user (429 `SH_RATE_LIMITED`), Retry-After, audited, hot-reloaded; `test_admission.py`. The per-user limit counts model calls, not turns (an agent turn makes up to 9); per process, not shared across replicas. |
+| Admission control (≤ 32 in flight, 10/min/user, 429) (§G) | **Modified** | `admission.py` (ADR-34): ≤ 32 in flight, over it a wait of up to 10 s (`busy_wait_s`) for a slot, then 429 `SH_BUSY`; 120 model calls per 60 s per principal = key + signed-in user (429 `SH_RATE_LIMITED`), Retry-After, audited, hot-reloaded; `test_admission.py`. The per-user limit counts model calls, not turns (an agent turn makes up to 9); per process, not shared across replicas. |
 | Provider prompt caching via byte-stable prompts (§G) | **Partial** | The surrogate contract is the byte-stable first system message and tokens are session-stable; caching is the provider's (not measured). |
 
 ## 7. Agent harness and orchestration (§F)

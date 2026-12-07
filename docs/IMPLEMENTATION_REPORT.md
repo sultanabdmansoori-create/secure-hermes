@@ -48,9 +48,10 @@ end; section 5 and EVALUATION.md §0):
 | Sustained load: 20 sessions, 1 req/s, 30 min | **1,818 / 1,818** requests completed, **0 errors**, 1.0 req/s (58–62 per full minute), p95 **5.1 s** | ≥ 1 req/s, < 1% errors |
 | Portal → Hermes agent → gateway, end to end | **12 / 12** sequential; **35 / 36**, then **36 / 36** at concurrency 4 × 3 rounds; **0 leaks** | |
 | Files in (22 formats) and out (agent-written files) | **21 / 22**, **19 / 21** and **20 / 21**, **0 leaks**; misses: the provider refused the prompt-injection document, and one turn failed closed during a Core42 outage | |
-| Adversarial test (64 attacks) | **64 / 64** after the fixes it led to (50 / 58 before) | |
+| Adversarial test (64 attacks) | **64 / 64** after the fixes it led to (50 / 58 before); **64 / 64** again on the 7 December multi-user build | |
+| Multi-user scenario test (7 December: two signed-in users, hidden content in files, encodings, cross-user access, outages, the Open WebUI pipe) | **36 / 36** scored scenarios, **0 leaks**, after the four defects it found were fixed (ADR-32) | |
 | Cloud cost per request | **US$0.00066** | < US$0.08 |
-| Automated tests | **327 offline + 3 live**, all passing; line coverage 89%; lint clean; clean-room install passes; CI on every push | |
+| Automated tests | **327 offline + 3 live**, all passing; line coverage 89%; lint clean; clean-room install passes; CI on every push. **449 offline** on the 7 December multi-user build | |
 
 **The main deviations**, each recorded with its cost in DECISIONS.md:
 
@@ -341,7 +342,7 @@ These phrases come from the test templates, so they were not added to the allowl
 
 ## 5.3 Failures found, and what changed
 
-The evaluations and reviews found real defects, each fixed with a regression test (43 are listed
+The evaluations and reviews found real defects, each fixed with a regression test (45 are listed
 in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 
 | Found by | Defect | Fix |
@@ -359,6 +360,8 @@ in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 | Second independent review | Provider keys loaded by the document reader and the portal; no way to run without provider keys | ADR-29; offline mode with simulated models (ADR-30) |
 | Adversarial test | Three 500s on malformed bodies; oversized input uncapped on the local lane; fullwidth and "[at] / [dot]" e-mail addresses reached the cloud model; files beyond ten dropped; no CSRF protection or CSP on the portal | ADR-31 (every attack passes after the fixes) |
 | Multi-user scenario test | A user typing "[PERSON_1]" twice tripped the kill switch for everyone; IDs spelled out digit by digit in English and Arabic reached the cloud model; a signed-in user was told the server account's name from Hermes's system prompt; a user's agent could not read back its own files | ADR-32 (36 / 36 scored scenarios, 0 leaks after the fixes) |
+| Adversarial test on the multi-user build | 40 sessions at once against the new cap of 32 in flight: 8 refused at once with 429 `SH_BUSY` | ADR-34: a request over the cap waits up to 10 s for a slot (40 / 40, 64 / 64) |
+| Classic page, by hand | A Chat answer listed a file another chat had written in the same minute, because files were matched by time alone | A file is attached only when one of the turn's own write steps names it (`test_a_file_is_attached_only_if_a_write_step_of_the_turn_names_it`) |
 
 ## 5.4 Interpretation and limitations
 
@@ -454,7 +457,7 @@ script on the running system; the video says so on its title card (`demo/README.
 - A clean-room install, a fresh Hermes install and a CI workflow check reproducibility.
 - ruff runs with an explicit rule set; its findings were fixed or justified in `pyproject.toml`.
 
-Thirty-eight defects found in generated code are listed in AI_USAGE.md, with the test that now
+Forty-five defects found in generated code are listed in AI_USAGE.md, with the test that now
 guards each. Some test-side errors were fixed in the tests, such as a hand-written Emirates ID
 with a wrong check digit.
 

@@ -31,7 +31,7 @@ and change in the defence.
 
 **How generated code was validated.**
 
-- **Tests are written with the code, and regression tests are shown to fail first.** 441 offline
+- **Tests are written with the code, and regression tests are shown to fail first.** 449 offline
   tests and 3 live tests (EVALUATION §1). The regression tests for ADR-26, ADR-27 and ADR-32 were run
   against the code with the fix removed and failed there; the classifier-client tests failed
   before their fix (defect 26 below).
@@ -94,6 +94,8 @@ and change in the defence.
 41. A signed-in user who typed "[PERSON_1]" was told the server account's name, which only Hermes's system prompt held (ADR-32).
 42. A signed-in user's document reader was refused outright, so an agent turn that read back its own file ended on the refusal (ADR-32).
 43. "You" in "You are a helpful assistant" was masked as a person (found while building the on-device lane).
+44. Forty sessions at once against the new cap of 32 in flight: eight were refused at once with 429 `SH_BUSY` instead of being served a second later (ADR-34, found by the adversarial test).
+45. The classic page attached to a Chat answer a file that another chat had written in the same minute, because new files were matched by time alone (found by hand in the browser).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit.

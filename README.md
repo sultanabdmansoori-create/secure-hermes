@@ -54,6 +54,19 @@ Final build, 12 November 2026, real models end to end, synthetic bilingual data
 | Cloud cost per request | **US$0.0007** | < US$0.08 |
 | Automated tests | **327 offline + 3 live**, all passing; coverage 89%; lint clean (docstrings, complexity); clean-room install passes | |
 
+Multi-user build, 7 December 2026 (Open WebUI, per-user isolation, on-device Sovereign lane,
+admission control; ADR-32 to ADR-34), on the same laptop and models
+([EVALUATION.md §0](docs/EVALUATION.md)):
+
+| Measure | Result |
+|---|---|
+| Multi-user scenario test: hidden content in files, multi-turn, encodings, agent folders, cross-user access, outages, the Open WebUI pipe | **36 / 36** scored scenarios, **0 leaks** (on the last two runs; the first runs found the four defects fixed in ADR-32) |
+| Sovereign turn through Open WebUI | answered by Qwen3.5-9B **on this device**, no external call |
+| Portal → Hermes agent → gateway (stress test) | **12 / 12** sequential, **36 / 36** at concurrency 4 × 3 rounds, **0 leaks**; p95 7.3 s and 13.3 s |
+| Adversarial test (evasion, injection, isolation, malformed input, 40 sessions at once, outages) | **64 / 64** |
+| Files in (22 formats) and out, through the agent | **21 / 22** sequential, **20 / 21** at concurrency 3, **0 leaks** (the miss: Foundry's filter refused the prompt-injection document) |
+| Automated tests | **449 offline + 3 live**; lint clean |
+
 ## Requirements
 
 | Need | For | Install |
@@ -347,7 +360,7 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 | `403 SH_FORBIDDEN` on the kill-switch reset | A runtime key was used | Use the operator key (`SH_ADMIN_KEYS`) |
 | `503 SH_LOCAL_ONLY_UNAVAILABLE` | The turn must stay local and Core42 is down | Retry when Core42 is back; nothing was sent anywhere |
 | `503 SH_LOCAL_ONLY_UNAVAILABLE` on a Sovereign turn; `/readyz` `"device_model": false` | The on-device model is not running or is still loading | `scripts/device_model.sh` (or `… status`); nothing was sent anywhere, and the gateway never falls back to Core42 |
-| `429 SH_BUSY` | More than 32 requests in progress at once (`admission.max_in_flight`) | Retry after the `Retry-After` seconds (Hermes's client does); raise the cap in `policy.json` if the host can take it |
+| `429 SH_BUSY` | More than 32 requests in progress at once (`admission.max_in_flight`) and no slot freed within `admission.busy_wait_s` (10 s) | Retry after the `Retry-After` seconds (Hermes's client does); raise the cap in `policy.json` if the host can take it |
 | `429 SH_RATE_LIMITED` | Over 120 model calls in a minute for one key and user (`admission.per_principal_per_minute`) | Wait the `Retry-After` seconds; an agent turn makes up to 9 calls |
 | An answer shows `[withheld]` | The model wrote a placeholder this user may not see: one from another chat, or (for a signed-in user) a value only Hermes's system prompt holds, such as the server account's name (ADR-32) | Expected; write the value yourself if it is yours |
 | A defence or security request is answered locally at "Confidential" | Core42's content filter refused to classify it; the gateway failed closed (ADR-27) | Expected with the stand-in |
