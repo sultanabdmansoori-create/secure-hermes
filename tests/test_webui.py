@@ -64,6 +64,7 @@ class Upstream:
         self.gateway_paths: list[str] = []
         self.documents: list[list[str]] = []
         self.write_file: tuple[str, str] | None = None
+        self.write_step: str | None = None  # a write step's label without writing anything
         self.answer = ["Oryx Gate ", "won."]
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -76,8 +77,11 @@ class Upstream:
                 folder = self.workspace / "users" / user
                 folder.mkdir(parents=True, exist_ok=True)
                 (folder / self.write_file[0]).write_text(self.write_file[1])
-            step = {"tool": "read_file", "emoji": "📖", "label": "memo.pdf", "toolCallId": "c1", "status": "running"}
-            text = f"event: hermes.tool.progress\ndata: {json.dumps(step)}\n\n" + "".join(
+            steps = [{"tool": "read_file", "emoji": "📖", "label": "memo.pdf", "toolCallId": "c1", "status": "running"}]
+            label = self.write_file[0] if self.write_file else self.write_step
+            if label:  # the portal attaches only files a write step of the turn names
+                steps.append({"tool": "write_file", "label": label, "toolCallId": "c2", "status": "done"})
+            text = "".join(f"event: hermes.tool.progress\ndata: {json.dumps(s)}\n\n" for s in steps) + "".join(
                 f"data: {json.dumps({'choices': [{'delta': {'content': c}}]})}\n\n" for c in self.answer
             )
             return httpx.Response(200, text=text + "data: [DONE]\n\n", headers={"content-type": "text/event-stream"})
@@ -199,8 +203,8 @@ async def test_files_the_agent_writes_are_attached_for_their_owner_only(chain, m
     outs, ev = await run(pipe, body, __user__=ALICE, __metadata__={"chat_id": "c2"})
     assert saved == [("award-brief.md", b"# Award brief", ALICE["id"])]
     assert ev.of("files")[0]["files"][0]["name"] == "award-brief.md" and "award-brief.md" in text_of(outs)
-    # Bob's turn in his own chat: Alice's file is not his "new file"
-    up.write_file = None
+    # Bob's turn in his own chat names the same file name: Alice's file is still not his
+    up.write_file, up.write_step = None, "award-brief.md"
     saved.clear()
     await run(pipe, body, __user__=BOB, __metadata__={"chat_id": "c3"})
     assert saved == []
