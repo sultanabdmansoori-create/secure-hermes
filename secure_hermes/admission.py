@@ -5,8 +5,11 @@ follow the policy's hot reload:
 
 * **In flight.** At most ``max_in_flight`` chat and document requests are in progress at once,
   across every caller. A streamed answer counts until its stream ends, fails or the client
-  disconnects. Over the cap the request is refused at once with ``429 SH_BUSY``; it is never
-  queued, because a queue in front of a 45 s cloud call only turns overload into timeouts.
+  disconnects. A request over the cap waits up to ``busy_wait_s`` (10 s) for a slot, doing no work
+  meanwhile, then is refused with ``429 SH_BUSY``. The wait is short and bounded so that a burst a
+  little over the cap is answered (the adversarial test's 40 sessions at once: 8 were refused when
+  the refusal was immediate, because a real turn takes about 5 s and the client retried twice after
+  1 s), while sustained overload is still refused rather than queued into timeouts.
 * **Per principal.** At most ``per_principal_per_minute`` model calls in any 60 s window (a
   sliding window, not a fixed minute) per principal: the client key's owner id (``owner_of``)
   plus, when a multi-user front end names one, the signed-in user (``[[SH-USER:<id>]]``, ADR-32),
@@ -20,6 +23,7 @@ A refused request does not use up the caller's budget.
 
 from __future__ import annotations
 
+import asyncio
 import math
 import threading
 import time
@@ -33,6 +37,7 @@ from .policy import Policy, PolicyDoc
 
 WINDOW_S = 60.0
 BUSY_RETRY_AFTER_S = 1  # a slot frees as soon as any answer ends
+BUSY_POLL_S = 0.05  # how often a waiting request looks for a free slot
 
 
 class AdmissionRefused(GatewayError):
@@ -76,6 +81,25 @@ class Admission:
 
     def admit(self, route: str, owner: str, user: str | None = None) -> Ticket:
         """Take an in-flight slot and a unit of the principal's budget, or raise AdmissionRefused (429)."""
+        ticket, refusal = self._try(owner, user)
+        if ticket is not None:
+            return ticket
+        raise self._refuse(*refusal, route)
+
+    async def admit_waiting(self, route: str, owner: str, user: str | None = None) -> Ticket:
+        """``admit``, except that a request over the in-flight cap waits up to the policy's
+        ``busy_wait_s`` for a slot before its 429. A rate-limited request is refused at once."""
+        deadline = time.monotonic() + self._policy.current().busy_wait_s  # real time, whatever the clock
+        while True:
+            ticket, refusal = self._try(owner, user)
+            if ticket is not None:
+                return ticket
+            if refusal[0] != "SH_BUSY" or time.monotonic() >= deadline:
+                raise self._refuse(*refusal, route)
+            await asyncio.sleep(BUSY_POLL_S)
+
+    def _try(self, owner: str, user: str | None) -> tuple[Ticket | None, tuple]:
+        """A slot, or (None, the refusal's details); records nothing for a refusal."""
         doc = self._policy.current()
         principal = f"{owner}/{user}" if user else owner
         now = self._clock()
@@ -95,10 +119,10 @@ class Admission:
                 calls.append(now)
                 self._in_flight += 1
                 self._metrics.set("sh_in_flight", self._in_flight)
-                return Ticket(self)
+                return Ticket(self), ()
             in_flight = self._in_flight
         code, wait = refusal
-        raise self._refuse(code, max(1, math.ceil(wait)), route, principal, in_flight, doc)
+        return None, (code, max(1, math.ceil(wait)), principal, in_flight, doc)
 
     def _release(self, ticket: Ticket) -> bool:
         with self._lock:
@@ -118,7 +142,7 @@ class Admission:
             del self._calls[principal]
 
     def _refuse(
-        self, code: str, retry_after: int, route: str, principal: str, in_flight: int, doc: PolicyDoc
+        self, code: str, retry_after: int, principal: str, in_flight: int, doc: PolicyDoc, route: str
     ) -> AdmissionRefused:
         self._metrics.inc("sh_admission_refusals_total", code=code, route=route)
         self._audit.event(

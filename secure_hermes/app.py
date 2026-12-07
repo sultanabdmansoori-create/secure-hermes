@@ -189,11 +189,12 @@ class _Access:
             raise RuntimeError("the gateway is built in the app lifespan; use the app inside it")
         return self.gateway
 
-    def admit(self, route: str, owner: str, user: str | None = None) -> Ticket:
-        """An in-flight slot for this caller, or a 429 (secure_hermes.admission, ADR-34)."""
+    async def admit(self, route: str, owner: str, user: str | None = None) -> Ticket:
+        """An in-flight slot for this caller, after a short wait if the gateway is busy, or a 429
+        (secure_hermes.admission, ADR-34)."""
         if self.admission is None:
             raise RuntimeError("the gateway is built in the app lifespan; use the app inside it")
-        return self.admission.admit(route, owner, user)
+        return await self.admission.admit_waiting(route, owner, user)
 
     def count_refusal(self, code: str) -> None:
         if self.gateway is not None:
@@ -300,7 +301,7 @@ def _document_routes(app: FastAPI, access: _Access) -> None:
         service = access.gw().documents
         if service is None:
             raise GatewayError(503, "SH_DOCS_DISABLED", "the document service is not configured")
-        ticket = access.admit("documents", owner)  # before the upload is read: a 50 MB body is work
+        ticket = await access.admit("documents", owner)  # before the upload is read: a 50 MB body is work
         try:
             return await _read_documents(request, service)
         finally:
@@ -447,7 +448,7 @@ def _chat_routes(app: FastAPI, access: _Access) -> None:
         gw = access.gw()
         # Admission (ADR-34): the principal is the key's owner and the signed-in user, if any. The
         # slot is held until the answer ends; a stream releases it when it ends or the client goes.
-        ticket = access.admit("chat", owner, user)
+        ticket = await access.admit("chat", owner, user)
         turn: PreparedTurn | None = None
 
         def finish() -> None:

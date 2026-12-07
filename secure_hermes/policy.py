@@ -55,6 +55,9 @@ class PolicyDoc:
     # a front end names one) in any 60 s window. Over either limit: 429 with Retry-After.
     max_in_flight: int = 32
     per_principal_per_minute: int = 120
+    # Seconds a request over the in-flight cap waits for a slot before 429 SH_BUSY (0: refuse at
+    # once). A burst a little over the cap is then answered, not refused (adversarial test, 2026-12-07).
+    busy_wait_s: float = 10.0
 
     @classmethod
     def from_json(cls, data: dict) -> PolicyDoc:
@@ -87,6 +90,7 @@ class PolicyDoc:
             per_principal_per_minute=_positive_int(
                 admission.get("per_principal_per_minute", 120), "admission.per_principal_per_minute"
             ),
+            busy_wait_s=_wait_seconds(admission.get("busy_wait_s", 10), "admission.busy_wait_s"),
         )
 
 
@@ -95,6 +99,13 @@ def _positive_int(value, name: str) -> int:
     if isinstance(value, bool) or not isinstance(value, int) or value < 1:
         raise ValueError(f"policy {name} must be a whole number of at least 1, not {value!r}")
     return value
+
+
+def _wait_seconds(value, name: str) -> float:
+    """A wait from the policy file: a number of seconds from 0 to 60."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 60:
+        raise ValueError(f"policy {name} must be a number of seconds from 0 to 60, not {value!r}")
+    return float(value)
 
 
 class Policy:

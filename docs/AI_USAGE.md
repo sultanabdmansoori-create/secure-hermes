@@ -25,12 +25,14 @@ and change in the defence.
 | Claude Code (Anthropic), model Claude Opus 5.5, in the Claude desktop app | Reading the architecture document and the §L experiment code; probing the Core42 and Foundry APIs before design decisions; writing the `secure_hermes` package, the portal, the tests, the evaluation, stress, end-to-end and load scripts, the Docker files and the documentation; running the evaluations | Every item below |
 | Claude Code sub-agent as an independent reviewer (2026-11-10 and 2026-11-12) | Grading the repository against the course rubric without seeing the author's own assessment | Its findings were checked one by one against the code; the real ones were fixed with regression tests (ADR-26, ADR-28, ADR-29, ADR-30) or corrected in the documents |
 | ElevenLabs text-to-speech (a stock voice) and Playwright, run by Claude Code (2026-11-12) | The demo video: the narration is synthesized from a written script; the walkthrough was recorded automatically by a Playwright script driving the running portal against the real Core42 and Foundry endpoints; the terminal scenes replay the real captured output of `make check` and `make adversarial` on the final build (`demo/`) | Every narration clip was transcribed locally with Whisper and compared with the script; every screen shows the running system, a repository document or real captured output; the video's title card states all of this. The voice is not the author's and is not a clone of it |
+| Claude Code sub-agents for two bounded features (2026-12-07) | The on-device Sovereign lane (ADR-33) and admission control, metrics and the SIEM export (ADR-34), each in its own git worktree with a written brief and file scope | Each branch's diff was read before merging; the merged build was linted, passed the whole offline suite, and the Sovereign turn was confirmed live as `local:device:qwen3.5-9b` in the scenario test |
+| Open WebUI 0.13.5 (open source, unmodified) | The multi-user interface (ADR-32); Secure Hermes adds only two functions (`secure_hermes/webui/`) and settings | `tests/test_webui.py`, `tests/test_webui_setup.py`, the scenario test's pipe family, and a check in the browser |
 | Claude Code sub-agents for bounded edits (2026-11-12) | Documentation corrections the review listed (matrix statuses, report typos, paths in result files) and docstrings for public classes and functions | Each was given a file scope it could not leave; its diff was read, ruff (now enforcing docstrings) and the full test suite were run before it was kept |
 
 **How generated code was validated.**
 
-- **Tests are written with the code, and regression tests are shown to fail first.** 327 offline
-  tests and 3 live tests (EVALUATION §1). The regression tests for ADR-26 and ADR-27 were run
+- **Tests are written with the code, and regression tests are shown to fail first.** 441 offline
+  tests and 3 live tests (EVALUATION §1). The regression tests for ADR-26, ADR-27 and ADR-32 were run
   against the code with the fix removed and failed there; the classifier-client tests failed
   before their fix (defect 26 below).
 - **Measured, not assumed.** API behaviour was probed live before it was relied on: GPT-6.x
@@ -87,6 +89,11 @@ and change in the defence.
 36. A zero-width space inside an e-mail address left its first part unmasked; inside an Emirates ID, and phone numbers with brackets or dots, the rules missed the value and only GLiNER or the classifier caught it (ADR-31).
 37. Files beyond ten per upload were dropped without a word (ADR-31).
 38. The portal had no CSRF protection and no Content-Security-Policy, which the architecture asks for on I1 (ADR-31).
+39. A user typing "[PERSON_1]" had it classified as a name; the guard then found that "value" inside the gateway's own tokens, and two such turns tripped the kill switch for every user (ADR-32, found by the scenario test).
+40. Emirates IDs and phone numbers spelled out digit by digit, in English or Arabic, reached the cloud model (ADR-32).
+41. A signed-in user who typed "[PERSON_1]" was told the server account's name, which only Hermes's system prompt held (ADR-32).
+42. A signed-in user's document reader was refused outright, so an agent turn that read back its own file ended on the refusal (ADR-32).
+43. "You" in "You are a helpful assistant" was masked as a person (found while building the on-device lane).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit.

@@ -8,6 +8,7 @@ import importlib.util
 import io
 import json
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -77,9 +78,10 @@ def _admission(config_dir: Path, tmp_path: Path, clock) -> tuple[Admission, Audi
 def test_policy_parses_and_validates_admission_limits(config_dir):
     policy = Policy(config_dir / "policy.json")
     doc = policy.current()
-    assert (doc.max_in_flight, doc.per_principal_per_minute) == (32, 120)
+    assert (doc.max_in_flight, doc.per_principal_per_minute, doc.busy_wait_s) == (32, 120, 10.0)
     assert doc.version == "2026.12.07"
-    for bad in ({"max_in_flight": 0}, {"per_principal_per_minute": "10"}, {"max_in_flight": True}, []):
+    bad_limits = ({"max_in_flight": 0}, {"per_principal_per_minute": "10"}, {"max_in_flight": True}, [])
+    for bad in (*bad_limits, {"busy_wait_s": -1}, {"busy_wait_s": 600}, {"busy_wait_s": "5"}):
         set_policy(config_dir, admission=bad)
         with pytest.raises(ValueError):
             Policy(config_dir / "policy.json")
@@ -132,7 +134,7 @@ def test_in_flight_cap_and_idempotent_release_follow_the_policy_reload(config_di
 
 
 async def test_33_concurrent_streams_one_busy_and_every_slot_released(client, gateway, fakes, config_dir):
-    set_policy(config_dir, admission={"max_in_flight": 32, "per_principal_per_minute": 120})
+    set_policy(config_dir, admission={"max_in_flight": 32, "per_principal_per_minute": 120, "busy_wait_s": 0})
     _, _, egress = fakes
     gate, waiting = asyncio.Event(), []
 
@@ -472,3 +474,61 @@ def test_siem_export_script_pages_resumes_and_flags_a_broken_chain(tmp_path):
 
     with pytest.raises(siem.ExportError, match="SH_FORBIDDEN"):
         siem.export_once(httpx.Client(transport=httpx.MockTransport(refusing), base_url="http://gw"), "k", out, state)
+
+
+async def test_a_request_over_the_cap_waits_for_a_slot_then_is_answered(client, gateway, fakes, config_dir):
+    """Adversarial test, 2026-12-07: 40 sessions at once against the real models, each turn about
+    5 s; with an immediate 429 the client's two 1 s retries ran out and 8 turns failed."""
+    set_policy(config_dir, admission={"max_in_flight": 1, "per_principal_per_minute": 120, "busy_wait_s": 5})
+    _, _, egress = fakes
+    gate, started, waiting = asyncio.Event(), asyncio.Event(), []
+
+    async def held_stream(messages, tools, max_tokens, tool_choice=None):
+        waiting.append(1)
+        started.set()
+        await gate.wait()
+        yield RouteSelected(CLOUD_MODELS[0], 1)
+        yield TextDelta("All good.")
+        yield Finished("stop", 10, 3)
+
+    egress.stream = held_stream
+    first = asyncio.create_task(
+        client.post("/v1/chat/completions", json=chat("Hello there, any news?", stream=True), headers=headers("c1"))
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    second = asyncio.create_task(
+        client.post("/v1/chat/completions", json=chat("And any other news?", stream=True), headers=headers("c2"))
+    )
+    await asyncio.sleep(0.3)
+    assert not second.done() and len(waiting) == 1  # waiting for the slot, no work started
+    gate.set()
+    r1, r2 = await asyncio.gather(first, second)
+    assert r1.status_code == 200 and r2.status_code == 200 and "All good." in r2.text
+    rows = gateway.audit._db.execute("SELECT 1 FROM audit_event WHERE action = 'admission.refused'").fetchall()
+    assert rows == []
+
+
+async def test_the_wait_is_bounded_then_busy(client, gateway, fakes, config_dir):
+    set_policy(config_dir, admission={"max_in_flight": 1, "per_principal_per_minute": 120, "busy_wait_s": 0.3})
+    _, _, egress = fakes
+    gate, started, waiting = asyncio.Event(), asyncio.Event(), []
+
+    async def held_stream(messages, tools, max_tokens, tool_choice=None):
+        waiting.append(1)
+        started.set()
+        await gate.wait()
+        yield RouteSelected(CLOUD_MODELS[0], 1)
+        yield TextDelta("All good.")
+        yield Finished("stop", 10, 3)
+
+    egress.stream = held_stream
+    first = asyncio.create_task(
+        client.post("/v1/chat/completions", json=chat("Hello there, any news?", stream=True), headers=headers("c1"))
+    )
+    await asyncio.wait_for(started.wait(), 5)
+    t0 = time.monotonic()
+    busy = await client.post("/v1/chat/completions", json=chat("And any other news?"), headers=headers("c2"))
+    assert busy.status_code == 429 and busy.json()["error"]["code"] == "SH_BUSY"
+    assert 0.25 <= time.monotonic() - t0 < 3
+    gate.set()
+    assert (await first).status_code == 200

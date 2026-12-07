@@ -341,7 +341,7 @@ These phrases come from the test templates, so they were not added to the allowl
 
 ## 5.3 Failures found, and what changed
 
-The evaluations and reviews found real defects, each fixed with a regression test (38 are listed
+The evaluations and reviews found real defects, each fixed with a regression test (43 are listed
 in AI_USAGE.md; details in EVALUATION.md). The ones that changed the design:
 
 | Found by | Defect | Fix |
