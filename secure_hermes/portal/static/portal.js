@@ -319,7 +319,7 @@ async function submit() {
   const byTs = () => ans.activity.sort((x, y) => x.ts - y.ts);
   const pullThinking = async () => {  // the gateway's restored reasoning for this turn so far
     try {
-      const got = (await (await fetch(`/api/thinking?since=${started - 1}`)).json()).thinking || [];
+      const got = (await (await fetch(`/api/thinking?since=${started - 1}&conversation=${encodeURIComponent(convId)}`)).json()).thinking || [];
       let changed = false;
       for (const e of got) {
         const have = ans.activity.find(a => a.kind === "think" && a.rid === e.request_id);
@@ -356,7 +356,7 @@ async function submit() {
   polling = false; await pullThinking();
   if (!ans.thoughtSecs) ans.thoughtSecs = (performance.now() - t0) / 1000;
   ans.streaming = false;
-  try { ans.meta = summarise((await (await fetch(`/api/receipts?since=${started - 1}`)).json()).requests || [], userMsg.attachments); } catch {}
+  try { ans.meta = summarise((await (await fetch(`/api/receipts?since=${started - 1}&conversation=${encodeURIComponent(convId)}`)).json()).requests || [], userMsg.attachments); } catch {}
   // Files Hermes wrote during this turn appear under the answer and in the Library.
   const before = new Set(library.map(x => x.path)); await loadLibrary();
   ans.meta.newFiles = library.filter(x => !before.has(x.path) && x.created_at >= started - 2);

@@ -148,6 +148,7 @@ class PreparedTurn:
     max_tokens: int
     outbound: list[dict] | None = None
     final: bool = False  # last call of a turn at the tool limit: answer now, no more tool calls
+    workspace_scope: str | None = None  # "users/<id>": a signed-in user's folder (ADR-32)
     stats: RestoreStats = field(default_factory=RestoreStats)
     started: float = field(default_factory=time.perf_counter)
 
@@ -192,7 +193,19 @@ class Gateway:
 
     # ---------------------------------------------------------------- phase 1: decide
 
-    async def prepare(self, body: dict, session_id: str, turn_id: str | None) -> PreparedTurn:
+    async def prepare(
+        self, body: dict, session_id: str, turn_id: str | None, workspace_scope: str | None = None
+    ) -> PreparedTurn:
+        """Validate, sanitize and guard one model call; nothing has left the network yet.
+
+        ``workspace_scope`` (``users/<id>``) confines the turn's file tools to one user's folder
+        (ADR-32); it applies on both lanes.
+        """
+        turn = await self._prepare(body, session_id, turn_id)
+        turn.workspace_scope = workspace_scope
+        return turn
+
+    async def _prepare(self, body: dict, session_id: str, turn_id: str | None) -> PreparedTurn:
         """Validate, sanitize and guard one model call; nothing has left the network yet.
 
         Steps: open the audit record, apply the tool-call limit, read attachments into text, check
@@ -567,13 +580,24 @@ class Gateway:
         )
 
     def _authorise_tool(self, turn: PreparedTurn, call_id: str, name: str, arguments: str) -> ToolOut | TextOut:
-        if name in self.policy.current().workspace_tools and (bad := _outside_workspace(arguments)) is not None:
+        scope = turn.workspace_scope
+        if name in self.policy.current().workspace_tools and (bad := _outside_workspace(arguments, scope)) is not None:
             # Hermes's file tools read anywhere (../, ~/.ssh, hidden files); its own guard only
-            # protects its .env. The gateway authorises every call, so it confines them here.
+            # protects its .env. The gateway authorises every call, so it confines them here: to
+            # the workspace, and for a signed-in user to that user's folder (ADR-32).
             self.audit.event("policy", "tool.path_refused", turn.request_id, {"tool": name})
+            where = f"the folder '{scope}/' (paths such as '{scope}/brief.md')" if scope else "the agent's workspace"
             return TextOut(
-                f"\n[Secure Hermes: '{name}' may only use files inside the agent's workspace, by a "
+                f"\n[Secure Hermes: '{name}' may only use files inside {where}, by a "
                 f"relative path without '..' or hidden folders; '{bad}' was refused.]\n"
+            )
+        if scope and name.startswith("mcp_secure_docs_"):
+            # The document reader's roots are shared by every user of the runtime; a signed-in
+            # user's files reach the conversation as attachments instead (ADR-32).
+            self.audit.event("policy", "tool.denied", turn.request_id, {"tool": name, "level": "USER_SCOPE"})
+            return TextOut(
+                f"\n[Secure Hermes: '{name}' reads the shared document folders, so it is off for signed-in "
+                "users. Ask the user to attach the file to the chat instead.]\n"
             )
         if self.policy.allow_tool(name, turn.level):
             return ToolOut(call_id, name, arguments)
@@ -638,14 +662,18 @@ _FINAL_CALL_FALLBACK = (
 )
 
 
-def _outside_workspace(arguments: str) -> str | None:
-    """The ``path`` of a workspace tool call if it can leave the workspace, else None."""
+def _outside_workspace(arguments: str, scope: str | None = None) -> str | None:
+    """The ``path`` of a workspace tool call if it can leave the workspace, else None.
+
+    With a ``scope`` (``users/<id>``, ADR-32) the path must also lie inside that folder; the
+    default path (none, or ".") is then the whole shared workspace, so it is refused too.
+    """
     try:
         path = json.loads(arguments or "{}").get("path")
     except (json.JSONDecodeError, TypeError, AttributeError):
         return None  # not a JSON object: the cut-off check handles it
     if path is None or path in ("", "."):
-        return None
+        return "." if scope else None
     text = str(path)
     parts = [p for p in re.split(r"[\\/]+", text) if p not in ("", ".")]
     if (
@@ -655,6 +683,10 @@ def _outside_workspace(arguments: str) -> str | None:
         or any(p.startswith(".") for p in parts)
     ):
         return text
+    if scope:
+        want = scope.split("/")
+        if [p.casefold() for p in parts[: len(want)]] != [w.casefold() for w in want] or len(parts) < len(want):
+            return text
     return None
 
 

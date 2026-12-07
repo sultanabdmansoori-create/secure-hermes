@@ -25,6 +25,26 @@ CONVERSATION_MARKER = "[[SH-CONV:{}]]"
 CONVERSATION_ID_RE = re.compile(r"^[A-Za-z0-9-]{1,64}$")
 _MARKER_RE = re.compile(r"\[\[SH-CONV:([A-Za-z0-9-]{1,64})\]\]\n?")
 
+# Multi-user front ends (Open WebUI, ADR-32) name the signed-in user with a second marker. The
+# gateway then confines that turn's file tools to the user's own workspace folder,
+# ``users/<id>/`` (see gateway._outside_workspace), so one user's agent cannot read, list or
+# overwrite another user's files through the shared Hermes runtime.
+USER_MARKER = "[[SH-USER:{}]]"
+USER_ID_RE = re.compile(r"^[a-z0-9]{6,32}$")
+_USER_MARKER_RE = re.compile(r"\[\[SH-USER:([a-z0-9]{6,32})\]\]\n?")
+
+
+def user_folder(user_id: str) -> str:
+    """The workspace folder of a signed-in user, relative to the agent's workspace."""
+    if not USER_ID_RE.match(user_id):
+        raise ValueError("invalid user id")
+    return f"users/{user_id}"
+
+
+def user_id_for(external_id: str) -> str:
+    """A front end's own user id (any string) as a short, path-safe id: 16 hex characters."""
+    return "u" + _digest(f"user:{external_id}", 15)
+
 
 def _digest(text: str, n: int = 12) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:n]
@@ -52,26 +72,40 @@ def _text(content) -> str:
     return content if isinstance(content, str) else ""
 
 
-def take_conversation_marker(messages) -> str | None:
-    """Remove ``[[SH-CONV:<id>]]`` from the system messages, in place; return the id, if any."""
+def _take_marker(messages, pattern: re.Pattern, prefix: str) -> str | None:
+    """Remove a marker from the system messages, in place; return its id, if any.
+
+    Only system and developer messages are read: a user (or a document, or a tool result) that
+    writes a marker into the conversation cannot choose a session or a workspace folder.
+    """
     found = None
     for m in messages if isinstance(messages, list) else []:
         if not isinstance(m, dict) or m.get("role") not in ("system", "developer"):
             continue
         content = m.get("content")
-        if isinstance(content, str) and "[[SH-CONV:" in content:
-            match = _MARKER_RE.search(content)
+        if isinstance(content, str) and prefix in content:
+            match = pattern.search(content)
             if match:
                 found = found or match.group(1)
-                m["content"] = _MARKER_RE.sub("", content)
+                m["content"] = pattern.sub("", content)
         elif isinstance(content, list):
             for part in content:
-                if isinstance(part, dict) and isinstance(part.get("text"), str) and "[[SH-CONV:" in part["text"]:
-                    match = _MARKER_RE.search(part["text"])
+                if isinstance(part, dict) and isinstance(part.get("text"), str) and prefix in part["text"]:
+                    match = pattern.search(part["text"])
                     if match:
                         found = found or match.group(1)
-                        part["text"] = _MARKER_RE.sub("", part["text"])
+                        part["text"] = pattern.sub("", part["text"])
     return found
+
+
+def take_conversation_marker(messages) -> str | None:
+    """Remove ``[[SH-CONV:<id>]]`` from the system messages, in place; return the id, if any."""
+    return _take_marker(messages, _MARKER_RE, "[[SH-CONV:")
+
+
+def take_user_marker(messages) -> str | None:
+    """Remove ``[[SH-USER:<id>]]`` from the system messages, in place; return the id, if any."""
+    return _take_marker(messages, _USER_MARKER_RE, "[[SH-USER:")
 
 
 def conversation_session(runtime_session: str, messages, conversation: str | None = None) -> str:

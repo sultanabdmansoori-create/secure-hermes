@@ -18,12 +18,23 @@ A thin backend-for-frontend; the browser never sees a key:
                           (``var/workspace``), for download: the Library. Hermes produces the outputs;
                           the portal only shows them.
 
-Not built: OIDC login (bound to 127.0.0.1), per-user Hermes runtimes, server-side chat history
-(chats live in the browser's local storage on this machine; "Temporary" chats are not kept).
+Multi-user front ends (Open WebUI, ADR-32) use the same API as a service: they send the portal's
+service key (``SH_PORTAL_SERVICE_KEY``) and name the signed-in user (``user``) and the chat
+(``conversation``). Everything is then scoped to that user and chat: the gateway session, the
+receipts and thinking, and the Library (``var/workspace/users/<id>/``), and the gateway confines
+the agent's file tools to that folder. ``inline: true`` on ``/api/chat`` adds the restored thinking
+and the receipts to the stream itself, so a service client needs one call per turn.
+
+Not built here: login (Open WebUI provides it in front of this API), per-user Hermes runtimes, and
+server-side chat history for the classic page (its chats live in the browser's local storage on
+this machine; "Temporary" chats are not kept).
 """
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
+import hmac
 import json
 import logging
 import mimetypes
@@ -41,7 +52,14 @@ from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from .. import __version__
 from ..attachments.extract import Limits
 from ..config import REPO_ROOT
-from ..sessions import CONVERSATION_ID_RE, CONVERSATION_MARKER, conversation_session
+from ..sessions import (
+    CONVERSATION_ID_RE,
+    CONVERSATION_MARKER,
+    USER_ID_RE,
+    USER_MARKER,
+    conversation_session,
+    user_folder,
+)
 
 log = logging.getLogger("secure_hermes.portal")
 STATIC = Path(__file__).parent / "static"
@@ -67,6 +85,13 @@ CHAT_PROMPT = (
     "using tools. Values written as [TYPE_n] are withheld locally; keep them exactly as written."
 )
 LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
+USER_FOLDER_PROMPT = (
+    "Files for this user live in the folder {folder}/ of your workspace. Save every file there "
+    "(for example {folder}/award-brief.md) and read, search or change files only inside it; any other "
+    "path is refused."
+)
+MAX_SCOPED_CONVERSATION = 64 - 17  # "<user id>-" is prefixed to a scoped chat's id
+THINKING_POLL_S = 0.8
 
 
 @dataclass(frozen=True)
@@ -79,6 +104,7 @@ class PortalSettings:
     gateway_key: str = field(repr=False)
     session: str  # the runtime-level gateway session id Hermes uses (?sh_session=)
     workspace: Path = REPO_ROOT / "var" / "workspace"  # Hermes TERMINAL_CWD: where its file tools write
+    service_key: str = field(default="", repr=False)  # for multi-user front ends (ADR-32); "" = off
 
     @classmethod
     def from_env(cls) -> PortalSettings:
@@ -98,6 +124,7 @@ class PortalSettings:
             gateway_url=get("SH_GATEWAY_URL", "http://127.0.0.1:8787").rstrip("/"),
             gateway_key=get("SH_GATEWAY_KEYS").split(",")[0].strip(),
             session=get("SH_PORTAL_SESSION"),
+            service_key=get("SH_PORTAL_SERVICE_KEY"),
         )
 
 
@@ -223,11 +250,57 @@ def _status_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -
         }
 
 
-async def _from_gateway(http: httpx.AsyncClient, cfg: PortalSettings, path: str, since: float) -> dict:
+@dataclass(frozen=True)
+class Scope:
+    """Who a call is for. The classic page is one local user (``user`` None); a service client
+    (Open WebUI) names the signed-in user and, for chats, the conversation (ADR-32)."""
+
+    user: str | None = None
+    conversation: str | None = None  # the gateway conversation id ("<user>-<chat>" for a user)
+
+    @property
+    def folder(self) -> str | None:
+        """The user's workspace folder (``users/<id>``), or None for the classic page."""
+        return user_folder(self.user) if self.user else None
+
+
+def _bearer(request: Request) -> str:
+    header = request.headers.get("authorization", "")
+    return header[7:].strip() if header.lower().startswith("bearer ") else ""
+
+
+def _scope(request: Request, cfg: PortalSettings, user, conversation, *, need_conversation: bool = False) -> Scope:
+    """Validate who a call is for. Naming a user needs the service key: without it anyone on this
+    machine could read another user's receipts, thinking or files by naming them."""
+    if conversation is not None and not (isinstance(conversation, str) and CONVERSATION_ID_RE.match(conversation)):
+        raise HTTPException(422, "conversation must be 1-64 letters, digits or hyphens")
+    if need_conversation and conversation is None:
+        # Receipts and thinking are read per chat, never for the whole runtime: the runtime's
+        # session holds every chat, and thinking holds restored values (real ones).
+        raise HTTPException(422, "name the conversation")
+    if user is None:
+        return Scope(None, conversation)
+    if not cfg.service_key or not hmac.compare_digest(_bearer(request), cfg.service_key):
+        raise HTTPException(401, "a service key is required to act for a user")
+    if not (isinstance(user, str) and USER_ID_RE.match(user)):
+        raise HTTPException(422, "user must be 6-32 lowercase letters or digits")
+    if conversation is None:
+        return Scope(user, None)
+    if len(conversation) > MAX_SCOPED_CONVERSATION:
+        raise HTTPException(422, f"conversation must be at most {MAX_SCOPED_CONVERSATION} characters for a user")
+    return Scope(user, f"{user}-{conversation}")
+
+
+def _gateway_session(cfg: PortalSettings, scope: Scope) -> str:
+    """The gateway session to read: one conversation's, or (classic page) the whole runtime's."""
+    return conversation_session(cfg.session, [], scope.conversation) if scope.conversation else cfg.session
+
+
+async def _from_gateway(http: httpx.AsyncClient, cfg: PortalSettings, path: str, since: float, scope: Scope) -> dict:
     """GET one of the gateway's per-session views, with the gateway key the browser never sees."""
     try:
         r = await http.get(
-            f"{cfg.gateway_url}/admin/sessions/{cfg.session}/{path}",
+            f"{cfg.gateway_url}/admin/sessions/{_gateway_session(cfg, scope)}/{path}",
             params={"since": since},
             headers={"Authorization": f"Bearer {cfg.gateway_key}"},
             timeout=10,
@@ -241,12 +314,16 @@ async def _from_gateway(http: httpx.AsyncClient, cfg: PortalSettings, path: str,
 
 def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> None:
     @app.get("/api/receipts")
-    async def receipts(since: float = 0.0):
-        return JSONResponse(await _from_gateway(http, cfg, "requests", since))
+    async def receipts(request: Request, since: float = 0.0, conversation: str | None = None, user: str | None = None):
+        scope = _scope(request, cfg, user, conversation, need_conversation=True)
+        return JSONResponse(await _from_gateway(http, cfg, "requests", since, scope))
 
     @app.get("/api/thinking")
-    async def thinking(since: float = 0.0):
-        return JSONResponse(await _from_gateway(http, cfg, "thinking", since), headers={"Cache-Control": "no-store"})
+    async def thinking(request: Request, since: float = 0.0, conversation: str | None = None, user: str | None = None):
+        scope = _scope(request, cfg, user, conversation, need_conversation=True)
+        return JSONResponse(
+            await _from_gateway(http, cfg, "thinking", since, scope), headers={"Cache-Control": "no-store"}
+        )
 
     @app.post("/api/upload")
     async def upload(request: Request):
@@ -276,13 +353,18 @@ def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) 
         return JSONResponse(r.json())
 
 
-def _system_prompt(body: dict, conversation: str | None) -> str:
-    """The portal's system prompt for a turn: mode, Sovereign marker, and the chat's session marker."""
+def _system_prompt(body: dict, scope: Scope) -> str:
+    """The portal's system prompt for a turn: mode, Sovereign marker, the user's folder, and the
+    chat's session and user markers (the gateway removes the markers before classification)."""
     system = CHAT_PROMPT if body.get("mode") == "chat" else AGENT_PROMPT
+    if scope.folder:
+        system = f"{system} {USER_FOLDER_PROMPT.format(folder=scope.folder)}"
     if body.get("sovereign"):
         system = f"{LOCAL_ONLY_MARKER}\n{system}"
-    if conversation:  # the gateway's session for this chat (ADR-26); removed before classification
-        system = f"{CONVERSATION_MARKER.format(conversation)}\n{system}"
+    if scope.user:
+        system = f"{USER_MARKER.format(scope.user)}\n{system}"
+    if scope.conversation:  # the gateway's session for this chat (ADR-26)
+        system = f"{CONVERSATION_MARKER.format(scope.conversation)}\n{system}"
     return system
 
 
@@ -294,24 +376,41 @@ def _chat_route(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> N
         except json.JSONDecodeError as exc:
             raise HTTPException(400, "body is not JSON") from exc
         messages = _validate(body)
-        conversation = body.get("conversation")
-        if conversation is not None and not (isinstance(conversation, str) and CONVERSATION_ID_RE.match(conversation)):
-            raise HTTPException(422, "conversation must be 1-64 letters, digits or hyphens")
-        turn = [{"role": "system", "content": _system_prompt(body, conversation)}, *messages]
+        user = body.get("user")
+        scope = _scope(request, cfg, user, body.get("conversation"), need_conversation=user is not None)
+        turn = [{"role": "system", "content": _system_prompt(body, scope)}, *messages]
         return StreamingResponse(
-            _relay(http, cfg, turn, conversation), media_type="text/event-stream", headers={"Cache-Control": "no-store"}
+            _relay(http, cfg, turn, scope, inline=bool(body.get("inline"))),
+            media_type="text/event-stream",
+            headers={"Cache-Control": "no-store"},
         )
+
+
+def _library_root(cfg: PortalSettings, scope: Scope) -> Path:
+    root = cfg.workspace.resolve()
+    if scope.folder:
+        root = (root / scope.folder).resolve()
+        root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _listed(rel: Path, scope: Scope) -> bool:
+    """Hidden files are never listed; the classic page does not see signed-in users' folders."""
+    if any(part.startswith(".") for part in rel.parts):
+        return False
+    return bool(scope.user) or rel.parts[:1] != ("users",)
 
 
 def _library_routes(app: FastAPI, cfg: PortalSettings) -> None:
     @app.get("/api/library")
-    async def library_list():
-        """Files Hermes created in its workspace, newest first (hidden files are never listed)."""
-        root = cfg.workspace.resolve()
+    async def library_list(request: Request, user: str | None = None):
+        """Files Hermes created in its workspace (or in the user's folder), newest first."""
+        scope = _scope(request, cfg, user, None)
+        root = _library_root(cfg, scope)
         items = []
         for path in root.rglob("*"):
             rel = path.relative_to(root)
-            if path.is_file() and not any(part.startswith(".") for part in rel.parts):
+            if path.is_file() and _listed(rel, scope):
                 st = path.stat()
                 items.append(
                     {
@@ -327,14 +426,11 @@ def _library_routes(app: FastAPI, cfg: PortalSettings) -> None:
         return {"items": items[:500]}
 
     @app.get("/api/library/file")
-    async def library_file(path: str):
-        root = cfg.workspace.resolve()
+    async def library_file(request: Request, path: str, user: str | None = None):
+        scope = _scope(request, cfg, user, None)
+        root = _library_root(cfg, scope)
         target = (root / path).resolve()
-        if (
-            root not in target.parents
-            or not target.is_file()
-            or any(p.startswith(".") for p in target.relative_to(root).parts)
-        ):
+        if root not in target.parents or not target.is_file() or not _listed(target.relative_to(root), scope):
             raise HTTPException(404, "not found")
         return FileResponse(
             target, media_type=mimetypes.guess_type(target.name)[0] or "application/octet-stream", filename=target.name
@@ -359,14 +455,14 @@ _STOPPED = {
 
 
 async def _why_empty(
-    http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], since: float, conversation: str | None = None
+    http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], since: float, scope: Scope
 ) -> str:
     """Explain a turn that ended without text. Hermes's streaming API reports an agent error as an
     ordinary empty answer, so the reason is read from the gateway's receipts for this conversation."""
-    sub = conversation_session(cfg.session, messages, conversation)
+    sub = conversation_session(cfg.session, messages, scope.conversation)
     try:
         r = await http.get(
-            f"{cfg.gateway_url}/admin/sessions/{cfg.session}/requests",
+            f"{cfg.gateway_url}/admin/sessions/{sub}/requests",
             params={"since": since - 1},
             headers={"Authorization": f"Bearer {cfg.gateway_key}"},
             timeout=10,
@@ -380,13 +476,8 @@ async def _why_empty(
     return "The agent finished without an answer. Please try again."
 
 
-async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], conversation: str | None = None):
-    """Stream Hermes's answer as ``{"delta": …}`` events and its tool steps as ``{"tool": …}``
-    events (from ``event: hermes.tool.progress``), framed by ``started`` and ``done``. A turn that
-    ends with no text and no error gets an ``error`` event that says why."""
-    started = time.time()
-    said = errored = False
-    yield _event({"started": started})
+async def _hermes_events(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict]):
+    """The portal events of one Hermes turn: text deltas, tool steps, or an error."""
     body = {"model": "hermes-agent", "stream": True, "messages": messages}
     try:
         async with http.stream(
@@ -397,18 +488,113 @@ async def _relay(http: httpx.AsyncClient, cfg: PortalSettings, messages: list[di
         ) as r:
             if r.status_code != 200:
                 detail = (await r.aread()).decode("utf-8", "replace")[:300]
-                yield _event({"error": f"Hermes returned HTTP {r.status_code}", "detail": detail})
+                yield {"error": f"Hermes returned HTTP {r.status_code}", "detail": detail}
                 return
             async for event, data in _hermes_sse(r):
                 for out in _translate(event, data):
-                    errored = errored or "error" in out
-                    said = said or bool(out.get("delta", "").strip())
-                    yield _event(out)
+                    yield out
     except httpx.HTTPError as exc:
-        yield _event({"error": f"Hermes unreachable: {type(exc).__name__}"})
-        return
+        yield {"error": f"Hermes unreachable: {type(exc).__name__}"}
+
+
+class _ThinkingFeed:
+    """Turns the gateway's restored reasoning (full text per model call) into deltas."""
+
+    def __init__(self, http: httpx.AsyncClient, cfg: PortalSettings, scope: Scope, since: float):
+        self.http, self.cfg, self.scope, self.since = http, cfg, scope, since
+        self.seen: dict[str, int] = {}
+
+    async def poll(self) -> list[dict]:
+        try:
+            got = (await _from_gateway(self.http, self.cfg, "thinking", self.since, self.scope)).get("thinking", [])
+        except HTTPException:
+            return []
+        out = []
+        for item in got:
+            rid, text = str(item.get("request_id", "")), str(item.get("text") or "")
+            new = text[self.seen.get(rid, 0) :]
+            if new or (item.get("done") and rid not in self.seen):
+                out.append({"thinking": {"request_id": rid, "delta": new, "done": bool(item.get("done"))}})
+            self.seen[rid] = len(text)
+        return out
+
+    async def run(self, queue: asyncio.Queue) -> None:
+        while True:
+            await asyncio.sleep(THINKING_POLL_S)
+            for out in await self.poll():
+                await queue.put(out)
+
+
+def _new_files(cfg: PortalSettings, scope: Scope, since: float) -> list[dict]:
+    """Files the agent wrote or changed during the turn, in the caller's Library."""
+    root = _library_root(cfg, scope)
+    out = []
+    for path in root.rglob("*"):
+        rel = path.relative_to(root)
+        if path.is_file() and _listed(rel, scope) and path.stat().st_mtime >= since:
+            out.append({"name": path.name, "path": str(rel), "size": path.stat().st_size})
+    return sorted(out, key=lambda f: f["path"])[:20]
+
+
+async def _turn_extras(http: httpx.AsyncClient, cfg: PortalSettings, scope: Scope, feed: _ThinkingFeed) -> list[dict]:
+    """After the turn (``inline``): the rest of the thinking, the receipts and the files written."""
+    out = await feed.poll()
+    try:
+        recs = (await _from_gateway(http, cfg, "requests", feed.since, scope)).get("requests", [])
+    except HTTPException:
+        recs = []
+    out.append({"receipts": recs})
+    files = _new_files(cfg, scope, feed.since + 1)
+    if files:
+        out.append({"files": files})
+    return out
+
+
+_END = object()
+
+
+async def _relay(
+    http: httpx.AsyncClient, cfg: PortalSettings, messages: list[dict], scope: Scope, *, inline: bool = False
+):
+    """Stream Hermes's answer as ``{"delta": …}`` events and its tool steps as ``{"tool": …}``
+    events (from ``event: hermes.tool.progress``), framed by ``started`` and ``done``. A turn that
+    ends with no text and no error gets an ``error`` event that says why.
+
+    ``inline`` (a chat with a conversation id): the restored thinking streams as ``{"thinking":
+    …}`` deltas while Hermes works, and the turn ends with ``{"receipts": …}`` and, if the agent
+    wrote files, ``{"files": …}``. Closing the stream stops reading from Hermes."""
+    started = time.time()
+    said = errored = False
+    yield _event({"started": started})
+    queue: asyncio.Queue = asyncio.Queue()
+
+    async def pump() -> None:
+        try:
+            async for out in _hermes_events(http, cfg, messages):
+                await queue.put(out)
+        finally:
+            await queue.put(_END)
+
+    feed = _ThinkingFeed(http, cfg, scope, started - 1) if inline and scope.conversation else None
+    tasks = [asyncio.create_task(pump())]
+    if feed is not None:
+        tasks.append(asyncio.create_task(feed.run(queue)))
+    try:
+        while (out := await queue.get()) is not _END:
+            errored = errored or "error" in out
+            said = said or bool(out.get("delta", "").strip())
+            yield _event(out)
+    finally:
+        for task in tasks:
+            task.cancel()
+        for task in tasks:
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
+    if feed is not None:
+        for out in await _turn_extras(http, cfg, scope, feed):
+            yield _event(out)
     if not said and not errored:
-        yield _event({"error": await _why_empty(http, cfg, messages, started, conversation)})
+        yield _event({"error": await _why_empty(http, cfg, messages, started, scope)})
     yield _event({"done": True})
 
 

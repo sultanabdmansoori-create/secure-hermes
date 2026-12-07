@@ -43,7 +43,15 @@ from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_older_than
 from .sanitizer.dictionary import Allowlist, Dictionary
 from .sanitizer.ner import DisabledNer, GlinerDetector
 from .sanitizer.pipeline import Sanitizer
-from .sessions import conversation_session, owner_of, scoped, take_conversation_marker, unscoped
+from .sessions import (
+    conversation_session,
+    owner_of,
+    scoped,
+    take_conversation_marker,
+    take_user_marker,
+    unscoped,
+    user_folder,
+)
 from .vault import VaultStore
 
 log = logging.getLogger("secure_hermes")
@@ -322,10 +330,16 @@ def _chat_routes(app: FastAPI, access: _Access) -> None:
         session_id, from_header = _client_session(request, path_session)
         body = await _json_body(request)
         conversation = take_conversation_marker(body.get("messages"))  # removed before anything reads them
+        user = take_user_marker(body.get("messages"))  # a signed-in user's folder (ADR-32)
         if not from_header:
             session_id = conversation_session(session_id, body.get("messages"), conversation)
         gw = access.gw()
-        turn = await gw.prepare(body, scoped(owner, session_id), request.headers.get("x-sh-turn"))
+        turn = await gw.prepare(
+            body,
+            scoped(owner, session_id),
+            request.headers.get("x-sh-turn"),
+            workspace_scope=user_folder(user) if user else None,
+        )
         events = gw.execute(turn)
         first = await events.__anext__()  # errors before the first event become HTTP errors
         headers = {"x-sh-request-id": turn.request_id, "x-sh-lane": turn.lane, "x-sh-level": turn.level.name}

@@ -12,3 +12,4 @@ var/
 .coverage
 .ruff_cache/
 submission/
+.venv-webui/

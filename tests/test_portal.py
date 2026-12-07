@@ -17,8 +17,10 @@ CFG = PortalSettings(
     gateway_url="http://gw.test",
     gateway_key="gw-secret",
     session="portal-1",
+    service_key="svc-secret",
 )
 SENT: list = []
+GW_PATHS: list = []  # the gateway session views the portal asked for
 
 
 def upstream(request: httpx.Request) -> httpx.Response:
@@ -36,10 +38,12 @@ def upstream(request: httpx.Request) -> httpx.Response:
             + "data: [DONE]\n\n"
         )
         return httpx.Response(200, text=body, headers={"content-type": "text/event-stream"})
-    if request.url.host == "gw.test" and request.url.path == "/admin/sessions/portal-1/requests":
+    if request.url.host == "gw.test" and request.url.path.startswith("/admin/sessions/portal-1"):
+        GW_PATHS.append(request.url.path)
+    if request.url.host == "gw.test" and request.url.path.endswith("/requests"):
         assert request.headers["authorization"] == "Bearer gw-secret"
         return httpx.Response(200, json={"session_id": "portal-1", "requests": [{"level": "SENSITIVE"}]})
-    if request.url.host == "gw.test" and request.url.path == "/admin/sessions/portal-1/thinking":
+    if request.url.host == "gw.test" and request.url.path.endswith("/thinking"):
         assert request.headers["authorization"] == "Bearer gw-secret"
         return httpx.Response(
             200,
@@ -78,8 +82,20 @@ async def test_chat_relays_hermes_stream(portal):
 
 
 async def test_thinking_proxy_uses_server_side_key(portal):
-    r = await portal.get("/api/thinking?since=0")
+    r = await portal.get("/api/thinking?since=0&conversation=c-1")
     assert r.json()["thinking"][0]["text"] == "Comparing the two bids."
+
+
+async def test_receipts_and_thinking_are_read_per_chat_never_for_the_whole_runtime(portal):
+    """The runtime session holds every chat, and thinking holds restored values: a caller must name
+    the chat, and only that chat's sub-session is read."""
+    from secure_hermes.sessions import conversation_session
+
+    for view in ("receipts", "thinking"):
+        assert (await portal.get(f"/api/{view}?since=0")).status_code == 422
+    GW_PATHS.clear()
+    await portal.get("/api/receipts?since=0&conversation=c-1")
+    assert [f"/admin/sessions/{conversation_session('portal-1', [], 'c-1')}/requests"] == GW_PATHS
 
 
 @pytest.mark.parametrize(
@@ -96,7 +112,7 @@ async def test_chat_rejects_bad_input(portal, body, status):
 
 
 async def test_receipts_proxy_uses_server_side_key(portal):
-    r = await portal.get("/api/receipts?since=0")
+    r = await portal.get("/api/receipts?since=0&conversation=c-1")
     assert r.json()["requests"][0]["level"] == "SENSITIVE"
     page = (await portal.get("/")).text + (await portal.get("/static/portal.js")).text
     assert "gw-secret" not in page and "hermes-secret" not in page and "How was this built?" in page
@@ -210,3 +226,101 @@ def test_portal_settings_never_load_provider_keys(tmp_path, monkeypatch):
     cfg = portal_app.PortalSettings.from_env()
     assert cfg.gateway_key == "g1" and cfg.hermes_key == "h" and cfg.session == "s"
     assert "CORE42_API_KEY" not in os.environ and "AZURE_FOUNDRY_API_KEY" not in os.environ
+
+
+# ---------------------------------------------------------------- service API for Open WebUI (ADR-32)
+
+SVC = {"Authorization": "Bearer svc-secret"}
+ALICE, BOB = "u1a2b3c4d5e6f7a8", "u9f8e7d6c5b4a3f2"
+
+
+async def test_naming_a_user_needs_the_service_key(portal):
+    body = {"messages": [{"role": "user", "content": "hi"}], "user": ALICE, "conversation": "chat-1"}
+    assert (await portal.post("/api/chat", json=body)).status_code == 401
+    assert (await portal.post("/api/chat", json=body, headers={"Authorization": "Bearer wrong"})).status_code == 401
+    for path in ("/api/receipts?conversation=chat-1", "/api/thinking?conversation=chat-1", "/api/library"):
+        assert (await portal.get(f"{path}{'&' if '?' in path else '?'}user={ALICE}")).status_code == 401
+    assert (await portal.post("/api/chat", json=body, headers=SVC)).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "user, conversation",
+    [("../etc", "chat-1"), ("UPPER123", "chat-1"), (ALICE, None), (ALICE, "x" * 48), (ALICE, "a/b")],
+)
+async def test_a_user_turn_needs_a_valid_user_and_conversation(portal, user, conversation):
+    body = {"messages": [{"role": "user", "content": "hi"}], "user": user, "conversation": conversation}
+    assert (await portal.post("/api/chat", json=body, headers=SVC)).status_code == 422
+
+
+async def test_a_user_turn_carries_the_user_marker_folder_and_scoped_conversation(portal):
+    SENT.clear()
+    body = {"messages": [{"role": "user", "content": "hi"}], "user": ALICE, "conversation": "chat-1"}
+    await portal.post("/api/chat", json=body, headers=SVC)
+    system = SENT[-1]["messages"][0]["content"]
+    assert system.startswith(f"[[SH-CONV:{ALICE}-chat-1]]\n[[SH-USER:{ALICE}]]\n")
+    assert f"users/{ALICE}/" in system
+
+
+async def test_inline_turn_streams_thinking_receipts_and_new_files(tmp_path):
+    from dataclasses import replace
+
+    ws = tmp_path / "workspace"
+
+    def hermes_writes_a_file(request: httpx.Request) -> httpx.Response:
+        if request.url.host == "hermes.test":
+            folder = ws / "users" / ALICE
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / "brief.md").write_text("# Brief")
+        return upstream(request)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(hermes_writes_a_file))
+    app = create_portal_app(replace(CFG, workspace=ws), client=client)
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+        body = {
+            "messages": [{"role": "user", "content": "hi"}],
+            "user": ALICE,
+            "conversation": "chat-1",
+            "inline": True,
+        }
+        r = await c.post("/api/chat", json=body, headers=SVC)
+    events = [json.loads(line[5:]) for line in r.text.splitlines() if line.startswith("data:")]
+    kinds = [next(iter(e)) for e in events]
+    assert kinds[0] == "started" and kinds[-1] == "done"
+    thinking = [e["thinking"] for e in events if "thinking" in e]
+    assert "".join(t["delta"] for t in thinking) == "Comparing the two bids." and thinking[-1]["done"]
+    assert [e["receipts"] for e in events if "receipts" in e] == [[{"level": "SENSITIVE"}]]
+    assert [e["files"] for e in events if "files" in e] == [[{"name": "brief.md", "path": "brief.md", "size": 7}]]
+    await client.aclose()
+
+
+@pytest.fixture
+async def portal_users(tmp_path):
+    from dataclasses import replace
+
+    ws = tmp_path / "workspace"
+    for user, name in ((ALICE, "alice-brief.md"), (BOB, "bob-brief.md")):
+        (ws / "users" / user).mkdir(parents=True)
+        (ws / "users" / user / name).write_text(f"# {name}")
+    (ws / "classic.md").write_text("# classic")
+    app = create_portal_app(
+        replace(CFG, workspace=ws), client=httpx.AsyncClient(transport=httpx.MockTransport(upstream))
+    )
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+        yield c
+
+
+async def test_each_user_sees_only_their_own_library(portal_users):
+    alice = (await portal_users.get(f"/api/library?user={ALICE}", headers=SVC)).json()["items"]
+    assert [i["path"] for i in alice] == ["alice-brief.md"]
+    got = await portal_users.get("/api/library/file", params={"path": "alice-brief.md", "user": ALICE}, headers=SVC)
+    assert got.status_code == 200 and got.text == "# alice-brief.md"
+    for path in ("bob-brief.md", f"../{BOB}/bob-brief.md", "../../classic.md"):
+        r = await portal_users.get("/api/library/file", params={"path": path, "user": ALICE}, headers=SVC)
+        assert r.status_code == 404, path
+
+
+async def test_the_classic_page_does_not_see_users_folders(portal_users):
+    items = (await portal_users.get("/api/library")).json()["items"]
+    assert [i["path"] for i in items] == ["classic.md"]
+    r = await portal_users.get("/api/library/file", params={"path": f"users/{ALICE}/alice-brief.md"})
+    assert r.status_code == 404
