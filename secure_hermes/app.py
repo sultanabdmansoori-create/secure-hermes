@@ -9,7 +9,8 @@ GET  /admin/sessions/<id>/thinking   the model's reasoning for the caller's own 
 POST /admin/kill-switch/reset    re-enable egress after a tripped kill switch (operator key only)
 GET  /admin/audit/export         content-free audit events as NDJSON for a SIEM (operator key only)
 GET  /metrics                    content-free Prometheus metrics (loopback service, no key)
-GET  /healthz, /readyz           liveness; readiness of NER, local model and policy (content-free)
+GET  /healthz, /readyz           liveness; readiness of NER, local model and policy, and whether the
+                                 on-device model answers when one is configured (content-free)
 
 Sessions are scoped by the client key and split per conversation (secure_hermes.sessions, ADR-26).
 Chat and document requests pass admission control first (secure_hermes.admission, ADR-34).
@@ -27,6 +28,7 @@ import weakref
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, Response, StreamingResponse
@@ -42,6 +44,7 @@ from .attachments.types import AttachmentError
 from .attachments.vision import ImageReader
 from .audit import AuditStore
 from .config import Settings, load_settings
+from .device_model import DeviceModel
 from .egress import CloudEgress
 from .gateway import Done, Gateway, GatewayError, PreparedTurn, ReasonOut, StreamFailed, TextOut, ToolOut
 from .guard import EgressGuard
@@ -103,7 +106,19 @@ def build_gateway(settings: Settings) -> Gateway:
         VaultStore(settings.vault_ttl_s),
         AuditStore(settings.db_path),
         documents,
+        _device_model(settings),
     )
+
+
+def _device_model(settings: Settings) -> DeviceModel | None:
+    """The on-device model for Sovereign turns (ADR-33), when ``SH_DEVICE_MODEL_URL`` is set. It is
+    a real server on this machine, so it is used in offline mode too."""
+    if not settings.device_model_url:
+        return None
+    host = urlsplit(settings.device_model_url).hostname or ""
+    if host not in ("127.0.0.1", "localhost", "::1"):
+        log.warning("SH_DEVICE_MODEL_URL points at %s, not this machine: Sovereign turns will go there", host)
+    return DeviceModel(settings.device_model_url, settings.device_model_name, settings.device_timeout_s)
 
 
 def create_app(gateway: Gateway | None = None, settings: Settings | None = None) -> FastAPI:
@@ -119,6 +134,8 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         purge = asyncio.create_task(_purge_loop(gw))
         if gw.settings.offline:
             log.warning("OFFLINE MODE (SH_OFFLINE=1): Core42 and Azure Foundry are simulated; answers are not real")
+        if gw.device is not None:
+            log.info("Sovereign turns are answered on this device: %s at %s", gw.device.model_name, gw.device.base_url)
         log.info(
             "Secure Hermes gateway ready (release %s, policy %s)", gw.settings.release_id, gw.policy.current().version
         )
@@ -128,6 +145,8 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             purge.cancel()
             await gw.egress.aclose()
             await gw.local.aclose()
+            if gw.device is not None:
+                await gw.device.aclose()
             if gw.documents is not None:
                 await gw.documents.reader.aclose()
             gw.audit.close()
@@ -229,6 +248,10 @@ def _health_routes(app: FastAPI, access: _Access) -> None:
             "local_model": await g.local.health(),
             "kill_switch_tripped": g.kill_switch_tripped,
         }
+        if g.device is not None:
+            # Informational: when it is down only Sovereign turns are refused (503), so the gateway
+            # stays ready for everything else.
+            checks["device_model"] = await g.device.health()
         mode = "offline-simulated" if g.settings.offline else "live"
         try:
             g.policy.current()

@@ -25,8 +25,10 @@ from dataclasses import dataclass, field
 
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
+from .attachments.vision import ImageReader
 from .audit import AuditStore
 from .config import Settings
+from .device_model import DeviceModel
 from .egress import (
     CloudEgress,
     EgressFailed,
@@ -44,7 +46,7 @@ from .masking import TOKEN_RE
 from .metrics import Metrics
 from .policy import Decision, Policy
 from .restore import RestoreStats, StreamRestorer, restore_loose, restore_tool_arguments
-from .sanitizer.pipeline import Sanitizer, SanitizeResult
+from .sanitizer.pipeline import Sanitizer, SanitizeResult, has_local_only_marker, without_local_only_marker
 from .sanitizer.segments import MessageFormatError, new_content_start
 from .textnorm import estimate_tokens, norm
 from .vault import SessionVault, VaultError, VaultStore
@@ -151,6 +153,7 @@ class PreparedTurn:
     outbound: list[dict] | None = None
     final: bool = False  # last call of a turn at the tool limit: answer now, no more tool calls
     workspace_scope: str | None = None  # "users/<id>": a signed-in user's folder (ADR-32)
+    on_device: bool = False  # a Sovereign turn answered by the on-device model (ADR-33)
     stats: RestoreStats = field(default_factory=RestoreStats)
     started: float = field(default_factory=time.perf_counter)
 
@@ -174,9 +177,19 @@ class Gateway:
         vaults: VaultStore,
         audit: AuditStore,
         documents: DocumentService | None = None,
+        device: DeviceModel | None = None,
     ):
         self.settings = settings
         self.documents = documents
+        # The on-device model (SH_DEVICE_MODEL_URL, ADR-33): it answers Sovereign turns, which then
+        # make no call off this machine. Their attachments are read without the vision model,
+        # which is off the machine too (local OCR instead).
+        self.device = device
+        self._device_documents = (
+            DocumentService(documents.policy, ImageReader(_no_vision, "none"), documents.transcriber)
+            if documents is not None and device is not None
+            else None
+        )
         self.policy = policy
         self.sanitizer = sanitizer
         self.guard = guard
@@ -226,7 +239,9 @@ class Gateway:
         self.audit.checkpoint(request_id, "RECEIVED")
 
         final = self._at_tool_limit(request_id, body.get("messages"), tools, doc.max_tool_iterations)
-        messages = await self._read_attachments(request_id, body.get("messages"))
+        # Sovereign with an on-device model: from here on nothing about this turn leaves the machine.
+        on_device = self.device is not None and has_local_only_marker(body.get("messages"))
+        messages = await self._read_attachments(request_id, body.get("messages"), on_device)
         # The cap is per model call, on either lane, and checked before any masking work: a
         # 500,000-character request used to run detection until the sanitize budget expired and
         # then went to the local model uncapped (adversarial test, 2026-11-12).
@@ -234,16 +249,24 @@ class Gateway:
 
         vault, created = self.vaults.get_or_create(session_id)
         try:
-            result = await self._sanitize(request_id, messages, vault, created)
+            result = await self._sanitize(request_id, messages, vault, created, on_device)
         except _FailClosed as exc:
             return self._local_turn(
-                request_id, session_id, vault, Level.SECRET, messages, tools, max_tokens, exc.reason
+                request_id, session_id, vault, Level.SECRET, messages, tools, max_tokens, exc.reason, on_device
             )
 
         allowed_tools = None if final else self._allowed_tools(tools, result.level)
         if result.decision == Decision.LOCAL_ONLY:
             return self._local_turn(
-                request_id, session_id, vault, result.level, messages, allowed_tools, max_tokens, result.reason
+                request_id,
+                session_id,
+                vault,
+                result.level,
+                messages,
+                allowed_tools,
+                max_tokens,
+                result.reason,
+                on_device,
             )
         if result.decision == Decision.BLOCK:
             raise self._block(
@@ -300,13 +323,15 @@ class Gateway:
             self.audit.event("policy", "tool.limit_final_call", request_id, {"iterations": iterations})
         return final
 
-    async def _read_attachments(self, request_id: str, messages):
-        """Images and files sent inside the messages become text here, before anything else (ADR-17)."""
+    async def _read_attachments(self, request_id: str, messages, on_device: bool = False):
+        """Images and files sent inside the messages become text here, before anything else (ADR-17).
+        On the device lane (ADR-33) images are read by local OCR, not by the off-device vision model."""
         if self.documents is None or not _has_attachments(messages):
             return messages
+        service = self._device_documents if on_device and self._device_documents is not None else self.documents
         t0 = time.perf_counter()
         try:
-            messages = await self._attachments_to_text(messages)
+            messages = await self._attachments_to_text(messages, service)
         except AttachmentError as exc:
             raise self._block(
                 request_id,
@@ -329,13 +354,17 @@ class Gateway:
                 f"The request is about {size} tokens; the limit per model call is {cap}. Nothing was sent outside.",
             )
 
-    async def _sanitize(self, request_id: str, messages, vault: SessionVault, created: bool) -> SanitizeResult:
+    async def _sanitize(
+        self, request_id: str, messages, vault: SessionVault, created: bool, on_device: bool = False
+    ) -> SanitizeResult:
         """The sanitizer within its time budget, audited. Raises _FailClosed when it cannot vouch for
-        a masked payload, and GatewayError (400) for malformed messages."""
+        a masked payload, and GatewayError (400) for malformed messages. ``on_device``: a Sovereign
+        turn for the on-device model, classified without the off-device classifier (ADR-33)."""
         t0 = time.perf_counter()
         try:
             result = await asyncio.wait_for(
-                self.sanitizer.sanitize(messages, vault, new_session=created), self.settings.sanitize_budget_s
+                self.sanitizer.sanitize(messages, vault, new_session=created, sovereign=on_device),
+                self.settings.sanitize_budget_s,
             )
         except MessageFormatError as exc:
             raise self._block(request_id, 400, "SH_BAD_MESSAGES", str(exc), type_="invalid_request_error") from exc
@@ -401,7 +430,7 @@ class Gateway:
             return None, "guard_hit_final"
         return outbound, "policy"
 
-    async def _attachments_to_text(self, messages: list) -> list:
+    async def _attachments_to_text(self, messages: list, service: DocumentService) -> list:
         """Replace image and file parts with the text the document service extracts (ADR-17)."""
         out = []
         for m in messages:
@@ -413,7 +442,7 @@ class Gateway:
             for part in content:
                 if isinstance(part, dict) and part.get("type") in _ATTACHMENT_PARTS:
                     name, data = _decode_attachment(part, len(parts) + 1)
-                    att = await self.documents.ingest_cached(name, data)
+                    att = await service.ingest_cached(name, data)
                     parts.append({"type": "text", "text": render(att)})
                 else:
                     parts.append(part)
@@ -509,11 +538,15 @@ class Gateway:
         self._severe_hits.clear()
         self.audit.event("admin", "kill_switch.reset", None)
 
-    def _local_turn(self, request_id, session_id, vault, level, messages, tools, max_tokens, reason) -> PreparedTurn:
+    def _local_turn(
+        self, request_id, session_id, vault, level, messages, tools, max_tokens, reason, on_device=False
+    ) -> PreparedTurn:
         self.audit.checkpoint(
             request_id, "LOCAL_ANSWERING", error_code=None, decision=Decision.LOCAL_ONLY.value, reason=reason
         )
-        return PreparedTurn(request_id, session_id, vault, level, "local", reason, messages, tools, max_tokens)
+        return PreparedTurn(
+            request_id, session_id, vault, level, "local", reason, messages, tools, max_tokens, on_device=on_device
+        )
 
     def _allowed_tools(self, tools: list[dict] | None, level: Level) -> list[dict] | None:
         if not tools:
@@ -615,14 +648,25 @@ class Gateway:
         return TextOut(f"\n[Secure Hermes: the tool '{name}' is not allowed at level {turn.level.name}.]\n")
 
     async def _local(self, turn: PreparedTurn):
+        """Answer on the local lane: the on-device model for a Sovereign turn when one is configured
+        (ADR-33), else the local-lane model (Core42, ADR-6). Neither falls back to the other."""
         try:
-            res = await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
+            if turn.on_device:
+                res = await self.device.answer(
+                    without_local_only_marker(turn.original_messages), turn.tools, turn.max_tokens
+                )
+                res = {**res, "model": f"device:{res.get('model')}"}
+            else:
+                res = await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
         except (LocalModelUnavailable, LocalModelInvalid) as exc:
             self.audit.checkpoint(turn.request_id, "BLOCKED", error_code="SH_LOCAL_ONLY_UNAVAILABLE")
+            where, model = (
+                ("on this device", "the on-device model") if turn.on_device else ("locally", "the local model")
+            )
             raise GatewayError(
                 503,
                 "SH_LOCAL_ONLY_UNAVAILABLE",
-                f"This request must be answered locally ({turn.reason}), but the local model is "
+                f"This request must be answered {where} ({turn.reason}), but {model} is "
                 "unavailable. Nothing was sent outside.",
                 retryable=True,
                 request_id=turn.request_id,
@@ -660,6 +704,13 @@ class Gateway:
 
 
 # ---------------------------------------------------------------- helpers
+
+
+async def _no_vision(deployment: str, body: dict, timeout_s: float) -> dict:
+    """The image reader's model call on the device lane: there is no vision model on the device,
+    so the reader falls back to local OCR (ADR-33)."""
+    raise RuntimeError("no vision model on the device lane")
+
 
 _FINAL_CALL_NOTE = (
     "Secure Hermes: this turn has used its {n} tool calls, so no more tools can run. Do not call "
