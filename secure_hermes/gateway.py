@@ -40,6 +40,7 @@ from .egress import (
 from .guard import EgressGuard
 from .levels import Level
 from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
+from .metrics import Metrics
 from .policy import Decision, Policy
 from .restore import RestoreStats, StreamRestorer, restore_loose, restore_tool_arguments
 from .sanitizer.pipeline import Sanitizer, SanitizeResult
@@ -184,6 +185,7 @@ class Gateway:
         self.audit = audit
         self._severe_hits: list[float] = []  # timestamps of high-severity guard hits
         self._kill_switch_tripped = False
+        self.metrics = Metrics()  # content-free counters for GET /metrics (ADR-34)
         # Masked copies of what left, per session, in memory only (for the portal's privacy
         # receipt). They hold exactly what the cloud model already saw, and expire with the vault.
         self._sent: dict[str, deque] = {}
@@ -376,6 +378,8 @@ class Gateway:
                     "stages": sorted({h.stage for h in hits}),
                 },
             )
+            self.metrics.inc("sh_guard_hits_total", len(severe), severity="severe")
+            self.metrics.inc("sh_guard_hits_total", len(hits) - len(severe), severity="other")
             if severe:
                 self._record_severe_hit(request_id)
             if attempt == 2 or any(h.span is None for h in hits):
@@ -389,6 +393,7 @@ class Gateway:
         final_texts = [_text_of(m.get("content")) for m in outbound]
         final_texts += [c["function"]["arguments"] for m in outbound for c in m.get("tool_calls") or []]
         if self.guard.vault_match(final_texts, vault):
+            self.metrics.inc("sh_guard_hits_total", severity="severe")
             self._record_severe_hit(request_id)
             return None, "guard_hit_final"
         return outbound, "policy"
@@ -419,6 +424,7 @@ class Gateway:
         log.error("SECURITY: egress guard caught a high-severity value (request %s)", request_id)
         if len(self._severe_hits) >= doc.kill_switch_hits and not self._kill_switch_tripped:
             self._kill_switch_tripped = True
+            self.metrics.inc("sh_kill_switch_trips_total")
             self.audit.event("guard", "kill_switch.tripped", request_id, {"hits_last_hour": len(self._severe_hits)})
             log.critical("SECURITY: kill switch tripped: all Confidential+ turns are local-only until reset")
 
@@ -856,6 +862,7 @@ class _CloudStream:
 
     def _audit_done(self, ev: Finished) -> None:
         turn, audit, stats = self.turn, self.gw.audit, self.restorer.stats
+        cost = self.route.cost_usd(ev.input_tokens, ev.output_tokens)
         audit.egress(
             turn.request_id,
             {"messages": turn.outbound, "tools": turn.tools},
@@ -863,10 +870,11 @@ class _CloudStream:
             model=self.model_name,
             input_tokens=ev.input_tokens,
             output_tokens=ev.output_tokens,
-            cost_usd=self.route.cost_usd(ev.input_tokens, ev.output_tokens),
+            cost_usd=cost,
             guard_result="pass",
             attempts=self.attempts,
         )
+        self.gw.metrics.cloud_call(ev.input_tokens, ev.output_tokens, cost)
         audit.checkpoint(turn.request_id, "DONE", (time.perf_counter() - turn.started) * 1000)
         audit.event(
             "restore",

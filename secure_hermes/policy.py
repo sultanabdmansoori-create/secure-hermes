@@ -50,10 +50,18 @@ class PolicyDoc:
     # (seconds) send every Confidential+ turn to the local lane until an operator resets it.
     kill_switch_hits: int = 2
     kill_switch_window_s: int = 3600
+    # Admission control (architecture §G, ADR-34): chat and document requests in flight at once,
+    # across all callers, and model calls per principal (client key, plus the signed-in user when
+    # a front end names one) in any 60 s window. Over either limit: 429 with Retry-After.
+    max_in_flight: int = 32
+    per_principal_per_minute: int = 120
 
     @classmethod
     def from_json(cls, data: dict) -> PolicyDoc:
         """Build the document from parsed policy.json; raises KeyError or ValueError on a broken file."""
+        admission = data.get("admission", {})
+        if not isinstance(admission, dict):
+            raise ValueError("policy 'admission' must be an object")
         return cls(
             version=str(data["version"]),
             egress_enabled=bool(data["egress_enabled"]),
@@ -75,7 +83,18 @@ class PolicyDoc:
             workspace_tools=frozenset(data.get("workspace_tools", [])),
             kill_switch_hits=int(data.get("kill_switch", {}).get("severe_hits", 2)),
             kill_switch_window_s=int(data.get("kill_switch", {}).get("window_s", 3600)),
+            max_in_flight=_positive_int(admission.get("max_in_flight", 32), "admission.max_in_flight"),
+            per_principal_per_minute=_positive_int(
+                admission.get("per_principal_per_minute", 120), "admission.per_principal_per_minute"
+            ),
         )
+
+
+def _positive_int(value, name: str) -> int:
+    """A limit from the policy file: a whole number of at least 1 (JSON true is not a number)."""
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError(f"policy {name} must be a whole number of at least 1, not {value!r}")
+    return value
 
 
 class Policy:

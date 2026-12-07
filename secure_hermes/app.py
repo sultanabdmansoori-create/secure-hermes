@@ -7,9 +7,12 @@ POST /v1/documents               read uploaded files into labelled text, locally
 GET  /admin/sessions/<id>/requests   content-free receipts of the caller's own session
 GET  /admin/sessions/<id>/thinking   the model's reasoning for the caller's own session, restored
 POST /admin/kill-switch/reset    re-enable egress after a tripped kill switch (operator key only)
+GET  /admin/audit/export         content-free audit events as NDJSON for a SIEM (operator key only)
+GET  /metrics                    content-free Prometheus metrics (loopback service, no key)
 GET  /healthz, /readyz           liveness; readiness of NER, local model and policy (content-free)
 
 Sessions are scoped by the client key and split per conversation (secure_hermes.sessions, ADR-26).
+Chat and document requests pass admission control first (secure_hermes.admission, ADR-34).
 """
 
 from __future__ import annotations
@@ -20,13 +23,19 @@ import json
 import logging
 import re
 import time
+import weakref
+from collections.abc import Callable
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.datastructures import UploadFile
+from starlette.requests import ClientDisconnect
+from starlette.types import Receive, Scope, Send
 
 from . import __version__
+from .admission import Admission, AdmissionRefused, Ticket
 from .attachments.convert import Transcriber
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
@@ -36,9 +45,12 @@ from .config import Settings, load_settings
 from .egress import CloudEgress
 from .gateway import Done, Gateway, GatewayError, PreparedTurn, ReasonOut, StreamFailed, TextOut, ToolOut
 from .guard import EgressGuard
+from .levels import Level
 from .local_model import LocalModel
+from .metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
+from .metrics import Metrics
 from .offline import OfflineCloud, OfflineLocal
-from .policy import Policy
+from .policy import Decision, Policy
 from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_older_than
 from .sanitizer.dictionary import Allowlist, Dictionary
 from .sanitizer.ner import DisabledNer, GlinerDetector
@@ -102,6 +114,7 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
     async def lifespan(app: FastAPI):
         gw = gateway or build_gateway(settings or load_settings())
         access.gateway = gw
+        access.admission = Admission(gw.policy, gw.audit, gw.metrics)
         await asyncio.to_thread(gw.sanitizer.ner.load)  # load GLiNER before taking traffic
         purge = asyncio.create_task(_purge_loop(gw))
         if gw.settings.offline:
@@ -123,13 +136,16 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
 
     @app.exception_handler(GatewayError)
     async def _gateway_error(_: Request, exc: GatewayError):
-        return JSONResponse(exc.body(), status_code=exc.status)
+        access.count_refusal(exc.code)
+        headers = {"Retry-After": str(exc.retry_after)} if isinstance(exc, AdmissionRefused) else None
+        return JSONResponse(exc.body(), status_code=exc.status, headers=headers)
 
     @app.exception_handler(Exception)
     async def _unexpected(request: Request, exc: Exception):
         # A bug, not a policy decision: the client gets the same typed JSON error shape as every
         # other failure, and the traceback goes to the log (no request content is logged).
         log.exception("unhandled %s on %s %s", type(exc).__name__, request.method, request.url.path)
+        access.count_refusal("SH_INTERNAL")
         return JSONResponse(
             GatewayError(500, "SH_INTERNAL", "internal gateway error", type_="server_error").body(), status_code=500
         )
@@ -138,6 +154,7 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
     _session_routes(app, access)
     _document_routes(app, access)
     _operator_routes(app, access)
+    _observability_routes(app, access)
     _chat_routes(app, access)
     return app
 
@@ -146,11 +163,22 @@ class _Access:
     """The running gateway and who is calling: runtime keys (owners of sessions) and operator keys."""
 
     gateway: Gateway | None = None
+    admission: Admission | None = None
 
     def gw(self) -> Gateway:
         if self.gateway is None:
             raise RuntimeError("the gateway is built in the app lifespan; use the app inside it")
         return self.gateway
+
+    def admit(self, route: str, owner: str, user: str | None = None) -> Ticket:
+        """An in-flight slot for this caller, or a 429 (secure_hermes.admission, ADR-34)."""
+        if self.admission is None:
+            raise RuntimeError("the gateway is built in the app lifespan; use the app inside it")
+        return self.admission.admit(route, owner, user)
+
+    def count_refusal(self, code: str) -> None:
+        if self.gateway is not None:
+            self.gateway.metrics.inc("sh_refusals_total", code=code)
 
     @staticmethod
     def bearer(request: Request) -> str:
@@ -171,7 +199,8 @@ class _Access:
             raise GatewayError(
                 403,
                 "SH_ADMIN_DISABLED",
-                "set SH_ADMIN_KEYS to allow a kill-switch reset over HTTP; restarting the gateway also resets it",
+                "set SH_ADMIN_KEYS to allow the operator endpoints (kill-switch reset, audit export); "
+                "restarting the gateway also resets the kill switch",
                 type_="permission_error",
             )
         if not (key and any(hmac.compare_digest(key, k) for k in admin)):
@@ -244,32 +273,39 @@ def _document_routes(app: FastAPI, access: _Access) -> None:
         """sh-docs (interface I2): read uploaded files into labelled text, locally. Nothing is
         stored and nothing goes to the cloud model; the caller puts the returned text into the
         conversation, where it is masked like any other text."""
-        access.client_owner(request)
+        owner = access.client_owner(request)
         service = access.gw().documents
         if service is None:
             raise GatewayError(503, "SH_DOCS_DISABLED", "the document service is not configured")
-        form = await request.form()
-        files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
-        if not files:
-            raise GatewayError(
-                400, "SH_NO_FILES", "send one or more files in the 'files' field", type_="invalid_request_error"
-            )
-        limit, max_files = service.limits().max_bytes, service.limits().max_files
-        results = []
-        for f in files[:max_files]:
-            data = await f.read(limit + 1)
-            try:
-                if len(data) > limit:
-                    raise AttachmentError(
-                        413, "SH_DOC_TOO_LARGE", f"{f.filename}: over the {limit // 1_000_000} MB limit"
-                    )
-                att = await service.ingest_cached(f.filename or "upload", data)
-                results.append({**att.summary(), "text": render(att)})
-            except AttachmentError as exc:
-                results.append({"name": f.filename, "error": {"code": exc.code, "message": exc.message}})
-        too_many = {"code": "SH_DOC_TOO_MANY", "message": f"only {max_files} files per request; send the rest again"}
-        results += [{"name": f.filename, "error": too_many} for f in files[max_files:]]
-        return {"documents": results}
+        ticket = access.admit("documents", owner)  # before the upload is read: a 50 MB body is work
+        try:
+            return await _read_documents(request, service)
+        finally:
+            ticket.release()
+
+
+async def _read_documents(request: Request, service: DocumentService) -> dict:
+    """The body of POST /v1/documents, inside its admission slot."""
+    form = await request.form()
+    files = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
+    if not files:
+        raise GatewayError(
+            400, "SH_NO_FILES", "send one or more files in the 'files' field", type_="invalid_request_error"
+        )
+    limit, max_files = service.limits().max_bytes, service.limits().max_files
+    results = []
+    for f in files[:max_files]:
+        data = await f.read(limit + 1)
+        try:
+            if len(data) > limit:
+                raise AttachmentError(413, "SH_DOC_TOO_LARGE", f"{f.filename}: over the {limit // 1_000_000} MB limit")
+            att = await service.ingest_cached(f.filename or "upload", data)
+            results.append({**att.summary(), "text": render(att)})
+        except AttachmentError as exc:
+            results.append({"name": f.filename, "error": {"code": exc.code, "message": exc.message}})
+    too_many = {"code": "SH_DOC_TOO_MANY", "message": f"only {max_files} files per request; send the rest again"}
+    results += [{"name": f.filename, "error": too_many} for f in files[max_files:]]
+    return {"documents": results}
 
 
 def _operator_routes(app: FastAPI, access: _Access) -> None:
@@ -280,6 +316,59 @@ def _operator_routes(app: FastAPI, access: _Access) -> None:
         access.require_operator(request)
         access.gw().reset_kill_switch()
         return {"kill_switch_tripped": False}
+
+
+EXPORT_MAX = 5000
+
+
+def _observability_routes(app: FastAPI, access: _Access) -> None:
+    @app.get("/metrics")
+    async def metrics():
+        """Prometheus metrics (ADR-34). Content-free: fixed label vocabularies, no principal,
+        session or text; the gateway listens on loopback, so no key is asked for."""
+        g = access.gw()
+        g.metrics.set("sh_kill_switch_tripped", 1 if g.kill_switch_tripped else 0)
+        policy_version = "unloadable"
+        try:
+            doc = g.policy.current()
+            policy_version = doc.version
+            g.metrics.set("sh_egress_enabled", 1 if doc.egress_enabled else 0)
+        except Exception:  # noqa: BLE001 - a broken policy file must not hide the other metrics
+            log.error("metrics: the policy file does not load")
+        g.metrics.clear("sh_build_info")
+        mode = "offline-simulated" if g.settings.offline else "live"
+        g.metrics.set("sh_build_info", 1, release=g.settings.release_id, policy_version=policy_version, mode=mode)
+        return Response(g.metrics.render(), media_type=METRICS_CONTENT_TYPE)
+
+    @app.get("/admin/audit/export")
+    async def audit_export(request: Request, since: float = 0.0, after_id: int = 0, limit: int = 1000):
+        """Operator only: the content-free audit events after ``since`` (Unix time) and event
+        ``after_id``, as NDJSON in hash-chain order with each event's hash and previous hash, then
+        a last line ``{"chain_ok": ..., "count": n}`` from verifying the whole chain. For a SIEM
+        forwarder (scripts/siem_export.py, ADR-34)."""
+        access.require_operator(request)
+        if not 1 <= limit <= EXPORT_MAX:
+            raise GatewayError(
+                400, "SH_BAD_LIMIT", f"limit must be between 1 and {EXPORT_MAX}", type_="invalid_request_error"
+            )
+        events, chain_ok = access.gw().audit.export(since, after_id, limit)
+        if not chain_ok:
+            log.critical("SECURITY: the audit hash chain does not verify (an audit row was altered or removed)")
+        return Response(audit_ndjson(events, chain_ok), media_type="application/x-ndjson")
+
+
+def audit_ndjson(events: list[dict], chain_ok: bool) -> str:
+    """The export's body: one event per line (with an ISO 8601 ``time`` beside ``ts`` for the
+    forwarder), then the trailer ``{"chain_ok": ..., "count": n}``."""
+    lines = [
+        json.dumps(
+            {**e, "time": datetime.fromtimestamp(e["ts"], UTC).isoformat(timespec="milliseconds")},
+            separators=(",", ":"),
+        )
+        for e in events
+    ]
+    lines.append(json.dumps({"chain_ok": chain_ok, "count": len(events)}, separators=(",", ":")))
+    return "\n".join(lines) + "\n"
 
 
 def _client_session(request: Request, path_session: str) -> tuple[str, bool]:
@@ -326,29 +415,77 @@ def _chat_routes(app: FastAPI, access: _Access) -> None:
     @app.post("/v1/chat/completions")
     @app.post("/s/{path_session}/v1/chat/completions")
     async def chat_completions(request: Request, path_session: str = ""):
+        t0 = time.perf_counter()
         owner = access.client_owner(request)
         session_id, from_header = _client_session(request, path_session)
         body = await _json_body(request)
         conversation = take_conversation_marker(body.get("messages"))  # removed before anything reads them
         user = take_user_marker(body.get("messages"))  # a signed-in user's folder (ADR-32)
-        if not from_header:
-            session_id = conversation_session(session_id, body.get("messages"), conversation)
         gw = access.gw()
-        turn = await gw.prepare(
-            body,
-            scoped(owner, session_id),
-            request.headers.get("x-sh-turn"),
-            workspace_scope=user_folder(user) if user else None,
-        )
-        events = gw.execute(turn)
-        first = await events.__anext__()  # errors before the first event become HTTP errors
-        headers = {"x-sh-request-id": turn.request_id, "x-sh-lane": turn.lane, "x-sh-level": turn.level.name}
-        if body.get("stream"):
-            include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
-            return StreamingResponse(
-                _sse(turn, first, events, include_usage), media_type="text/event-stream", headers=headers
+        # Admission (ADR-34): the principal is the key's owner and the signed-in user, if any. The
+        # slot is held until the answer ends; a stream releases it when it ends or the client goes.
+        ticket = access.admit("chat", owner, user)
+        turn: PreparedTurn | None = None
+
+        def finish() -> None:
+            if ticket.release() and turn is not None:
+                gw.metrics.observe("sh_request_duration_seconds", time.perf_counter() - t0, lane=turn.lane)
+
+        streaming = False
+        try:
+            if not from_header:
+                session_id = conversation_session(session_id, body.get("messages"), conversation)
+            turn = await gw.prepare(
+                body,
+                scoped(owner, session_id),
+                request.headers.get("x-sh-turn"),
+                workspace_scope=user_folder(user) if user else None,
             )
-        return JSONResponse(await _collect(turn, first, events), headers=headers)
+            gw.metrics.inc("sh_requests_total", lane=turn.lane, level=turn.level.name, decision=_decision(turn))
+            events = gw.execute(turn)
+            first = await events.__anext__()  # errors before the first event become HTTP errors
+            headers = {"x-sh-request-id": turn.request_id, "x-sh-lane": turn.lane, "x-sh-level": turn.level.name}
+            if body.get("stream"):
+                include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
+                response = _AdmittedStream(
+                    _sse(turn, first, events, include_usage, gw.metrics),
+                    finish,
+                    media_type="text/event-stream",
+                    headers=headers,
+                )
+                streaming = True
+                return response
+            return JSONResponse(await _collect(turn, first, events), headers=headers)
+        finally:
+            if not streaming:
+                finish()
+
+
+def _decision(turn: PreparedTurn) -> str:
+    """The policy decision a prepared turn was routed by (sh.sanitize/1 ``decision``)."""
+    if turn.lane == "local":
+        return Decision.LOCAL_ONLY.value
+    return (Decision.GUARDED_EGRESS if turn.level == Level.OPEN else Decision.MASKED_EGRESS).value
+
+
+class _AdmittedStream(StreamingResponse):
+    """A streamed answer that holds its admission slot until the stream ends, fails or the client
+    disconnects: ``on_close`` runs in a finally around the whole response. If the response is
+    dropped without ever being sent, the weakref finaliser releases the slot instead; ``on_close``
+    must therefore be idempotent (``Ticket.release`` is)."""
+
+    def __init__(self, content, on_close: Callable[[], None], **kwargs):
+        super().__init__(content, **kwargs)
+        self._on_close = on_close
+        weakref.finalize(self, on_close)
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        except ClientDisconnect:  # ASGI 2.4 servers: a write after the client left; nothing to answer
+            log.info("client disconnected mid-stream")
+        finally:
+            self._on_close()
 
 
 # ---------------------------------------------------------------- response rendering
@@ -365,7 +502,7 @@ def _chunk(turn: PreparedTurn, model: str, delta: dict, finish: str | None = Non
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-async def _sse(turn: PreparedTurn, first, events, include_usage: bool):
+async def _sse(turn: PreparedTurn, first, events, include_usage: bool, metrics: Metrics):
     model = MODEL_ID
     yield _chunk(turn, model, {"role": "assistant", "content": ""})
     tool_index = 0
@@ -398,6 +535,7 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool):
                 )
                 tool_index += 1
             elif isinstance(ev, StreamFailed):
+                metrics.inc("sh_refusals_total", code=ev.code)
                 err = {
                     "error": {
                         "type": "provider_error",
@@ -427,6 +565,7 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool):
                     }
                     yield "data: " + json.dumps(chunk) + "\n\n"
     except GatewayError as exc:  # e.g. local model failed after a provider fallback
+        metrics.inc("sh_refusals_total", code=exc.code)
         yield f"data: {json.dumps(exc.body())}\n\n"
     yield "data: [DONE]\n\n"
 

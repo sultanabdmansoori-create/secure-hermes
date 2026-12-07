@@ -172,6 +172,36 @@ class AuditStore:
             prev = digest
         return True
 
+    def export(self, since: float = 0.0, after_id: int = 0, limit: int = 1000) -> tuple[list[dict], bool]:
+        """Audit events for a SIEM (ADR-34): those after ``since`` (a Unix time) and after event
+        ``after_id``, in hash-chain order, at most ``limit``; and whether the whole chain verifies.
+
+        Each event carries exactly what its hash covers, so a SIEM can re-verify the chain itself:
+        ``hash = sha256(prev_hash + json.dumps([ts, actor, action, object_ref, detail], sort_keys=True))``.
+        Content-free like every audit row: actors, actions, request ids, codes and counts.
+        """
+        with self._lock:  # no half-written transaction of another thread is read
+            rows = self._db.execute(
+                "SELECT event_id, ts, actor, action, object_ref, detail, prev_hash, hash FROM audit_event"
+                " WHERE ts > ? AND event_id > ? ORDER BY event_id LIMIT ?",
+                (since, after_id, limit),
+            ).fetchall()
+            chain_ok = self.verify_chain()
+        events = [
+            {
+                "event_id": event_id,
+                "ts": ts,
+                "actor": actor,
+                "action": action,
+                "object_ref": ref,
+                "detail": json.loads(detail),
+                "prev_hash": prev_hash,
+                "hash": digest,
+            }
+            for event_id, ts, actor, action, ref, detail, prev_hash, digest in rows
+        ]
+        return events, chain_ok
+
     def states(self, request_id: str) -> list[str]:
         """The states a request has passed through, in order."""
         return [

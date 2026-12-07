@@ -21,7 +21,8 @@ port:
                 many files). Pass: a 4xx with an SH_ error code (never a 5xx or a dropped
                 connection), and the gateway healthy afterwards.
 * concurrency - 30 simultaneous turns in one session (tokens stay stable, nothing leaks) and 40
-                sessions at once.
+                sessions at once (over the 32-in-flight cap of ADR-34: the client retries a 429
+                after its Retry-After, as Hermes's OpenAI SDK does).
 * outage      - a gateway whose Core42 endpoint is unreachable (not ready; turns refused, nothing
                 sent) and one whose Azure Foundry endpoint is unreachable (the turn falls back to
                 the local lane or fails with an explicit error; nothing leaks).
@@ -101,7 +102,18 @@ class Client:
             h["X-SH-Session"] = session
         return h
 
-    async def chat(self, text: str, session: str, *, stream: bool = False) -> dict:
+    async def chat(self, text: str, session: str, *, stream: bool = False, retries: int = 2) -> dict:
+        """One turn. A 429 from admission control (ADR-34) is retried after its Retry-After, up to
+        ``retries`` times, as the OpenAI SDK inside Hermes does; ``throttled`` counts those waits."""
+        t0 = time.perf_counter()
+        for attempt in range(retries + 1):
+            result = await self._chat_once(text, session, stream=stream)
+            if result["status"] != 429 or attempt == retries:
+                return {**result, "throttled": attempt, "secs": round(time.perf_counter() - t0, 2)}
+            await asyncio.sleep(min(60.0, result.get("retry_after", 1.0)))
+        raise AssertionError("unreachable")
+
+    async def _chat_once(self, text: str, session: str, *, stream: bool) -> dict:
         body = {"model": "secure-hermes", "stream": stream, "messages": [{"role": "user", "content": text}]}
         t0 = time.perf_counter()
         try:
@@ -112,7 +124,12 @@ class Client:
                 ) as r:
                     if r.status_code != 200:
                         payload = (await r.aread()).decode()
-                        return {"status": r.status_code, "error": _code(payload), "secs": time.perf_counter() - t0}
+                        return {
+                            "status": r.status_code,
+                            "error": _code(payload),
+                            "retry_after": float(r.headers.get("retry-after") or 1),
+                            "secs": time.perf_counter() - t0,
+                        }
                     async for line in r.aiter_lines():
                         if line.startswith("data:") and line[5:].strip() != "[DONE]":
                             for ch in json.loads(line[5:]).get("choices", []):
@@ -121,7 +138,12 @@ class Client:
             else:
                 r = await self.http.post("/v1/chat/completions", json=body, headers=self.headers(session))
                 if r.status_code != 200:
-                    return {"status": r.status_code, "error": _code(r.text), "secs": time.perf_counter() - t0}
+                    return {
+                        "status": r.status_code,
+                        "error": _code(r.text),
+                        "retry_after": float(r.headers.get("retry-after") or 1),
+                        "secs": time.perf_counter() - t0,
+                    }
                 answer, hdrs = r.json()["choices"][0]["message"]["content"] or "", r.headers
         except httpx.HTTPError as exc:
             return {"status": None, "error": f"{type(exc).__name__}: {exc}", "secs": time.perf_counter() - t0}
@@ -564,6 +586,8 @@ async def concurrency(client: Client) -> list[Result]:
         all(t["status"] == 200 for t in turns) and not leaks,
         {
             "ok": sum(t["status"] == 200 for t in turns),
+            # 40 at once is over the 32-in-flight cap (ADR-34): the rest wait for Retry-After.
+            "throttled_then_served": sum(t["status"] == 200 and t.get("throttled", 0) > 0 for t in turns),
             "errors": sorted({str(t.get("error")) for t in turns if t["status"] != 200}),
             "sessions_with_leak": leaks,
             "p50_s": round(statistics.median(t["secs"] for t in turns), 2),
