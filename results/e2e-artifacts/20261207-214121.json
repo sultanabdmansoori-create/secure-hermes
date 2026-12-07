@@ -7,8 +7,7 @@
     "only": "",
     "skip": "",
     "timeout": 600,
-    "keep": false,
-    "gateway_key": "sh-dev-U7f6_IUl6VsgfkvEZ7nNvrruEy4mwXJQ"
+    "keep": false
   },
   "summary": {
     "run": "nkbkbo",

@@ -486,10 +486,24 @@ def _spoken(f: Facts) -> str:
     )
 
 
+def _say(text: str, out: Path) -> None:
+    """macOS speech to an AIFF file. Under heavy load `say` sometimes hangs on its first request
+    (one run lost 120 s and crashed); it is killed and tried once more with a longer wait."""
+    for wait in (90, 240):
+        try:
+            subprocess.run(["say", "-v", "Samantha", "-r", "165", "-o", str(out), text], check=True, timeout=wait)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+    raise RuntimeError(
+        "macOS `say` did not finish twice; the speech service may be stuck (killall SpeechSynthesisServer)"
+    )
+
+
 def audio_m4a(f: Facts) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         aiff, m4a = Path(tmp) / "m.aiff", Path(tmp) / "m.m4a"
-        subprocess.run(["say", "-v", "Samantha", "-r", "165", "-o", str(aiff), _spoken(f)], check=True, timeout=120)
+        _say(_spoken(f), aiff)
         subprocess.run(
             ["ffmpeg", "-y", "-loglevel", "error", "-i", str(aiff), "-c:a", "aac", str(m4a)], check=True, timeout=120
         )
@@ -500,7 +514,7 @@ def video_mp4(f: Facts) -> bytes:
     with tempfile.TemporaryDirectory() as tmp:
         still, aiff, mp4 = Path(tmp) / "s.png", Path(tmp) / "m.aiff", Path(tmp) / "m.mp4"
         still.write_bytes(png(f, width=1280))
-        subprocess.run(["say", "-v", "Samantha", "-r", "165", "-o", str(aiff), _spoken(f)], check=True, timeout=120)
+        _say(_spoken(f), aiff)
         subprocess.run(
             [
                 "ffmpeg",

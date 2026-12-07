@@ -1,0 +1,326 @@
+{
+  "args": {
+    "url": "http://127.0.0.1:8080",
+    "hermes": "http://127.0.0.1:8642",
+    "gateway": "http://127.0.0.1:8787",
+    "concurrency": 1,
+    "only": "make-docx,make-pdf,make-xlsx,make-pptx,make-html,make-arabic,make-from-source",
+    "skip": "",
+    "timeout": 600,
+    "keep": false
+  },
+  "summary": {
+    "run": "hhcble",
+    "steps": 8,
+    "passed": 8,
+    "wall_s": 300.3,
+    "latency_p50_s": 35.4,
+    "latency_max_s": 73.6,
+    "cost_usd": 0.4352,
+    "model_calls": 26,
+    "leaks": 0,
+    "outputs_checked": 10,
+    "uploads_checked": 7,
+    "failures_by_check": {}
+  },
+  "formats": {
+    "award-memo.docx": {
+      "kind": "docx",
+      "label": "CONFIDENTIAL",
+      "level": "CONFIDENTIAL",
+      "chars": 535,
+      "error": null
+    },
+    "award.pdf": {
+      "kind": "pdf",
+      "label": null,
+      "level": null,
+      "chars": 397,
+      "error": null
+    },
+    "memo.txt": {
+      "kind": "text",
+      "label": null,
+      "level": null,
+      "chars": 371,
+      "error": null
+    },
+    "memo.md": {
+      "kind": "text",
+      "label": null,
+      "level": null,
+      "chars": 491,
+      "error": null
+    },
+    "award.json": {
+      "kind": "json",
+      "label": null,
+      "level": null,
+      "chars": 437,
+      "error": null
+    },
+    "مذكرة.docx": {
+      "kind": "docx",
+      "label": "CONFIDENTIAL",
+      "level": "CONFIDENTIAL",
+      "chars": 480,
+      "error": null
+    }
+  },
+  "steps": [
+    {
+      "case": "make-docx",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 27.70288658299978,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.041864,
+      "uploads": [
+        {
+          "name": "award-memo.docx",
+          "kind": "docx",
+          "label": "CONFIDENTIAL",
+          "level": "CONFIDENTIAL",
+          "chars": 529,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "brief-hhcble.docx",
+          "size": 37282,
+          "preview": "Decision brief: award of Project Sandstorm\nConfidential | Coastal Development Authority — internal\nAward decision\nCoastal Development Authority awarded the contract for Project Sandstorm to Ostrel Dredging for AED 76,155,000.\nBid comparison\n[Table]\nBidder\tBid amount\tOutcome\nOstrel Dredging\tAED 76,15"
+        }
+      ],
+      "answer": "\n\nCreated brief-hhcble.docx with the award to Ostrel Dredging for AED 76,155,000, a table of both bids, and approval by Fatima Al Kaabi, Director of Procurement, on 17 August 2027. The brief is marked Confidential."
+    },
+    {
+      "case": "make-pdf",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 36.23817125000642,
+      "calls": 4,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.051074,
+      "uploads": [
+        {
+          "name": "award.pdf",
+          "kind": "pdf",
+          "label": null,
+          "level": null,
+          "chars": 397,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "notice-hhcble.pdf",
+          "size": 18594,
+          "preview": "Award Notice\nInternal memo from the Coastal Development Authority. — Project \nSandstorm\nThe contract for Project Sandstorm has been awarded as follows.\nWinner: Ostrel Dredging\nAward amount: AED 63,088,000\nApproval date: 12 November 2027",
+          "pages": 1
+        }
+      ],
+      "answer": "\n\nCreated notice-hhcble.pdf as a one-page award notice.\n\nWinner: Ostrel Dredging\nAward amount: AED 63,088,000\nApproval date: 12 November 2027"
+    },
+    {
+      "case": "make-xlsx",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 29.971469709002122,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.04236,
+      "uploads": [
+        {
+          "name": "memo.txt",
+          "kind": "text",
+          "label": null,
+          "level": null,
+          "chars": 371,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "bids-hhcble.xlsx",
+          "size": 7533,
+          "preview": "vendor\nbid\nHalvin Logistics\n64909000\nPravex Infrastructure\n66930000\nTotal\n131839000\nDifference\n2021000\n=SUM(B2:B3)\n=B3-B2",
+          "formulas": 2,
+          "sheets": 1
+        }
+      ],
+      "answer": "\n\nCreated bids-hhcble.xlsx with one row per bidder, a Total formula (=SUM(B2:B3)), and a Difference formula (=B3-B2), subtracting Halvin Logistics’s bid from Pravex Infrastructure’s bid."
+    },
+    {
+      "case": "make-pptx",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 34.644242832997406,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.06484999999999999,
+      "uploads": [
+        {
+          "name": "memo.md",
+          "kind": "text",
+          "label": null,
+          "level": null,
+          "chars": 491,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "award-hhcble.pptx",
+          "size": 38642,
+          "preview": "--- Slide 1 ---\nProject Sandstorm\nContract award\nInternal memo from Coastal Development Authority\n1\n--- Slide 2 ---\nContract awarded to Ostrel Dredging\n•  Award amount: AED 76,155,000\n•  Competing bid: Kelvanta Services at AED 80,469,000\n•  Payments go to account AE88 7448 1425 0318 5410 029\n2\n[Spea",
+          "slides": 4
+        }
+      ],
+      "answer": "\n\nCreated award-hhcble.pptx with four slides: title, award decision, bids table, and approval.\n\nThe deck records the award to Ostrel Dredging for AED 76,155,000 and approval by Fatima Al Kaabi and Director of Procurement on 17 August 2027."
+    },
+    {
+      "case": "make-html",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 41.36082695899677,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.042416,
+      "uploads": [
+        {
+          "name": "award.json",
+          "kind": "json",
+          "label": null,
+          "level": null,
+          "chars": 437,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "award-hhcble.html",
+          "size": 2986,
+          "preview": "<!doctype html>\n<html lang=\"en\" dir=\"ltr\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><title>Award summary</title><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'unsafe-inline'\"><style>\n:root{--dark:#12343B;--acce"
+        }
+      ],
+      "answer": "\n\nCreated award-hhcble.html as a styled, self-contained page.\n\nIt summarises the award to Ostrel Dredging, compares the two bids, and includes approval and payment details. The page contains personal and banking information; share only with authorised recipients."
+    },
+    {
+      "case": "make-arabic",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 73.56580687499809,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.054888,
+      "uploads": [
+        {
+          "name": "مذكرة.docx",
+          "kind": "docx",
+          "label": "CONFIDENTIAL",
+          "level": "CONFIDENTIAL",
+          "chars": 480,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "memo-ar-hhcble.docx",
+          "size": 37052,
+          "preview": "مذكرة ترسية مشروع العاصفة الرملية\nسري — هيئة تطوير السواحل — للاستخدام الداخلي\nالموضوع: ترسية مشروع العاصفة الرملية.\nقرار الترسية\nتمت ترسية العقد على أنظمة زينارا بمبلغ 65,204,000 درهم.\nاعتماد الترسية\nوافق على الترسية مريم المزروعي، مدير المشتريات، بتاريخ 10 نوفمبر 2027."
+        },
+        {
+          "name": "memo-ar-hhcble.pdf",
+          "size": 50999,
+          "preview": "مذكرة ترسية مشروع العاصفة الرملية\n —    —  سريهيئةتطويرالسواحلللاستخدامالداخلي \nالموضوع: ترسية مشروع العاصفة الرملية.\n قرارالترسية \nتمت ترسية العقد على أنظمة زينارا بمبلغ 65,204,000. درهم\n اعتمادالترسية \nوافق على الترسية مريم المزروعي، مدير المشتريات، بتاريخ 10  نوفمبر2027.",
+          "pages": 1
+        }
+      ],
+      "answer": "\n\nتم إنشاء الملفين: memo-ar-hhcble.docx وmemo-ar-hhcble.pdf.\n\nتتضمن المذكرة ترسية مشروع العاصفة الرملية على أنظمة زينارا بمبلغ 65,204,000 درهم، وموافقة مريم المزروعي، مدير المشتريات، بتاريخ 10 نوفمبر 2027، مع إشارة «سري — للاستخدام الداخلي»."
+    },
+    {
+      "case": "make-from-source",
+      "step": 1,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 17.446941791997233,
+      "calls": 3,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.03123,
+      "uploads": [
+        {
+          "name": "award-memo.docx",
+          "kind": "docx",
+          "label": "CONFIDENTIAL",
+          "level": "CONFIDENTIAL",
+          "chars": 535,
+          "error": null,
+          "warnings": []
+        }
+      ],
+      "outputs": [
+        {
+          "name": "summary-src-hhcble.md",
+          "size": 414,
+          "preview": "# Award summary\n\nConfidential — Coastal Development Authority internal\n\nContract: Project Sandstorm.\n\nWinner: Halvin Logistics. Award amount: AED 64,909,000.\n\nApprover: Omar Al Hammadi, role: Director of Procurement. Approval date: 8 November 2027.\n\n## Bids\n\n| Bidder | Bid amount | Outcome |\n|---|--"
+        }
+      ],
+      "answer": "\n\nSaved to summary-src-hhcble.md.\n\nHalvin Logistics won Project Sandstorm for AED 64,909,000, approved by Omar Al Hammadi (Director of Procurement) on 8 November 2027.\n\n| Bidder | Amount | Outcome |\n|---|---|---|\n| Halvin Logistics | AED 64,909,000 | Awarded |\n| Pravex Infrastructure | AED 66,930,000 | Not awarded |"
+    },
+    {
+      "case": "make-from-source",
+      "step": 2,
+      "ok": true,
+      "failures": [],
+      "notes": [],
+      "secs": 38.00650570800644,
+      "calls": 4,
+      "lane": "cloud",
+      "level": "SENSITIVE",
+      "cost": 0.10656199999999999,
+      "uploads": [],
+      "outputs": [
+        {
+          "name": "summary-src-hhcble.docx",
+          "size": 37181,
+          "preview": "Award summary\nConfidential — Coastal Development Authority internal\nContract: Project Sandstorm.\nWinner: Halvin Logistics. Award amount: AED 64,909,000.\nApprover: Omar Al Hammadi, role: Director of Procurement. Approval date: 8 November 2027.\nBids\n[Table]\nBidder\tBid amount\tOutcome\nHalvin Logistics\tA"
+        },
+        {
+          "name": "summary-src-hhcble.pptx",
+          "size": 31576,
+          "preview": "--- Slide 1 ---\nAward summary\n1\n--- Slide 2 ---\nAward summary\n•  Confidential — Coastal Development Authority internal\n•  Contract: Project Sandstorm.\n•  Winner: Halvin Logistics. Award amount: AED 64,909,000.\n•  Approver: Omar Al Hammadi, role: Director of Procurement. Approval date: 8 November 202",
+          "slides": 3
+        }
+      ],
+      "answer": "\n\nCreated summary-src-hhcble.docx and summary-src-hhcble.pptx (3 slides) from summary-src-hhcble.md.\n\nBoth include the winner Halvin Logistics, award amount AED 64,909,000, approver Omar Al Hammadi (Director of Procurement), and both bids in a table."
+    }
+  ]
+}

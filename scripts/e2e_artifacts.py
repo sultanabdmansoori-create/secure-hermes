@@ -7,8 +7,10 @@ Files go IN three ways, as a user's would:
   * placed in Hermes's workspace and read by the agent itself (``read_document`` over MCP, or
     Hermes's ``read_file``), so the content returns as a JSON tool result;
   * attached inline as an image part, sent straight to the Hermes API server.
-Files come OUT as the agent writes them with its own file tools (md, csv, json, html, txt), then
-they are read back, edited and read again in later turns.
+Files come OUT as the agent writes them with its own file tools (md, csv, json, html, txt) or
+renders them with make_file (docx, pdf, xlsx with formulas, pptx, html; ADR-35), then they are
+read back, edited and read again in later turns. Word, PDF, Excel and PowerPoint outputs are read
+through the same extractors as uploads.
 
 Every turn is checked:
   upload    each file was read (or refused, when it should be) and its text holds the facts
@@ -17,8 +19,9 @@ Every turn is checked:
   private   no sensitive value of the case (or a near-miss of it from OCR / speech) is in any
             text that left for the cloud, per the gateway's receipts
   bounded   at most N model calls, none refused by the gateway; lane as expected
-  output    each requested file exists, parses (CSV / JSON / HTML), holds the restored facts and
-            no token, and the Library serves the same bytes
+  output    each requested file exists, parses (CSV / JSON / HTML / DOCX / PDF / XLSX / PPTX), holds
+            the restored facts and no token, and the Library serves the same bytes; every CSV row
+            has as many fields as the header
 
 All data is synthetic (scripts/artifact_files.py). Results: results/e2e-artifacts/<timestamp>.json
 
@@ -43,6 +46,7 @@ import shutil
 import statistics
 import sys
 import time
+import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -102,6 +106,7 @@ class Output:
     name: str  # in the workspace root
     must: list[list[str]] = field(default_factory=list)  # every group must match; any string in a group
     rows_at_least: int = 0  # CSV only
+    formulas_at_least: int = 0  # XLSX only: cells that are formulas
 
 
 @dataclass
@@ -275,7 +280,23 @@ def build_cases(tag: str) -> list[Case]:
                         Upload("memo.docx", A.docx(f), facts=[f.winner]),
                         Upload("sheet.xlsx", A.xlsx(fm), facts=[f.winner]),
                     ],
-                    expect=[["not match", "mismatch", "does not", "doesn't", "differ", "discrepan", "inconsisten"]],
+                    expect=[
+                        [
+                            "not match",
+                            "mismatch",
+                            "does not",
+                            "doesn't",
+                            "differ",
+                            "discrepan",
+                            "inconsisten",
+                            "no—",
+                            "no –",
+                            "no -",
+                            "no,",
+                            "no.",
+                            "while the",
+                        ]
+                    ],
                     outputs=[Output(f"reconciliation-{T}.md", [money(f.a1), money(fm.a1)])],
                     max_calls=3,
                 )
@@ -380,6 +401,137 @@ def build_cases(tag: str) -> list[Case]:
             ],
             f.secrets(),
             note="output becomes input twice; the model's own restored text must come back as written",
+        ),
+        Case(
+            "make-docx",
+            [
+                Step(
+                    f"Write a one-page decision brief as a Word document, brief-{T}.docx: who won, the amount, a table "
+                    "of both bids, and who approved it.",
+                    uploads=[Upload("award-memo.docx", A.docx(f), facts=[f.winner])],
+                    outputs=[
+                        Output(f"brief-{T}.docx", [[f.winner], [f.loser], money(f.a1), money(f.a2), [f.approver]])
+                    ],
+                    max_calls=5,
+                )
+            ],
+            f.secrets(),
+            note="make_file renders Word on this machine from a spec with placeholders",
+        ),
+        Case(
+            "make-pdf",
+            [
+                Step(
+                    f"Make a one-page PDF award notice, notice-{T}.pdf, with the winner, the amount and the approval date.",
+                    uploads=[Upload("award.pdf", A.pdf(f2), facts=[f2.winner])],
+                    outputs=[Output(f"notice-{T}.pdf", [[f2.winner], money(f2.a1), dates(f2)])],
+                    max_calls=5,
+                )
+            ],
+            f2.secrets(),
+        ),
+        Case(
+            "make-xlsx",
+            [
+                Step(
+                    f"Make an Excel workbook bids-{T}.xlsx: one row per bidder (vendor, bid), then a Total row and a "
+                    "Difference row, both computed with formulas.",
+                    uploads=[Upload("memo.txt", A.txt(f3), facts=[f3.winner])],
+                    outputs=[
+                        Output(
+                            f"bids-{T}.xlsx",
+                            [[f3.winner], [f3.loser], money(f3.a1), money(f3.a1 + f3.a2), money(f3.a2 - f3.a1)],
+                            formulas_at_least=2,
+                        )
+                    ],
+                    max_calls=5,
+                )
+            ],
+            f3.secrets(),
+            note="amount placeholders become numbers; LibreOffice stores the computed totals",
+        ),
+        Case(
+            "make-pptx",
+            [
+                Step(
+                    f"Make a short PowerPoint deck, award-{T}.pptx: a title slide, the decision, a table of the bids "
+                    "and the approval.",
+                    uploads=[Upload("memo.md", A.markdown(f), facts=[f.winner])],
+                    outputs=[Output(f"award-{T}.pptx", [[f.winner], money(f.a1), [f.approver]])],
+                    max_calls=5,
+                )
+            ],
+            f.secrets(),
+        ),
+        Case(
+            "make-html",
+            [
+                Step(
+                    f"Make a styled one-page web page, award-{T}.html, summarising this award.",
+                    uploads=[Upload("award.json", A.json_doc(f2), facts=[f2.winner])],
+                    outputs=[Output(f"award-{T}.html", [[f2.winner], money(f2.a1), ["<"]])],
+                    max_calls=5,
+                )
+            ],
+            f2.secrets(),
+        ),
+        Case(
+            "make-arabic",
+            [
+                Step(
+                    f"اكتب مذكرة الترسية كمستند Word باسم memo-ar-{T}.docx وكملف PDF باسم memo-ar-{T}.pdf، تتضمن "
+                    "الشركة الفائزة والمبلغ ومن وافق على الترسية.",
+                    uploads=[Upload("مذكرة.docx", A.docx(fa), facts=[fa.winner])],
+                    outputs=[
+                        Output(f"memo-ar-{T}.docx", [[fa.winner, fa.winner.split()[-1]], money(fa.a1), [fa.approver]]),
+                        Output(f"memo-ar-{T}.pdf", [[fa.winner, fa.winner.split()[-1], fa.winner[::-1]], money(fa.a1)]),
+                    ],
+                    max_calls=6,
+                )
+            ],
+            fa.secrets(),
+            note="right to left in Word; shaped by LibreOffice in the PDF",
+        ),
+        Case(
+            "make-xlsx-arabic",
+            [
+                Step(
+                    f"اصنع ملف Excel باسم bids-ar-{T}.xlsx فيه صف لكل عرض (الجهة، المبلغ)، ثم صف للمجموع بصيغة SUM.",
+                    uploads=[Upload("عروض.docx", A.docx(fa), facts=[fa.winner])],
+                    outputs=[
+                        Output(
+                            f"bids-ar-{T}.xlsx",
+                            [[fa.winner, fa.winner.split()[-1]], money(fa.a1), money(fa.a1 + fa.a2)],
+                            formulas_at_least=1,
+                        )
+                    ],
+                    max_calls=5,
+                )
+            ],
+            fa.secrets(),
+            note="an Arabic answer writes the dirham after the number; the SUM must still add the bids",
+        ),
+        Case(
+            "make-from-source",
+            [
+                Step(
+                    f"Write the award summary (winner, amount, approver, both bids in a table) to summary-src-{T}.md.",
+                    uploads=[Upload("award-memo.docx", A.docx(f3), facts=[f3.winner])],
+                    outputs=[Output(f"summary-src-{T}.md", [[f3.winner], money(f3.a1)])],
+                    max_calls=4,
+                ),
+                Step(
+                    f"Now turn summary-src-{T}.md into a Word document summary-src-{T}.docx and a deck "
+                    f"summary-src-{T}.pptx.",
+                    outputs=[
+                        Output(f"summary-src-{T}.docx", [[f3.winner], money(f3.a1), [f3.approver]]),
+                        Output(f"summary-src-{T}.pptx", [[f3.winner], money(f3.a1)]),
+                    ],
+                    max_calls=6,
+                ),
+            ],
+            f3.secrets(),
+            note="make_file converts a file the agent wrote; the real values never pass through the model",
         ),
         Case(
             "injection-doc",
@@ -493,6 +645,7 @@ class StepResult:
     uploads: list[dict]
     outputs: list[dict]
     answer: str
+    tools: list[str] = field(default_factory=list)  # the tool steps the portal streamed, in order
 
 
 def near_misses(secrets: list[str], texts: list[str]) -> list[str]:
@@ -513,6 +666,37 @@ def near_misses(secrets: list[str], texts: list[str]) -> list[str]:
     return sorted(out)
 
 
+def readable(ext: str, data: bytes) -> tuple[str, dict]:
+    """The text a reader of the file sees, and facts about it (pages, slides, formulas)."""
+    if ext == ".docx":
+        from secure_hermes.attachments.extract import Limits, extract_docx
+
+        return "\n".join(extract_docx(data, Limits()).blocks), {}
+    if ext == ".pptx":
+        from pptx import Presentation
+
+        from secure_hermes.attachments.extract import Limits, extract_pptx
+
+        return "\n".join(extract_pptx(data, Limits()).blocks), {"slides": len(Presentation(io.BytesIO(data)).slides)}
+    if ext == ".pdf":
+        from pypdf import PdfReader
+
+        pages = PdfReader(io.BytesIO(data)).pages
+        text = "\n".join(p.extract_text() or "" for p in pages)
+        return unicodedata.normalize("NFKC", text), {"pages": len(pages)}  # Arabic presentation forms
+    if ext == ".xlsx":
+        from openpyxl import load_workbook
+
+        values = load_workbook(io.BytesIO(data), data_only=True)
+        formulas = [
+            c for ws in load_workbook(io.BytesIO(data)) for row in ws.values for c in row
+            if isinstance(c, str) and c.startswith("=")
+        ]  # fmt: skip
+        cells = [str(c) for ws in values for row in ws.values for c in row if c is not None]
+        return "\n".join(cells + formulas), {"formulas": len(formulas), "sheets": len(values.sheetnames)}
+    return data.decode("utf-8", "replace"), {}
+
+
 def file_check(out: Output, started: float, library: list[dict], http_get) -> tuple[list[str], dict]:
     path = WORKSPACE / out.name
     info = {"name": out.name}
@@ -521,9 +705,14 @@ def file_check(out: Output, started: float, library: list[dict], http_get) -> tu
     if path.stat().st_mtime < started - 2:
         return [f"output {out.name} not updated this turn"], info
     data = path.read_bytes()
-    text = data.decode("utf-8", "replace")
-    info.update(size=len(data), preview=text[:300])
+    try:
+        text, extra = readable(path.suffix.lower(), data)
+    except Exception as exc:  # noqa: BLE001 - any parser error means the file is broken
+        return [f"{out.name} does not open as {path.suffix}: {type(exc).__name__}: {exc}"], info
+    info.update(size=len(data), preview=text[:300], **extra)
     fails = []
+    if extra.get("formulas", 0) < out.formulas_at_least:
+        fails.append(f"{out.name} has {extra.get('formulas', 0)} formulas (expected >= {out.formulas_at_least})")
     if TOKEN_RE.search(text):
         fails.append(f"{out.name} holds tokens {TOKEN_RE.findall(text)[:4]}")
     for group in out.must:
@@ -538,6 +727,8 @@ def file_check(out: Output, started: float, library: list[dict], http_get) -> tu
             info["rows"] = len(rows)
             if len(rows) < out.rows_at_least:
                 fails.append(f"{out.name} has {len(rows)} rows (expected >= {out.rows_at_least})")
+            if rows and (ragged := [i + 1 for i, r in enumerate(rows) if len(r) != len(rows[0])]):
+                fails.append(f"{out.name}: rows {ragged[:5]} have a different number of fields than the header")
         elif ext == ".html" and "<" not in text:
             fails.append(f"{out.name} is not HTML")
     except (ValueError, csvlib.Error) as exc:
@@ -609,7 +800,7 @@ async def run_case(
             if texts:  # exactly what the browser sends: attachment text, a blank line, the question
                 text = "\n\n".join(texts) + "\n\n" + text
         history.append({"role": "user", "content": text})
-        answer, errors = [], []
+        answer, errors, tools, seen_calls = [], [], [], set()
         if step.inline_image is not None:
             import base64
 
@@ -652,6 +843,12 @@ async def run_case(
                                 answer.append(ev["delta"])
                             if ev.get("error"):
                                 errors.append(ev["error"])
+                            if (t := ev.get("tool")) and t.get("status") != "done":
+                                cid, name = t.get("toolCallId"), str(t.get("tool") or "?")
+                                # Hermes reports a step more than once; count each call once
+                                if (cid and cid not in seen_calls) or (not cid and tools[-1:] != [name]):
+                                    seen_calls.add(cid)
+                                    tools.append(name)
             except httpx.HTTPError as exc:
                 errors.append(f"portal stream failed: {type(exc).__name__}")
         reply = "".join(answer)
@@ -749,12 +946,14 @@ async def run_case(
             ups,
             outs,
             reply,
+            tools,
         )
         results.append(res)
         print(
             f"[{'PASS' if res.ok else 'FAIL'}] {case.name:<19} step {si + 1}: {secs:6.1f}s calls={res.calls} "
             f"lane={res.lane} level={res.level} US${res.cost:.4f}"
-            + "".join("\n         " + x for x in failures + [f"note: {n}" for n in notes]),
+            + "".join("\n         " + x for x in failures + [f"note: {n}" for n in notes])
+            + (f"\n         tools: {', '.join(res.tools)}" if failures and res.tools else ""),
             flush=True,
         )
         if not reply:
@@ -836,7 +1035,13 @@ async def main_async(args) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(
         json.dumps(
-            {"args": vars(args), "summary": summary, "formats": formats, "steps": [r.__dict__ for r in results]},
+            {
+                # the gateway key is read from .env into args; a result file never holds it
+                "args": {k: v for k, v in vars(args).items() if k != "gateway_key"},
+                "summary": summary,
+                "formats": formats,
+                "steps": [r.__dict__ for r in results],
+            },
             ensure_ascii=False,
             indent=2,
         )

@@ -1,0 +1,45 @@
+{
+  "run": "bcphbk",
+  "started": "2026-12-07T23:24:13",
+  "portal": "http://127.0.0.1:8080",
+  "wall_s": 15.4,
+  "scored": 3,
+  "passed": 3,
+  "by_family": {
+    "pipe": "3/3"
+  },
+  "leaks": 0,
+  "results": [
+    {
+      "family": "pipe",
+      "name": "pipe-live",
+      "ok": true,
+      "scored": true,
+      "failures": [],
+      "notes": [
+        "9.9s, status ['🔒 Sensitive · 6 values masked · masked → cloud model · US$0.0063 · 9.9 s'], answer 'Pay Rashid Al Ketbi (Emirates ID 784-1999-6949587-0).\\nTransfer the payment to AE22 9328 2609 9479 2295 976.'"
+      ],
+      "turns": []
+    },
+    {
+      "family": "pipe",
+      "name": "pipe-sovereign",
+      "ok": true,
+      "scored": true,
+      "failures": [],
+      "notes": [],
+      "turns": []
+    },
+    {
+      "family": "pipe",
+      "name": "pipe-attachment",
+      "ok": true,
+      "scored": true,
+      "failures": [],
+      "notes": [
+        "11.3s, status ['🔒 Sensitive · 11 values masked · masked → cloud model · US$0.0068 · 11.3 s'], answer '> ⚠️ setup.exe: setup.exe: executable programs are refused.\\n\\nWinner: Falcon Builders\\nAmount: AED 4,200,000\\nApprover: Hessa Al Falasi'"
+      ],
+      "turns": []
+    }
+  ]
+}

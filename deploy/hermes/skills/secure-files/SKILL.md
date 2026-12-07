@@ -1,6 +1,6 @@
 ---
 name: secure-files
-description: "Use whenever the user wants a file made or converted: Word (.docx), PDF, Excel (.xlsx), PowerPoint (.pptx), a web page (.html), CSV, Markdown, JSON or text: reports, briefs, memos, decks, slides, spreadsheets, tables, one-pagers, letters. In Secure Hermes there is no terminal: files are made with the make_file tool."
+description: "Use when the user wants a Word document (.docx), a PDF, an Excel workbook (.xlsx), a PowerPoint deck (.pptx) or a styled web page (.html) made or converted: reports, briefs, memos, decks, spreadsheets, one-pagers, letters. There is no terminal here: these files are made with the make_file tool. Plain text, Markdown, CSV and JSON files need no skill: write them with write_file."
 license: Apache-2.0 (Secure Hermes)
 platforms: [linux, macos, windows]
 ---
