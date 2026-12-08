@@ -269,7 +269,7 @@ def from_json(data: dict) -> Doc:
                 bullets=[_str(x, 1000) for x in (bullets if isinstance(bullets, list) else [bullets])][:40],
                 table=_table(s["table"], f"slides[{i}].table") if s.get("table") else None,
                 notes=_str(s.get("notes"), 5000),
-                kind=s.get("layout") if s.get("layout") in ("title", "section", "content") else "content",
+                kind=str(s["layout"]) if s.get("layout") in ("title", "section", "content") else "content",
             )
         )
     for i, sh in enumerate((data.get("sheets") or [])[:MAX_SHEETS]):

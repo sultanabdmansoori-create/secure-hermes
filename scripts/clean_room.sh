@@ -2,7 +2,7 @@
 # Reproducibility check (`make clean-room`): copy the repository's files (what git tracks, plus new
 # files not ignored; never .env, var/, .venv or caches) into an empty folder, then run the README's
 # own steps there: `make setup` (pinned dependencies, a fresh .env with random local keys), then
-# `make check` (lint and the offline tests). No provider keys are needed. The log, with local paths
+# `make check` (lint, types and the offline tests). No provider keys are needed. The log, with local paths
 # replaced, goes to results/clean-room-<date>.log.
 set -euo pipefail
 cd "$(dirname "$0")/.."

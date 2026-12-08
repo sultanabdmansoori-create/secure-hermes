@@ -15,12 +15,16 @@ import logging
 import math
 import time
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
 import httpx
 
 from .config import AzureEndpoint
 from .levels import Level
 from .sanitizer.spans import SPAN_TYPES
+
+if TYPE_CHECKING:
+    from .tracing import TurnTracer
 
 log = logging.getLogger(__name__)
 
@@ -124,7 +128,7 @@ class LocalModel:
         self._timeout = timeout_s
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=3.0))
         self._health: tuple[bool, float] | None = None  # (ok, valid until, monotonic)
-        self.tracer = None  # secure_hermes.tracing.TurnTracer, set by the composition root (ADR-38)
+        self.tracer: TurnTracer | None = None  # set by the composition root (ADR-38)
 
     async def aclose(self) -> None:
         """Close the HTTP client."""

@@ -317,7 +317,7 @@ def _headline(path: Path) -> dict:
 
 
 def _gate_entry(root: Path, path: Path) -> dict:
-    entry = {"path": path.relative_to(root).as_posix(), "sha256": sha256_file(path)}
+    entry: dict[str, object] = {"path": path.relative_to(root).as_posix(), "sha256": sha256_file(path)}
     if path.suffix == ".json":
         entry["headline"] = _headline(path)
     return entry
@@ -430,7 +430,8 @@ def hashes_at_commit(root: Path, commit: str, paths: list[str]) -> dict[str, str
     r = _run(["git", "-C", str(root), "cat-file", "--batch"], data=data)
     if r.returncode != 0:
         raise ReleaseError(f"git cat-file failed: {r.stderr.decode(errors='replace').strip()}")
-    out, pos, result = r.stdout, 0, {}
+    out, pos = r.stdout, 0
+    result: dict[str, str | None] = {}
     for p in paths:
         nl = out.index(b"\n", pos)
         m = _BLOB.match(out[pos:nl])
@@ -631,6 +632,7 @@ def run_step(step: Step) -> None:
     if step.action is not None:
         step.action()
         return
+    assert step.argv is not None  # a step has an action or a command
     r = subprocess.run(step.argv, cwd=step.cwd, env={**os.environ, **step.env}, check=False)
     if r.returncode != 0:
         raise ReleaseError(f"{step.what} failed (exit {r.returncode})")

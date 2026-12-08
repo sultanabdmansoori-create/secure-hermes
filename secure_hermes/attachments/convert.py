@@ -14,6 +14,7 @@ import subprocess
 import tempfile
 import threading
 from pathlib import Path
+from typing import Any
 
 from .types import AttachmentError
 
@@ -194,7 +195,7 @@ class Transcriber:
 
     def __init__(self, model: str = "small"):
         self.model_name = model
-        self._model = None
+        self._model: Any = None  # a WhisperModel once loaded (the package has no type information)
         self._lock = threading.Lock()
 
     def transcribe(self, samples) -> tuple[str, str]:

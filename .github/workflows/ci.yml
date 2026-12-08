@@ -1,7 +1,10 @@
-# Lint and the offline test suite on every push and pull request.
+# The build gate (architecture §J, gate G1) on every push and pull request: lint (ruff, actionlint),
+# types (mypy), the offline suite with its property and contract tests, a CVE scan of both lock
+# files that fails on a critical vulnerability, a CycloneDX SBOM, Semgrep and gitleaks.
 # Offline means fakes stand in for Core42 and Azure Foundry (tests/conftest.py) and GLiNER is off,
 # so no keys, network models or GPU are needed. The live tests (`make test-live`) and the
 # end-to-end checks (`make stress`, `make e2e-artifacts`) need the real endpoints and run locally.
+# Actions are pinned by commit, Python tools by the lock files, gitleaks by version and SHA-256.
 name: ci
 
 on:
@@ -14,7 +17,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0, pinned by commit
       - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0, pinned by commit
@@ -26,9 +29,59 @@ jobs:
           VIRTUAL_ENV=.venv uv pip install -r requirements.lock \
             --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
           VIRTUAL_ENV=.venv uv pip install -e . --no-deps
-      - name: Lint and format check
+      - name: Lint, format check and workflow lint
         run: make lint
-      - name: Offline tests with coverage
+      - name: Type check
+        run: make typecheck
+      - name: Offline tests with coverage (unit, property and contract tests)
         env:
           SH_NER: "off"
         run: make coverage
+      - name: CVE scan of both lock files (fails on a critical vulnerability)
+        run: make audit-deps
+      - name: SBOM (CycloneDX) of the runtime dependencies
+        if: ${{ !cancelled() }}
+        run: make sbom
+      - name: Keep the SBOM and the CVE report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2, pinned by commit
+        with:
+          name: supply-chain
+          path: var/supply-chain/
+          if-no-files-found: warn
+
+  sast:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0, pinned by commit
+      - uses: astral-sh/setup-uv@d0cc045d04ccac9d8b7881df0226f9e82c39688e  # v6.8.0, pinned by commit
+        with:
+          version: "0.8.17"
+      - name: Semgrep, Python rules (its own venv from requirements-semgrep.lock)
+        run: make sast
+      - name: Keep the Semgrep report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2, pinned by commit
+        with:
+          name: semgrep
+          path: var/supply-chain/semgrep.json
+          if-no-files-found: warn
+
+  secrets:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4.4.0, pinned by commit
+        with:
+          persist-credentials: false  # no token in .git/config for the scan to find
+      - name: gitleaks on the checked-out tree
+        env:
+          GITLEAKS_VERSION: "8.30.1"
+          GITLEAKS_SHA256: "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb"  # linux_x64 tarball
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/gitleaks.tar.gz" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          echo "${GITLEAKS_SHA256}  $RUNNER_TEMP/gitleaks.tar.gz" | sha256sum --check --strict -
+          tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
+          "$RUNNER_TEMP/gitleaks" dir --redact --no-banner --exit-code 1 .

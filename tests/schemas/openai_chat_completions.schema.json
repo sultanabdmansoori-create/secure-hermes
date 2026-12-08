@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$comment": "The parts of OpenAI's Chat Completions API that the gateway answers with, from the components of OpenAI's OpenAPI document (github.com/openai/openai-openapi): CreateChatCompletionResponse, CreateChatCompletionStreamResponse, ChatCompletionResponseMessage, ChatCompletionStreamResponseDelta, ChatCompletionMessageToolCall, ChatCompletionMessageToolCallChunk, CompletionUsage, ErrorResponse and Error. OpenAPI 3.0 'nullable: true' is written as a JSON Schema type list with 'null'. Required fields and enums are the API's; extra fields are allowed, as in the API (the gateway adds reasoning_content and error.retryable). Only fields the gateway sends or must send are listed. Vendored because the openai package is not a dependency; review it when the API changes.",
+  "$defs": {
+    "ChatCompletion": {
+      "type": "object",
+      "required": ["id", "object", "created", "model", "choices"],
+      "properties": {
+        "id": {"type": "string"},
+        "object": {"const": "chat.completion"},
+        "created": {"type": "integer"},
+        "model": {"type": "string"},
+        "system_fingerprint": {"type": "string"},
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["index", "message", "finish_reason", "logprobs"],
+            "properties": {
+              "index": {"type": "integer"},
+              "message": {"$ref": "#/$defs/ResponseMessage"},
+              "finish_reason": {"$ref": "#/$defs/FinishReason"},
+              "logprobs": {"type": ["object", "null"]}
+            }
+          }
+        },
+        "usage": {"$ref": "#/$defs/CompletionUsage"}
+      }
+    },
+    "ResponseMessage": {
+      "type": "object",
+      "required": ["role", "content", "refusal"],
+      "properties": {
+        "role": {"const": "assistant"},
+        "content": {"type": ["string", "null"]},
+        "refusal": {"type": ["string", "null"]},
+        "tool_calls": {"type": "array", "items": {"$ref": "#/$defs/ToolCall"}}
+      }
+    },
+    "ToolCall": {
+      "type": "object",
+      "required": ["id", "type", "function"],
+      "properties": {
+        "id": {"type": "string"},
+        "type": {"const": "function"},
+        "function": {
+          "type": "object",
+          "required": ["name", "arguments"],
+          "properties": {"name": {"type": "string"}, "arguments": {"type": "string"}}
+        }
+      }
+    },
+    "ChatCompletionChunk": {
+      "type": "object",
+      "required": ["id", "object", "created", "model", "choices"],
+      "properties": {
+        "id": {"type": "string"},
+        "object": {"const": "chat.completion.chunk"},
+        "created": {"type": "integer"},
+        "model": {"type": "string"},
+        "system_fingerprint": {"type": "string"},
+        "choices": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["index", "delta", "finish_reason"],
+            "properties": {
+              "index": {"type": "integer"},
+              "delta": {"$ref": "#/$defs/Delta"},
+              "finish_reason": {"anyOf": [{"$ref": "#/$defs/FinishReason"}, {"type": "null"}]},
+              "logprobs": {"type": ["object", "null"]}
+            }
+          }
+        },
+        "usage": {"anyOf": [{"$ref": "#/$defs/CompletionUsage"}, {"type": "null"}]}
+      }
+    },
+    "Delta": {
+      "type": "object",
+      "properties": {
+        "role": {"enum": ["developer", "system", "user", "assistant", "tool"]},
+        "content": {"type": ["string", "null"]},
+        "refusal": {"type": ["string", "null"]},
+        "tool_calls": {"type": "array", "items": {"$ref": "#/$defs/ToolCallChunk"}}
+      }
+    },
+    "ToolCallChunk": {
+      "type": "object",
+      "required": ["index"],
+      "properties": {
+        "index": {"type": "integer"},
+        "id": {"type": "string"},
+        "type": {"const": "function"},
+        "function": {
+          "type": "object",
+          "properties": {"name": {"type": "string"}, "arguments": {"type": "string"}}
+        }
+      }
+    },
+    "FinishReason": {"enum": ["stop", "length", "tool_calls", "content_filter", "function_call"]},
+    "CompletionUsage": {
+      "type": "object",
+      "required": ["prompt_tokens", "completion_tokens", "total_tokens"],
+      "properties": {
+        "prompt_tokens": {"type": "integer"},
+        "completion_tokens": {"type": "integer"},
+        "total_tokens": {"type": "integer"}
+      }
+    },
+    "ErrorResponse": {
+      "type": "object",
+      "required": ["error"],
+      "properties": {
+        "error": {
+          "type": "object",
+          "required": ["type", "message", "param", "code"],
+          "properties": {
+            "type": {"type": "string"},
+            "message": {"type": "string"},
+            "param": {"type": ["string", "null"]},
+            "code": {"type": ["string", "null"]}
+          }
+        }
+      }
+    }
+  }
+}

@@ -29,6 +29,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from typing import NamedTuple
 
 from .audit import AuditStore
 from .gateway import GatewayError
@@ -62,6 +63,16 @@ class Ticket:
         return self._admission._release(self)
 
 
+class _Refusal(NamedTuple):
+    """Why ``Admission._try`` refused, in the order ``Admission._refuse`` takes it."""
+
+    code: str
+    retry_after: int
+    principal: str
+    in_flight: int
+    doc: PolicyDoc
+
+
 class Admission:
     """The in-flight cap and the per-principal sliding-window rate limit (see the module docstring)."""
 
@@ -81,10 +92,10 @@ class Admission:
 
     def admit(self, route: str, owner: str, user: str | None = None) -> Ticket:
         """Take an in-flight slot and a unit of the principal's budget, or raise AdmissionRefused (429)."""
-        ticket, refusal = self._try(owner, user)
-        if ticket is not None:
-            return ticket
-        raise self._refuse(*refusal, route)
+        result = self._try(owner, user)
+        if isinstance(result, Ticket):
+            return result
+        raise self._refuse(*result, route)
 
     async def admit_waiting(self, route: str, owner: str, user: str | None = None) -> Ticket:
         """``admit``, except that a request over the in-flight cap waits up to the policy's
@@ -92,17 +103,17 @@ class Admission:
         start = time.monotonic()
         deadline = start + self._policy.current().busy_wait_s  # real time, whatever the clock
         while True:
-            ticket, refusal = self._try(owner, user)
-            if ticket is not None:
+            result = self._try(owner, user)
+            if isinstance(result, Ticket):
                 self._metrics.observe("sh_admission_wait_seconds", time.monotonic() - start, route=route)
-                return ticket
-            if refusal[0] != "SH_BUSY" or time.monotonic() >= deadline:
+                return result
+            if result.code != "SH_BUSY" or time.monotonic() >= deadline:
                 self._metrics.observe("sh_admission_wait_seconds", time.monotonic() - start, route=route)
-                raise self._refuse(*refusal, route)
+                raise self._refuse(*result, route)
             await asyncio.sleep(BUSY_POLL_S)
 
-    def _try(self, owner: str, user: str | None) -> tuple[Ticket | None, tuple]:
-        """A slot, or (None, the refusal's details); records nothing for a refusal."""
+    def _try(self, owner: str, user: str | None) -> Ticket | _Refusal:
+        """A slot, or the refusal's details; records nothing for a refusal."""
         doc = self._policy.current()
         principal = f"{owner}/{user}" if user else owner
         now = self._clock()
@@ -122,10 +133,10 @@ class Admission:
                 calls.append(now)
                 self._in_flight += 1
                 self._metrics.set("sh_in_flight", self._in_flight)
-                return Ticket(self), ()
+                return Ticket(self)
             in_flight = self._in_flight
         code, wait = refusal
-        return None, (code, max(1, math.ceil(wait)), principal, in_flight, doc)
+        return _Refusal(code, max(1, math.ceil(wait)), principal, in_flight, doc)
 
     def _release(self, ticket: Ticket) -> bool:
         with self._lock:

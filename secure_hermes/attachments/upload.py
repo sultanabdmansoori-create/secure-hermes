@@ -30,7 +30,9 @@ def wants_async(request: Request) -> bool:
 
 
 def _error(http_status: int, code: str, message: str, **extra) -> JSONResponse:
-    body = {"error": {"type": "invalid_request_error", "code": code, "retryable": False, "message": message}}
+    body = {
+        "error": {"type": "invalid_request_error", "code": code, "retryable": False, "message": message, "param": None}
+    }
     return JSONResponse({**body, **extra}, status_code=http_status)
 
 
@@ -83,8 +85,13 @@ async def status(jobs: DocumentJobs, owner: str, doc_id: str) -> JSONResponse:
         e = view["error"]
         return JSONResponse(
             {
-                "error": {"type": "policy_block", "code": e["code"], "retryable": e["status"] == 503,
-                          "message": e["message"]},
+                "error": {
+                    "type": "policy_block",
+                    "code": e["code"],
+                    "retryable": e["status"] == 503,
+                    "message": e["message"],
+                    "param": None,
+                },
                 "doc_id": doc_id,
                 "job_id": view["job_id"],
                 "status": "blocked",

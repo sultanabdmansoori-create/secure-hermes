@@ -650,7 +650,7 @@ def _pptx_slide(prs, s: Slide, theme: Theme, number: int) -> None:
         bar.fill.solid()
         bar.fill.fore_color.rgb = _rgb(theme.accent)
         bar.line.fill.background()
-        top = Inches(1.5)
+        top: int = Inches(1.5)  # a Length is an int of EMUs; sums of Lengths are ints
         if s.subtitle:
             sub = slide.shapes.add_textbox(margin, top, W - 2 * margin, Inches(0.6))
             _pptx_text(sub.text_frame, [s.subtitle], 18, theme.accent)
@@ -839,10 +839,10 @@ def render_csv(doc: Doc, theme: Theme) -> Rendered:
 
 
 def render_json(doc: Doc, theme: Theme) -> Rendered:
-    tables = [b for b in blocks_of(doc) if b.kind == "table" and b.table] if not doc.sheets else []
+    tables = [b.table for b in blocks_of(doc) if b.kind == "table" and b.table] if not doc.sheets else []
     out: dict[str, Any] = {"title": plain(doc.title)} if doc.title else {}
     if doc.sheets or tables:
-        named = doc.sheets or [Sheet(f"Table {n}", b.table.columns, b.table.rows) for n, b in enumerate(tables, 1)]
+        named = doc.sheets or [Sheet(f"Table {n}", t.columns, t.rows) for n, t in enumerate(tables, 1)]
         out["tables"] = [
             {
                 "name": s.name,

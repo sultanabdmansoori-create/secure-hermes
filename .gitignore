@@ -13,3 +13,5 @@ var/
 .ruff_cache/
 submission/
 .venv-webui/
+.venv-sast/
+.mypy_cache/

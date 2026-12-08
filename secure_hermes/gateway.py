@@ -82,6 +82,7 @@ class GatewayError(Exception):
                 "retryable": self.retryable,
                 "request_id": self.request_id,
                 "message": self.message,
+                "param": None,  # the OpenAI Error object requires it; no parameter is at fault
             }
         }
 
@@ -630,7 +631,7 @@ class Gateway:
             except EgressFailed as exc:
                 # Every route failed before its first token: nothing was received, so the local
                 # model answers instead (§K "then local-only or an explicit error").
-                log.warning("egress failed before first token, answering locally: %s", exc)
+                log.warning("egress failed before any output, answering locally: %s", exc)
                 self.audit.checkpoint(
                     turn.request_id,
                     "LOCAL_ANSWERING",

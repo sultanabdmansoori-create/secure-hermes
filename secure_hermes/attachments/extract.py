@@ -620,9 +620,9 @@ def extract_email(data: bytes, limits: Limits) -> Extracted:
         if len(ex.children) >= limits.max_members:
             ex.warnings.append("more attachments than the limit; the rest were skipped")
             break
-        payload = part.get_payload(decode=True) or b""
+        payload = part.get_payload(decode=True)  # bytes, or None for an empty or multipart part
         name = part.get_filename() or f"attachment-{len(ex.children) + 1}"
-        ex.children.append((name, payload))
+        ex.children.append((name, payload if isinstance(payload, bytes) else b""))
     return ex
 
 
@@ -702,6 +702,7 @@ def extract_archive(kind: str, data: bytes, limits: Limits) -> Extracted:
                 total += member.size
                 if total > limits.max_unpacked_bytes:
                     raise AttachmentError(413, "SH_DOC_TOO_LARGE", "the archive expands beyond the size limit")
-                ex.children.append((member.name, tf.extractfile(member).read()))
+                fh = tf.extractfile(member)  # None only for what isfile() skipped above
+                ex.children.append((member.name, fh.read() if fh is not None else b""))
     ex.pages = len(ex.children)
     return ex

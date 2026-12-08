@@ -31,6 +31,7 @@ import weakref
 from collections.abc import Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
+from typing import cast
 from urllib.parse import urlsplit
 
 from fastapi import FastAPI, Request
@@ -95,8 +96,11 @@ def build_gateway(settings: Settings) -> Gateway:
     ner = GlinerDetector(settings.ner_model, settings.ner_threshold) if settings.ner_enabled else DisabledNer()
     device = _device_model(settings)
     core42: LocalModel | None = None
+    local: LocalModel
+    egress: CloudEgress
     if settings.offline:  # simulated model services (secure_hermes.offline); never for evaluations
-        local, egress = OfflineLocal(), OfflineCloud()
+        # Stand-ins with the same methods, not subclasses: typed as the clients they replace.
+        local, egress = cast(LocalModel, OfflineLocal()), cast(CloudEgress, OfflineCloud())
         reader = ImageReader(local.complete, settings.local_vision_deployment)
     else:
         core42 = LocalModel(
@@ -111,8 +115,10 @@ def build_gateway(settings: Settings) -> Gateway:
         )
         # ADR-36: the architecture's local model on this machine is the local lane when configured;
         # Core42 then only reads images, unless the device model has a vision projector.
-        on_device = settings.local_lane == "device" and device is not None
-        local = DeviceLocalModel(device, settings.device_assess_timeout_s) if on_device else core42
+        if settings.local_lane == "device" and device is not None:
+            local = DeviceLocalModel(device, settings.device_assess_timeout_s)
+        else:
+            local = core42
         if device is not None and settings.device_vision:
             reader = ImageReader(device.vision_complete, device.model_name)
         else:
@@ -686,6 +692,7 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool, metrics: 
                     "error": {
                         "type": "provider_error",
                         "code": ev.code,
+                        "param": None,  # the API's Error object requires it (tests/test_contract.py)
                         "message": ev.message,
                         "request_id": turn.request_id,
                     }
@@ -737,17 +744,19 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
             )
         elif isinstance(ev, Done):
             done = ev
-    message: dict = {"role": "assistant", "content": "".join(text) or None}
+    # "refusal" and "logprobs" are required by the API's schema, null here (tests/test_contract.py).
+    message: dict = {"role": "assistant", "content": "".join(text) or None, "refusal": None}
     if calls:
         message["tool_calls"] = calls
     if thinking:
         message["reasoning_content"] = "".join(thinking)
+    finish = done.finish_reason if done else "stop"
     return {
         "id": f"chatcmpl-{turn.request_id}",
         "object": "chat.completion",
         "created": int(time.time()),
         "model": done.model if done else MODEL_ID,
-        "choices": [{"index": 0, "message": message, "finish_reason": done.finish_reason if done else "stop"}],
+        "choices": [{"index": 0, "message": message, "finish_reason": finish, "logprobs": None}],
         "usage": {
             "prompt_tokens": done.input_tokens if done else 0,
             "completion_tokens": done.output_tokens if done else 0,

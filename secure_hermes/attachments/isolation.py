@@ -359,18 +359,20 @@ def _blocked(name: str, failed: _Failed) -> AttachmentError:
 def _exchange(proc: subprocess.Popen, frame: bytes, timeout_s: float, cap: int) -> bytes:
     """Send the job, collect the result. Raises _Failed on timeout, crash, exit or oversize."""
     deadline = time.monotonic() + timeout_s
+    stdin, stdout = proc.stdin, proc.stdout
+    assert stdin is not None and stdout is not None  # started with PIPE for both
 
     def feed() -> None:
         try:
-            proc.stdin.write(frame)
-            proc.stdin.close()
+            stdin.write(frame)
+            stdin.close()
         except (BrokenPipeError, OSError, ValueError):
             pass  # it exited early: the exit status says why
 
     writer = threading.Thread(target=feed, name="sh-docs-feed", daemon=True)
     writer.start()
     chunks, total = [], 0
-    fd = proc.stdout.fileno()
+    fd = stdout.fileno()
     with selectors.DefaultSelector() as sel:
         sel.register(fd, selectors.EVENT_READ)
         while True:
@@ -405,7 +407,8 @@ def _discard(w: _Worker) -> None:
         pass
     for stream in (w.proc.stdin, w.proc.stdout):
         try:
-            stream.close()
+            if stream is not None:
+                stream.close()
         except (OSError, ValueError):
             pass
     try:

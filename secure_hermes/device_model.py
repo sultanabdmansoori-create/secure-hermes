@@ -36,6 +36,7 @@ from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable, c
 
 if TYPE_CHECKING:
     from .metrics import Metrics
+    from .tracing import TurnTracer
 
 _THINK_BLOCK = re.compile(r"<think>.*?(?:</think>|\Z)\s*", re.DOTALL)
 _NO_THINKING = {"enable_thinking": False}  # Qwen3.5: answer without thinking
@@ -70,7 +71,7 @@ class DeviceModel:
         self.answer_slots = max(1, parallel - 1)
         self._answers = asyncio.Semaphore(self.answer_slots)
         self.metrics: Metrics | None = None  # set by the composition root; content-free counters
-        self.tracer = None  # secure_hermes.tracing.TurnTracer, set by the composition root (ADR-38)
+        self.tracer: TurnTracer | None = None  # set by the composition root (ADR-38)
         self._closed = False
 
     async def aclose(self) -> None:

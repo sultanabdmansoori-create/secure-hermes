@@ -31,6 +31,7 @@ from ..levels import Level
 from ..policy import Policy
 from . import extract as ex_mod
 from .convert import Transcriber
+from .isolation import IsolatedParser
 from .labels import level_for_label
 from .parse import ImagePart, Parsed
 from .runtime import DocsRuntime, current
@@ -70,8 +71,9 @@ class DocumentService:
         self.reader = reader
         self.transcriber = transcriber or Transcriber()
         self.runtime = runtime or current()
-        if self.runtime.parser.isolated and isinstance(reader, ImageReader):
-            reader.use_isolated_parsing(self.runtime.parser.ocr)
+        parser = self.runtime.parser
+        if isinstance(parser, IsolatedParser) and isinstance(reader, ImageReader):
+            reader.use_isolated_parsing(parser.ocr)
         self._cache: OrderedDict[str, Attachment] = OrderedDict()
         self._cache_size = cache_size
 

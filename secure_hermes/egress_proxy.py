@@ -28,6 +28,7 @@ import logging
 import os
 import re
 from collections import Counter
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
@@ -66,9 +67,10 @@ class Allowlist:
     http: frozenset[tuple[str, int]] = frozenset()
 
     @classmethod
-    def from_env(cls, env: dict | None = None) -> Allowlist:
+    def from_env(cls, env: Mapping[str, str] | None = None) -> Allowlist:
         """The provider hosts from the endpoints in the environment, plus the listed extras."""
-        env = os.environ if env is None else env
+        if env is None:
+            env = os.environ
         connect: set[tuple[str, int]] = set()
         for name in ("CORE42_ENDPOINT", "AZURE_FOUNDRY_ENDPOINT"):
             url = (env.get(name) or "").strip()
@@ -131,7 +133,7 @@ class EgressProxy:
         hp = host_port(target, 443)
         allowed = hp is not None and _HOST_RE.match(hp[0]) is not None and hp in self.allow.connect
         self._decide("CONNECT", *(hp or (target[:80], 0)), allowed)
-        if not allowed:
+        if not allowed or hp is None:
             await _reply(writer, 403, "Forbidden")
             return
         try:
@@ -152,7 +154,7 @@ class EgressProxy:
         )
         allowed = hp is not None and hp in self.allow.http
         self._decide(method, *(hp or (target[:80], 0)), allowed)
-        if not allowed:
+        if not allowed or hp is None:
             await _reply(writer, 403, "Forbidden")
             return
         try:

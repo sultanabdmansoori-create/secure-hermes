@@ -38,11 +38,15 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 from .types import AttachmentError
+
+if TYPE_CHECKING:
+    from .service import DocumentService
 
 log = logging.getLogger(__name__)
 
@@ -88,7 +92,7 @@ class DocumentJobs:
     def __init__(
         self,
         path: Path,
-        service: Callable[[], object | None],
+        service: Callable[[], DocumentService | None],
         *,
         workers: int = 2,
         job_timeout_s: float = 120.0,

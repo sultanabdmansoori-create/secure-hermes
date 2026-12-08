@@ -1,0 +1,3 @@
+# Semgrep for `make sast` (architecture §J, G1). Kept out of pyproject.toml: Semgrep pins mcp 1.x and
+# the gateway needs mcp 2.x, so it installs into its own .venv-sast from requirements-semgrep.lock.
+semgrep==1.188.0

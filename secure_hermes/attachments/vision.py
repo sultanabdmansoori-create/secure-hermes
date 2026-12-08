@@ -91,10 +91,10 @@ def normalise_image(data: bytes, max_side: int = 2000, formats: tuple[str, ...] 
     try:
         with Image.open(io.BytesIO(data), formats=formats) as im:
             im.seek(0)  # first frame of GIF/TIFF
-            im = ImageOps.exif_transpose(im).convert("RGB")
-            im.thumbnail((max_side, max_side))
+            rgb = ImageOps.exif_transpose(im).convert("RGB")
+            rgb.thumbnail((max_side, max_side))
             out = io.BytesIO()
-            im.save(out, "PNG")
+            rgb.save(out, "PNG")
             return out.getvalue()
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as exc:
         raise ImageUnreadable(f"not a readable image ({type(exc).__name__})") from exc
