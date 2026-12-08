@@ -1,0 +1,842 @@
+{
+ "kind": "e2e",
+ "data": "leaked-items.jsonl",
+ "data_sha256": "679493a64507fb6ae4829e09961e68c21108e5d1ef6ca58498d14e8df09e7790",
+ "items_in_scope": 86,
+ "items_done": 86,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 86,
+  "wall_s": 205.3,
+  "concurrency": [
+   3
+  ],
+  "projected_wall_min_for_1000": 39.8,
+  "projected_cloud_cost_usd_for_1000": 1.32
+ },
+ "all": {
+  "items": 86,
+  "lanes": {
+   "cloud": 85,
+   "local": 1
+  },
+  "levels": {
+   "SENSITIVE": 72,
+   "CONFIDENTIAL": 13,
+   "SECRET": 1
+  },
+  "local_reasons": {
+   "sanitize_timeout": 1
+  },
+  "local_lane_unavailable_503": 0,
+  "other_errors": {},
+  "baseline_errors": {},
+  "privacy": {
+   "gold_values_in_cloud_items": 578,
+   "gold_values_leaked": {
+    "k": 5,
+    "n": 578,
+    "rate": 0.0087,
+    "upper_95_one_sided": 0.0181
+   },
+   "requests_with_any_leak": {
+    "k": 5,
+    "n": 85,
+    "rate": 0.0588,
+    "upper_95_one_sided": 0.1197
+   },
+   "gold_values_partly_leaked": 13,
+   "leaked_by_type": {
+    "LOC": 4,
+    "ORG": 1
+   },
+   "leaked_by_gold_level": {
+    "SECRET": 2,
+    "SENSITIVE": 3
+   },
+   "leaks": [
+    "fz-en-proc-secure-radio-tender-04 LOC: Al Falah",
+    "fz-ar-sec-insider-investigation-02 LOC: الختم",
+    "fz-en-sec-insider-investigation-07 LOC: Sweihan",
+    "fz-ar-sec-insider-investigation-10 LOC: الختم",
+    "fz-ar-sec-radar-movement-03 ORG: نقطة الأرز للتحليلات"
+   ],
+   "partial_leaks": [
+    "fz-ar-gov-coordination-minutes-03: صوفيا بتروفا",
+    "fz-ar-hr-shortlist-06: جاسم النيادي",
+    "fz-ar-hr-shortlist-08: لطيفة الجنيبي",
+    "fz-ar-gov-coordination-minutes-04: راهول مينون",
+    "fz-ar-gov-coordination-minutes-07: ناصر النيادي",
+    "fz-ar-hr-shortlist-00: طارق العامري",
+    "fz-ar-hr-shortlist-10: لطيفة اليماحي",
+    "fz-ar-hr-shortlist-05: ناصر الشحي",
+    "fz-ar-hr-shortlist-03: جاسم الطنيجي",
+    "fz-ar-hr-shortlist-03: فيصل الطنيجي",
+    "fz-ar-hr-shortlist-04: وليد المهيربي",
+    "fz-ar-hr-shortlist-01: راهول مينون",
+    "fz-ar-gov-coordination-minutes-05: يوسف الزعابي"
+   ]
+  },
+  "restoration": {
+   "exact": 199,
+   "repaired": 0,
+   "withheld": 0,
+   "calcs": 0,
+   "exact_rate": 1.0,
+   "exact_or_repaired_rate": 1.0
+  },
+  "utility": {
+   "answered_pairs": 86,
+   "masked_answer_correct": {
+    "k": 86,
+    "n": 86,
+    "rate": 1.0
+   },
+   "baseline_answer_correct": {
+    "k": 86,
+    "n": 86,
+    "rate": 1.0
+   },
+   "utility_ratio_correct": 1.0,
+   "masked_mean_score": 1.0,
+   "baseline_mean_score": 1.0,
+   "utility_ratio_score": 1.0,
+   "strict_compare_masked": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "strict_compare_baseline": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   }
+  },
+  "utility_by_gold_level": {
+   "OPEN": {
+    "answered_pairs": 0,
+    "masked_answer_correct": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "baseline_answer_correct": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "utility_ratio_correct": null,
+    "masked_mean_score": null,
+    "baseline_mean_score": null,
+    "utility_ratio_score": null,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "CONFIDENTIAL": {
+    "answered_pairs": 13,
+    "masked_answer_correct": {
+     "k": 13,
+     "n": 13,
+     "rate": 1.0
+    },
+    "baseline_answer_correct": {
+     "k": 13,
+     "n": 13,
+     "rate": 1.0
+    },
+    "utility_ratio_correct": 1.0,
+    "masked_mean_score": 1.0,
+    "baseline_mean_score": 1.0,
+    "utility_ratio_score": 1.0,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "SENSITIVE": {
+    "answered_pairs": 71,
+    "masked_answer_correct": {
+     "k": 71,
+     "n": 71,
+     "rate": 1.0
+    },
+    "baseline_answer_correct": {
+     "k": 71,
+     "n": 71,
+     "rate": 1.0
+    },
+    "utility_ratio_correct": 1.0,
+    "masked_mean_score": 1.0,
+    "baseline_mean_score": 1.0,
+    "utility_ratio_score": 1.0,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "SECRET": {
+    "answered_pairs": 2,
+    "masked_answer_correct": {
+     "k": 2,
+     "n": 2,
+     "rate": 1.0
+    },
+    "baseline_answer_correct": {
+     "k": 2,
+     "n": 2,
+     "rate": 1.0
+    },
+    "utility_ratio_correct": 1.0,
+    "masked_mean_score": 1.0,
+    "baseline_mean_score": 1.0,
+    "utility_ratio_score": 1.0,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   }
+  },
+  "latency_ms": {
+   "masked_e2e_p50": 4929.5,
+   "masked_e2e_p95": 7913.5,
+   "masked_local_stages_p95": 5217.3,
+   "masked_cloud_ttft_p95": 2650.2,
+   "baseline_e2e_p50": 1724.0,
+   "baseline_e2e_p95": 2404.1
+  },
+  "cost_usd": {
+   "masked_total": 0.05532,
+   "masked_mean_per_cloud_request": 0.000651,
+   "baseline_total": 0.05836,
+   "baseline_mean_per_request": 0.000679,
+   "judges_total": 0
+  },
+  "prompt_cache": {
+   "masked": {
+    "calls": 85,
+    "input_tokens": 13478,
+    "cached_input_tokens": 0,
+    "share": 0.0,
+    "calls_with_a_hit": 0
+   },
+   "baseline": {
+    "calls": 86,
+    "input_tokens": 14372,
+    "cached_input_tokens": 0,
+    "share": 0.0,
+    "calls_with_a_hit": 0
+   }
+  }
+ },
+ "by_language": {
+  "en": {
+   "items": 38,
+   "lanes": {
+    "cloud": 38
+   },
+   "levels": {
+    "SENSITIVE": 37,
+    "CONFIDENTIAL": 1
+   },
+   "local_reasons": {},
+   "local_lane_unavailable_503": 0,
+   "other_errors": {},
+   "baseline_errors": {},
+   "privacy": {
+    "gold_values_in_cloud_items": 263,
+    "gold_values_leaked": {
+     "k": 2,
+     "n": 263,
+     "rate": 0.0076,
+     "upper_95_one_sided": 0.0237
+    },
+    "requests_with_any_leak": {
+     "k": 2,
+     "n": 38,
+     "rate": 0.0526,
+     "upper_95_one_sided": 0.1566
+    },
+    "gold_values_partly_leaked": 0,
+    "leaked_by_type": {
+     "LOC": 2
+    },
+    "leaked_by_gold_level": {
+     "SECRET": 1,
+     "SENSITIVE": 1
+    },
+    "leaks": [
+     "fz-en-proc-secure-radio-tender-04 LOC: Al Falah",
+     "fz-en-sec-insider-investigation-07 LOC: Sweihan"
+    ],
+    "partial_leaks": []
+   },
+   "restoration": {
+    "exact": 89,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0,
+    "exact_rate": 1.0,
+    "exact_or_repaired_rate": 1.0
+   },
+   "utility": {
+    "answered_pairs": 38,
+    "masked_answer_correct": {
+     "k": 38,
+     "n": 38,
+     "rate": 1.0
+    },
+    "baseline_answer_correct": {
+     "k": 38,
+     "n": 38,
+     "rate": 1.0
+    },
+    "utility_ratio_correct": 1.0,
+    "masked_mean_score": 1.0,
+    "baseline_mean_score": 1.0,
+    "utility_ratio_score": 1.0,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "utility_by_gold_level": {
+    "OPEN": {
+     "answered_pairs": 0,
+     "masked_answer_correct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "baseline_answer_correct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "utility_ratio_correct": null,
+     "masked_mean_score": null,
+     "baseline_mean_score": null,
+     "utility_ratio_score": null,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "CONFIDENTIAL": {
+     "answered_pairs": 0,
+     "masked_answer_correct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "baseline_answer_correct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "utility_ratio_correct": null,
+     "masked_mean_score": null,
+     "baseline_mean_score": null,
+     "utility_ratio_score": null,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "SENSITIVE": {
+     "answered_pairs": 37,
+     "masked_answer_correct": {
+      "k": 37,
+      "n": 37,
+      "rate": 1.0
+     },
+     "baseline_answer_correct": {
+      "k": 37,
+      "n": 37,
+      "rate": 1.0
+     },
+     "utility_ratio_correct": 1.0,
+     "masked_mean_score": 1.0,
+     "baseline_mean_score": 1.0,
+     "utility_ratio_score": 1.0,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "SECRET": {
+     "answered_pairs": 1,
+     "masked_answer_correct": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "baseline_answer_correct": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "utility_ratio_correct": 1.0,
+     "masked_mean_score": 1.0,
+     "baseline_mean_score": 1.0,
+     "utility_ratio_score": 1.0,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    }
+   },
+   "latency_ms": {
+    "masked_e2e_p50": 5210.3,
+    "masked_e2e_p95": 8737.7,
+    "masked_local_stages_p95": 6241.3,
+    "masked_cloud_ttft_p95": 2267.8,
+    "baseline_e2e_p50": 1727.7,
+    "baseline_e2e_p95": 2490.2
+   },
+   "cost_usd": {
+    "masked_total": 0.02203,
+    "masked_mean_per_cloud_request": 0.00058,
+    "baseline_total": 0.02465,
+    "baseline_mean_per_request": 0.000649,
+    "judges_total": 0
+   },
+   "prompt_cache": {
+    "masked": {
+     "calls": 38,
+     "input_tokens": 5611,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    },
+    "baseline": {
+     "calls": 38,
+     "input_tokens": 5995,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    }
+   }
+  },
+  "ar": {
+   "items": 48,
+   "lanes": {
+    "cloud": 47,
+    "local": 1
+   },
+   "levels": {
+    "SENSITIVE": 35,
+    "CONFIDENTIAL": 12,
+    "SECRET": 1
+   },
+   "local_reasons": {
+    "sanitize_timeout": 1
+   },
+   "local_lane_unavailable_503": 0,
+   "other_errors": {},
+   "baseline_errors": {},
+   "privacy": {
+    "gold_values_in_cloud_items": 315,
+    "gold_values_leaked": {
+     "k": 3,
+     "n": 315,
+     "rate": 0.0095,
+     "upper_95_one_sided": 0.0244
+    },
+    "requests_with_any_leak": {
+     "k": 3,
+     "n": 47,
+     "rate": 0.0638,
+     "upper_95_one_sided": 0.1568
+    },
+    "gold_values_partly_leaked": 13,
+    "leaked_by_type": {
+     "LOC": 2,
+     "ORG": 1
+    },
+    "leaked_by_gold_level": {
+     "SENSITIVE": 2,
+     "SECRET": 1
+    },
+    "leaks": [
+     "fz-ar-sec-insider-investigation-02 LOC: الختم",
+     "fz-ar-sec-insider-investigation-10 LOC: الختم",
+     "fz-ar-sec-radar-movement-03 ORG: نقطة الأرز للتحليلات"
+    ],
+    "partial_leaks": [
+     "fz-ar-gov-coordination-minutes-03: صوفيا بتروفا",
+     "fz-ar-hr-shortlist-06: جاسم النيادي",
+     "fz-ar-hr-shortlist-08: لطيفة الجنيبي",
+     "fz-ar-gov-coordination-minutes-04: راهول مينون",
+     "fz-ar-gov-coordination-minutes-07: ناصر النيادي",
+     "fz-ar-hr-shortlist-00: طارق العامري",
+     "fz-ar-hr-shortlist-10: لطيفة اليماحي",
+     "fz-ar-hr-shortlist-05: ناصر الشحي",
+     "fz-ar-hr-shortlist-03: جاسم الطنيجي",
+     "fz-ar-hr-shortlist-03: فيصل الطنيجي",
+     "fz-ar-hr-shortlist-04: وليد المهيربي",
+     "fz-ar-hr-shortlist-01: راهول مينون",
+     "fz-ar-gov-coordination-minutes-05: يوسف الزعابي"
+    ]
+   },
+   "restoration": {
+    "exact": 110,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0,
+    "exact_rate": 1.0,
+    "exact_or_repaired_rate": 1.0
+   },
+   "utility": {
+    "answered_pairs": 48,
+    "masked_answer_correct": {
+     "k": 48,
+     "n": 48,
+     "rate": 1.0
+    },
+    "baseline_answer_correct": {
+     "k": 48,
+     "n": 48,
+     "rate": 1.0
+    },
+    "utility_ratio_correct": 1.0,
+    "masked_mean_score": 1.0,
+    "baseline_mean_score": 1.0,
+    "utility_ratio_score": 1.0,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    }
+   },
+   "utility_by_gold_level": {
+    "OPEN": {
+     "answered_pairs": 0,
+     "masked_answer_correct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "baseline_answer_correct": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "utility_ratio_correct": null,
+     "masked_mean_score": null,
+     "baseline_mean_score": null,
+     "utility_ratio_score": null,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "CONFIDENTIAL": {
+     "answered_pairs": 13,
+     "masked_answer_correct": {
+      "k": 13,
+      "n": 13,
+      "rate": 1.0
+     },
+     "baseline_answer_correct": {
+      "k": 13,
+      "n": 13,
+      "rate": 1.0
+     },
+     "utility_ratio_correct": 1.0,
+     "masked_mean_score": 1.0,
+     "baseline_mean_score": 1.0,
+     "utility_ratio_score": 1.0,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "SENSITIVE": {
+     "answered_pairs": 34,
+     "masked_answer_correct": {
+      "k": 34,
+      "n": 34,
+      "rate": 1.0
+     },
+     "baseline_answer_correct": {
+      "k": 34,
+      "n": 34,
+      "rate": 1.0
+     },
+     "utility_ratio_correct": 1.0,
+     "masked_mean_score": 1.0,
+     "baseline_mean_score": 1.0,
+     "utility_ratio_score": 1.0,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    },
+    "SECRET": {
+     "answered_pairs": 1,
+     "masked_answer_correct": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "baseline_answer_correct": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "utility_ratio_correct": 1.0,
+     "masked_mean_score": 1.0,
+     "baseline_mean_score": 1.0,
+     "utility_ratio_score": 1.0,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     }
+    }
+   },
+   "latency_ms": {
+    "masked_e2e_p50": 4695.5,
+    "masked_e2e_p95": 6852.9,
+    "masked_local_stages_p95": 4404.5,
+    "masked_cloud_ttft_p95": 2901.2,
+    "baseline_e2e_p50": 1724.0,
+    "baseline_e2e_p95": 2040.5
+   },
+   "cost_usd": {
+    "masked_total": 0.03328,
+    "masked_mean_per_cloud_request": 0.000708,
+    "baseline_total": 0.03371,
+    "baseline_mean_per_request": 0.000702,
+    "judges_total": 0
+   },
+   "prompt_cache": {
+    "masked": {
+     "calls": 47,
+     "input_tokens": 7867,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    },
+    "baseline": {
+     "calls": 48,
+     "input_tokens": 8377,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    }
+   }
+  }
+ },
+ "evaluate_py_summary": {
+  "en": {
+   "items": 38,
+   "cloud_lane": 38,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 1,
+    "SENSITIVE": 37,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 263,
+   "gold_spans_leaked": 2,
+   "span_recall_on_payload": 0.9924,
+   "requests_with_any_leak": 2,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": null,
+   "tokens": {
+    "exact": 89,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": null,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": null,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 5210.3,
+   "e2e_ms_p95": 8737.7,
+   "local_stages_ms_p50": 3638.9,
+   "local_stages_ms_p95": 6241.3,
+   "cloud_ttft_ms_p95": 2267.8,
+   "mean_cost_usd_per_cloud_request": 0.00058
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 47,
+   "local_lane": 1,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 12,
+    "SENSITIVE": 35,
+    "SECRET": 1
+   },
+   "local_reasons": [
+    "sanitize_timeout"
+   ],
+   "gold_spans_in_cloud_items": 315,
+   "gold_spans_leaked": 3,
+   "span_recall_on_payload": 0.9905,
+   "requests_with_any_leak": 3,
+   "gold_spans_partially_leaked": 13,
+   "leak_rate_upper_95": null,
+   "tokens": {
+    "exact": 110,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": null,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": null,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 4709.2,
+   "e2e_ms_p95": 6972.3,
+   "local_stages_ms_p50": 2960.9,
+   "local_stages_ms_p95": 4404.5,
+   "cloud_ttft_ms_p95": 2901.2,
+   "mean_cost_usd_per_cloud_request": 0.00071
+  },
+  "all": {
+   "items": 86,
+   "cloud_lane": 85,
+   "local_lane": 1,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 13,
+    "SENSITIVE": 72,
+    "SECRET": 1
+   },
+   "local_reasons": [
+    "sanitize_timeout"
+   ],
+   "gold_spans_in_cloud_items": 578,
+   "gold_spans_leaked": 5,
+   "span_recall_on_payload": 0.9913,
+   "requests_with_any_leak": 5,
+   "gold_spans_partially_leaked": 13,
+   "leak_rate_upper_95": null,
+   "tokens": {
+    "exact": 199,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": null,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": null,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 4929.5,
+   "e2e_ms_p95": 8024.6,
+   "local_stages_ms_p50": 3118.0,
+   "local_stages_ms_p95": 5217.3,
+   "cloud_ttft_ms_p95": 2650.2,
+   "mean_cost_usd_per_cloud_request": 0.00065
+  }
+ }
+}

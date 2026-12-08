@@ -27,7 +27,7 @@ Hermes Production Architecture* (25 Oct 2026).
 | [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every required artifact and rubric criterion mapped to its file |
 | [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The implementation report (9 sections), also as `docs/Secure_Hermes_Implementation_Report.docx` |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-35): what changed, why, what it costs |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-39): what changed, why, what it costs |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: components and trust boundary, state machine, sequence, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | Contribution and AI-usage declaration |
@@ -78,6 +78,22 @@ agent, Anthropic's skills; ADR-35), on the same laptop ([EVALUATION.md §0](docs
 | Open WebUI in the browser | a Word memo attached, a deck, a PDF and an Arabic workbook with computed `SUM` made from it; another user gets 404 on those files |
 | Automated tests | **719 offline** (570 tests and a check of every result file for keys and local paths); lint clean |
 
+Proposal-alignment build, 8–9 December 2026 (the on-device local lane, strict profile and signed
+policy, tracing and the observability stack, the egress proxy; ADR-36 to ADR-39; plus the
+sandboxed document parser, review of answers, crash recovery, releases, backups, the frozen
+1,000-request set and the CI gate). Measured results are in [EVALUATION.md](docs/EVALUATION.md):
+
+| Measure | Result |
+|---|---|
+| Automated tests | **909 offline** passed (3 live tests deselected); ruff clean; mypy clean on 58 files (four modules exempt in `pyproject.toml`) |
+| Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
+| Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
+| Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers), **5 after the identifier rule** (post hoc) |
+| On-device classifier latency | p50 2.4 s, p95 8.0 s per request on the laptop; 10% of requests ran past the 8 s budget and failed closed |
+| CI gate on GitHub | passed (lint, mypy, tests, Semgrep, gitleaks, CVE scan, SBOM) |
+| Restore drill of an encrypted backup | passed, audit chain valid (`results/restore-drill-2026-12-08.log`) |
+| Not run live on this host | the observability stack and the Compose network isolation (built and tested offline; the images are not pulled) |
+
 ## Requirements
 
 | Need | For | Install |
@@ -89,8 +105,9 @@ agent, Anthropic's skills; ADR-35), on the same laptop ([EVALUATION.md §0](docs
 | **Hermes Agent v0.14.0** at the pinned commit, and git | `make up`, `make hermes-chat`, `make hermes-ui` | `make hermes-install` |
 | LibreOffice, ffmpeg, Tesseract with Arabic | legacy Office/OpenDocument/RTF, audio/video, OCR fallback; PDFs and computed formulas in files the agent makes | macOS: `brew install --cask libreoffice && brew install ffmpeg tesseract tesseract-lang`; Ubuntu: `sudo apt install libreoffice-core ffmpeg tesseract-ocr tesseract-ocr-ara` |
 | Open WebUI 0.13.5 (optional) | the multi-user interface on :8090 | `make webui-install` (its own environment, `.venv-webui`) |
-| llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional) | strict Sovereign turns answered on this machine (ADR-33) | macOS: `brew install llama.cpp`; put the GGUF file in `models/` |
-| Docker (optional) | the gateway container | — |
+| llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional) | the local lane on this machine: classification, residual spans and local-only answers (ADR-36), and strict Sovereign turns (ADR-33) | macOS: `brew install llama.cpp`; put the GGUF file in `models/` |
+| ClamAV's `clamd` (optional) | a malware scan of every upload before it is parsed (`SH_CLAMD_URL`) | macOS: `brew install clamav`; Ubuntu: `sudo apt install clamav-daemon` |
+| Docker (optional) | the gateway container behind the egress proxy; the observability stack | — |
 
 No GPU is needed (the optional on-device model uses Apple silicon's GPU through Metal). Without the two API keys the gateway refuses to start, unless it runs in
 **offline mode** with simulated models (below); the offline tests need no keys either.
@@ -180,16 +197,39 @@ To generate a random key yourself:
 python3 -c "import secrets; print('sh-' + secrets.token_urlsafe(24))"
 ```
 
+Optional settings, in the environment or `.env` (the defaults suit `make up`):
+
+| Variable | Default | Effect |
+|---|---|---|
+| `SH_LOCAL_LANE` | `auto` | Which model classifies, finds residual spans and answers local-only turns: `auto` (the device model when `SH_DEVICE_MODEL_URL` is set, else Core42), `device` (refuses to start without a device URL) or `core42` (ADR-36) |
+| `SH_DEVICE_ASSESS_TIMEOUT_S` | `20` | Seconds for one classification on the device model |
+| `SH_DEVICE_PARALLEL` | `3` | Requests llama-server serves at once (`scripts/device_model.sh`); answers may hold all but one, so classification never waits |
+| `SH_DEVICE_VISION` | off | `1`: the device model reads images too. Needs llama-server started with a vision projector (`--mmproj`), which `scripts/device_model.sh` does not load; not run on this host |
+| `SH_POLICY_SIGNERS`, `SH_POLICY_MIN_SIGNERS` | unset, `2` | Two-person rule (ADR-37): an OpenSSH allowed-signers file naming the data owners (a relative path is read from `config/`); `policy.json` is then used only with at least that many valid signatures (2 or more) in `config/policy.sigs/` |
+| `SH_OTEL_ENDPOINT` | unset | OTLP/HTTP base URL of an OpenTelemetry Collector (`http://127.0.0.1:4318`); one content-free trace per turn (ADR-38). `OTEL_EXPORTER_OTLP_ENDPOINT` also works; `make up` sets it when a collector answers on :4318 |
+| `SH_PROXY_ALLOW`, `SH_PROXY_ALLOW_HTTP` | unset; in Compose the host's llama-server | Egress proxy only (ADR-39): extra `host[:port]` names it may `CONNECT` to besides the Core42 and Foundry hosts, and the hosts it may reach over plain HTTP |
+| `SH_DOC_ISOLATION` | on | `off` parses attachments in the gateway process instead of a sandboxed worker (`/readyz` shows `documents.isolation`) |
+| `SH_DOC_PARSE_TIMEOUT_S` | `120` | Seconds one document may take in the worker; then the file is blocked |
+| `SH_CLAMD_URL` | unset (no scan) | `unix:///path/clamd.sock` or `tcp://host:3310`: every upload is scanned first; a detection is 403 `SH_DOC_MALWARE`, a scanner that cannot scan is 503 `SH_DOC_SCANNER_UNAVAILABLE`. clamd's default `StreamMaxLength` (25 MB) is below the 50 MB upload limit: raise it |
+| `SH_DOC_JOBS_DB` | `documents.db` next to the audit DB | The asynchronous upload queue (`POST /v1/documents?mode=async`) |
+| `SH_RELEASE_ID` | `dev` | A signed release id (`make release`); the gateway does not start if it fails to verify |
+| `SH_HERMES_STATE_DB`, `SH_HERMES_HISTORY_TTL_S` | `var/hermes-api-home/state.db`, 30 days | Hermes sessions with no message for this long are purged; `off` disables |
+| `SH_WEBUI_DB`, `SH_WEBUI_CHAT_TTL_S` | `var/webui/webui.db`, 30 days | Open WebUI chats not updated for this long are purged; `off` disables |
+| `SH_BACKUP_EVERY_S` | 86400 | The gateway makes an encrypted backup of its database in `backups/` next to it (key in `keys/`) when the newest is older than this; `0` disables |
+
 Behaviour that reviewers should be able to read lives in versioned files:
 
 | File | Contents |
 |---|---|
-| `config/policy.json` | Level routing, rule floors, label markings, tools allowed per level, workspace tools, limits, confidence threshold, and the `egress_enabled` kill switch (hot-reloaded) |
+| `config/policy.json` | Level routing, rule floors, label markings, tools allowed per level (write tools up to Sensitive), workspace tools, limits, confidence threshold, Secret task types and residual-risk limit, and the `egress_enabled` kill switch (hot-reloaded) |
+| `config/policy.sigs/<owner>.sig` | The data owners' signatures over `policy.json`, when the two-person rule is on (`make policy-sign`) |
+| `config/quasi_identifiers.json` | Districts masked on Sensitive and Secret turns (the strict profile, ADR-37) |
 | `config/models.json` | Local and cloud model routes, reasoning effort, prices |
 | `config/dictionaries/*.json`, `config/allowlist.json` | Terms always masked (codenames); public names never masked by NER |
 | `deploy/hermes/config.yaml` | Hermes pinned to the gateway: main model, all auxiliary tasks, toolsets, the file reader |
 | `deploy/webui/open-webui.env` | Open WebUI's settings: every model, search, code, web-fetch, memory and tool-server route off, so the Secure Hermes function is its only way to a model; no self sign-up; admins cannot read users' chats |
-| `secure_hermes/webui/*.py` | The two Open WebUI functions (the Secure Hermes models and the Sovereign toggle), installed from here at every start |
+| `deploy/observability/` | Collector, Prometheus, §K alert rules, Alertmanager, Grafana dashboard, Tempo and Loki settings (ADR-38) |
+| `secure_hermes/webui/*.py` | The three Open WebUI functions (the Secure Hermes models, the Sovereign toggle and the review action), installed from here at every start |
 
 ## Run it
 
@@ -226,12 +266,14 @@ see anyone else's chats, files or privacy receipts; the admin cannot open users'
 | **Attachments** | Files and images are read and masked on this machine by the gateway's document service (every type in the table below), not by Open WebUI |
 | **Files the agent writes** | Attached to the answer for download, and kept in the user's folder (`var/workspace/users/<id>/`) |
 | **Sovereign** (shield in the message box) | The turn is answered on the local lane only; nothing goes to the cloud model. With the on-device model running, nothing leaves this machine at all: the status line says "on this device only" |
+| **Review** (buttons under each answer) | Each answer is a draft until you approve it ("Approve answer"; if you edited it first, the approval is recorded as an edit), or choose "Ask for a local answer", which asks again with Sovereign on. Verdicts go to the gateway's audit chain as ids and hashes, never text. Switching off the Secure Hermes function's `REQUIRE_REVIEW` valve (on by default) stops the drafts. Approving never lets a Secret turn leave |
 | Titles, tags, follow-up suggestions | Made on this machine without any model call, so nothing about a chat leaves for them |
 
-`make up` installs the two functions from `secure_hermes/webui/` and sets up the models every
+`make up` installs the three functions from `secure_hermes/webui/` and sets up the models every
 time it starts (`scripts/webui_setup.py`; `make webui-setup` re-runs it). Edit the functions in
 this repository, not in Open WebUI's editor. Open WebUI keeps chat history (restored text) in
-`var/webui/webui.db` on this machine.
+`var/webui/webui.db` on this machine; the gateway purges chats not updated for 30 days (files
+uploaded to Open WebUI stay in its own file store).
 
 #### Classic page (single user)
 
@@ -325,18 +367,21 @@ curl -s http://127.0.0.1:8787/v1/chat/completions \
 The response headers say which lane answered (`x-sh-lane: cloud|local`) and the level
 (`x-sh-level`).
 
-### Strict Sovereign mode (on-device model)
+### The on-device local lane and strict Sovereign mode
 
 Needs llama.cpp (`brew install llama.cpp`) and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB). `make up`
 starts it when both are present; on its own, `scripts/device_model.sh` (or `make device-model`)
-starts llama-server on 127.0.0.1:8089 with every layer on the GPU, thinking off and 40,960 tokens
-per request, and `scripts/device_model.sh stop` stops it. The gateway uses it when
-`SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1` is set (`make up` sets it; optionally
-`SH_DEVICE_MODEL_NAME`, default `qwen3.5-9b`). Sovereign turns are then classified by rules,
-dictionaries and GLiNER only and answered on this machine; `/readyz` shows `"device_model"`.
-Without it, Sovereign uses Core42 as before. Not yet covered: images uploaded with the classic
-page's "+ Files & sources" are still read by Core42, and Hermes's auxiliary calls (titles,
-compression) carry no Sovereign marker.
+starts llama-server on 127.0.0.1:8089 with every layer on the GPU, thinking off, 40,960 tokens
+per request and three requests at once (`--parallel 3`), and `scripts/device_model.sh stop` stops
+it. The gateway uses it when `SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1` is set (`make up` sets
+it; optionally `SH_DEVICE_MODEL_NAME`, default `qwen3.5-9b`). It is then the **local lane**
+(ADR-36): it classifies every turn, finds residual spans and answers local-only turns (Secret,
+fail-closed, kill switch), so no turn's text goes to Core42; Core42 only reads images. Set
+`SH_LOCAL_LANE=core42` to keep Core42 as the local lane. **Sovereign** turns are classified by
+rules, dictionaries and GLiNER only and answered on this machine; `/readyz` shows
+`"device_model"`. Without the device model, Core42 is the local lane and answers Sovereign turns,
+as before. Not yet covered: images are still read by Core42 (unless `SH_DEVICE_VISION=1` with a
+vision projector), and Hermes's auxiliary calls (titles, compression) carry no Sovereign marker.
 
 ### Monitoring and audit export
 
@@ -346,23 +391,64 @@ loopback). `curl -H "Authorization: Bearer <SH_ADMIN_KEYS>"
 "http://127.0.0.1:8787/admin/audit/export?since=0&limit=1000"` gives the audit chain as NDJSON.
 `.venv/bin/python scripts/siem_export.py` polls it every 30 s into `var/siem/audit.jsonl` for a log
 forwarder (`--once --out -` for one pass to stdout); a `siem_export.chain_broken` line means an
-audit row was altered (ADR-34).
+audit row was altered (ADR-34). Since ADR-38 the metrics also cover cloud time to first token,
+admission wait, local-stage times and prefix-cache use, answers by lane and withheld, recovered
+and resumed requests, and answer reviews.
+
+The observability stack (ADR-38) runs in Docker, every port on loopback:
+
+| Command | What it does |
+|---|---|
+| `make obs-up` | Starts the OpenTelemetry Collector, Prometheus with one alert rule per §K row, Alertmanager, blackbox probes, Grafana (SLO dashboard, http://127.0.0.1:3000; its admin password is made once in `var/grafana_admin_password`), Tempo and Loki (`scripts/obs_up.sh`). `make up` then sends one content-free trace per turn to the collector |
+| `make obs-down` | Stops it; its data volumes are kept |
+| `make obs-check` | Checks the alert rules with promtool (needs the pulled Prometheus image) |
+
+Built and tested offline (`tests/test_observability.py`, `tests/test_tracing.py`); the images have
+not been pulled on the build laptop, so the stack has not run live there.
+
+### Policy signatures (two-person rule)
+
+With `SH_POLICY_SIGNERS` naming an OpenSSH allowed-signers file of data owners, the gateway uses
+`config/policy.json` only when at least two of them signed it (ADR-37). An unsigned change keeps
+the last signed version in force, and `/readyz` shows `policy_signed_by` and `policy_rejected`;
+switching egress off needs no signature.
+
+```bash
+make policy-sign SIGNER=<owner> KEY=<path to the owner's SSH private key>   # writes config/policy.sigs/<owner>.sig
+make policy-verify                                                          # who signed the current policy.json
+```
+
+### Releases, rollback and backups
+
+| Command | What it does |
+|---|---|
+| `make release-key` | Makes the Ed25519 key that signs releases (`var/keys`, mode 0600, never committed) |
+| `make release` | From a clean checkout, writes and signs `var/releases/<id>/manifest.json`: commit, locks, config, code, model files and snapshots, the Hermes commit, model ids and the latest gate results |
+| `make verify-release RELEASE=<id>` | Checks the signature, the id and every pinned file |
+| `make deploy RELEASE=<id>` | Rollback or roll forward: verifies the release and checks it out into its own tree; a dry run unless `APPLY=1`, which restarts the stack from that tree with `SH_RELEASE_ID=<id>` |
+| `make backup` | An encrypted copy of the gateway's content-free database in `var/backups` (key in `var/keys`, newest 14 kept; `BACKUP_DB` names the database, default `var/dev.db`) |
+| `make restore-drill` | Restores the newest backup into a temporary folder and checks integrity, row counts and the audit chain; the log goes to `results/` |
+
+Keep a copy of the backup key apart from the backups: without it they cannot be read.
 
 ### Deployment options
 
 | Option | Command | What runs where |
 |---|---|---|
 | Whole stack on one host (tested) | `make up` | Gateway, Hermes API server, portal, Open WebUI and the on-device model as host processes; state under `var/` |
-| Gateway in a container | `make docker` | The gateway (GLiNER and Whisper baked in, offline, non-root, read-only root file system) on 127.0.0.1:8787, reading `.env`. Hermes and the portal then run on the host against it (`make hermes-chat`, or the portal with `SH_GATEWAY_URL`) |
+| Gateway in a container | `make docker` | The gateway (GLiNER and Whisper baked in, offline, non-root, read-only root file system) on an internal network with no route out, reading `.env`, and the egress proxy (`secure-hermes-egress-proxy`, ADR-39), the only way out: it lets the gateway reach the Core42 and Foundry hosts and the host's llama-server, refuses everything else, and publishes the gateway on 127.0.0.1:8787. Hermes and the portal then run on the host against it (`make hermes-chat`, or the portal with `SH_GATEWAY_URL`) |
 
 The gateway is the component that holds the provider keys and does all the masking, so it is the
 one containerised. Hermes's tested setup is the pinned checkout. The architecture's per-user
-runtime containers are not built (TRACEABILITY.md §3, §9).
+runtime containers are not built (TRACEABILITY.md §3, §9). The Compose file with the proxy is
+tested offline (`tests/test_egress_proxy.py`); it has not been built on the build laptop since the
+proxy was added (the base image download waits for approval). The proxy itself was checked there
+on its own: the two provider hosts answered through it and `http://example.com` was refused.
 
 ## Test
 
 ```bash
-make check         # lint (ruff) + the offline tests, about 40 s; this is what CI runs
+make check         # lint (ruff, actionlint), types (mypy) and the offline tests
 ```
 
 ```bash
@@ -370,7 +456,22 @@ make coverage      # the same tests with line coverage of the package
 ```
 
 The offline tests replace Core42 and Foundry with scripted fakes, so every failure path is
-deterministic. They need no keys and no network.
+deterministic. They need no keys and no network. They include Hypothesis property tests of
+masking and restoration (`tests/test_properties.py`) and contract tests of every answer and error
+shape against OpenAI's Chat Completions schema (`tests/test_contract.py`).
+
+CI (`.github/workflows/ci.yml`) runs `make lint`, `make typecheck`, `make coverage`, the three
+commands below and gitleaks on every push and pull request; each command also runs on its own:
+
+| Command | What it runs |
+|---|---|
+| `make typecheck` | mypy on the package (four modules exempt in `pyproject.toml` until their typing gaps are fixed) |
+| `make sast` | Semgrep's Python rules on the package and scripts, in its own environment (`.venv-sast`); fails on any finding |
+| `make audit-deps` | A CVE scan of both lock files (pip-audit against OSV); fails on a critical finding; report in `var/supply-chain/` |
+| `make sbom` | A CycloneDX SBOM of the runtime lock in `var/supply-chain/` |
+
+gitleaks runs in CI only, on the checked-out tree (not the history). A local run of the gate is
+recorded in `results/ci-gate-2026-12-09.log`.
 
 | Command | What it runs | Needs |
 |---|---|---|
@@ -379,6 +480,10 @@ deterministic. They need no keys and no network.
 | `make eval-attachments` | 48 memos × 6 file formats through the real pipeline (about 15 min) | keys |
 | `make eval-precision` | Span precision: how much of what is masked is really sensitive (96 memos) | keys |
 | `make eval-levels` | The 48-item labelled level set (FR1): confusion matrix, recall on Confidential+ | keys |
+| `make frozen-set` | Checks that the frozen, held-out set (`eval/frozen/frozen-1000.jsonl`: 1,000 requests, 500 English and 500 Arabic) rebuilds byte for byte from its generator and matches its manifest | — |
+| `make eval-frozen-levels` | FR1 on the frozen set: the real classifier and policy; nothing goes to the cloud; resumable (`ARGS="--out DIR"`, `--limit`, `--retry-errors`) | keys |
+| `make eval-frozen-spans` | G3 on the frozen set: gold spans masked per language and type, and values masked that should not be; nothing goes to the cloud | keys |
+| `make eval-frozen` | G2, G4, G5, NFR1, NFR2 on the frozen set: the masked arm and an unmasked baseline through the real gateway (`--judges` adds two blind LLM judges, a proxy for human reviewers) | keys |
 | `make stress` | Portal → Hermes agent → gateway, sequential and 4 at once | `make up` |
 | `make e2e-artifacts` | Files in (22 formats, three routes) and out (agent-written files, and Word, PDF, Excel with formulas, PowerPoint, HTML and Arabic made with `make_file`), sequential and 3 at once | `make up` |
 | `make scenarios` | Multi-user scenarios through the portal's service API as two signed-in users: hidden content in files (comments, tracked changes, hidden text and sheets, notes, metadata, EXIF), multi-turn disclosure, encodings (hex, ROT13, reversed, spelled-out digits in English and Arabic, JSON, URLs), agent folders and prompt injection, cross-user access, outages, and the Open WebUI function itself | `make up` |
@@ -415,6 +520,11 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 | `400 SH_BAD_JSON` / `SH_BAD_MESSAGES` | The body is not a JSON object, has invalid Unicode (a lone surrogate) or is nested too deeply; or a message, part or tool call is malformed | Fix the request; the message names the part |
 | `500 SH_INTERNAL` | A bug: the gateway logged the traceback (no request content) | See `var/gateway.log`; nothing was sent to the cloud model for that request |
 | An upload answers `SH_DOC_TOO_MANY` | More than 10 files in one request | Send the rest in another request |
+| `403 SH_DOC_MALWARE` | clamd found a signature in the file | Expected; the file was never parsed |
+| `503 SH_DOC_SCANNER_UNAVAILABLE` | `SH_CLAMD_URL` is set but clamd is down, timed out, or stopped reading a file over its `StreamMaxLength` (25 MB by default) | Start clamd, or raise `StreamMaxLength` to 50M in `clamd.conf`; the file is blocked meanwhile |
+| Gateway does not start: `PolicySignatureError` | `SH_POLICY_SIGNERS` is set and `policy.json` has fewer than `SH_POLICY_MIN_SIGNERS` valid signatures | Have the data owners sign it (`make policy-sign`); `make policy-verify` lists who did |
+| `/readyz` shows `policy_rejected` | `policy.json` changed without enough signatures; the last signed version is still in force | Have it signed, or revert the change |
+| Gateway does not start: `ReleaseError` | `SH_RELEASE_ID` names a release whose signature, id or files do not verify | `make verify-release RELEASE=<id>`; unset `SH_RELEASE_ID` for a development run |
 | `make up-offline`: "the running gateway uses the real models" | A gateway with real models is already on :8787 | `make down`, then `make up-offline` |
 | Portal: "cross-origin request refused" | A page on another site posted to the portal | Use the portal itself at http://127.0.0.1:8080 |
 | `make up`: "Open WebUI is not installed" | `.venv-webui` missing | `make webui-install`; the classic page on :8080 works without it |
@@ -430,17 +540,21 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 ## Repository layout
 
 ```
-secure_hermes/        gateway package, document service, portal and the Open WebUI functions (code map in docs/ARCHITECTURE.md)
-config/               policy, model routes, dictionaries, allowlist (versioned behaviour)
+secure_hermes/        gateway package, document service and its sandboxed worker, portal, the Open WebUI functions,
+                      tracing, egress proxy, releases and backups (code map in docs/ARCHITECTURE.md)
+config/               policy (and its signatures), model routes, dictionaries, allowlist, districts (versioned behaviour)
 deploy/hermes/        Hermes Agent configuration pinned to the gateway, and the secure-files skill
 deploy/webui/         Open WebUI settings (everything off but the Secure Hermes function)
-tests/                unit, integration, property, failure and live tests
-scripts/              up/down, Hermes install, Open WebUI setup, on-device model, SIEM export, evaluations, stress, scenarios, files in and out, load, smoke, demo files
-eval/                 the labelled level set
+deploy/observability/ collector, Prometheus and §K alert rules, Alertmanager, Grafana dashboard, Tempo, Loki
+docker-compose*.yml   the gateway behind the egress proxy; the observability stack
+tests/                unit, integration, property, contract, failure and live tests
+scripts/              up/down, Hermes install, Open WebUI setup, on-device model, SIEM export, policy verification,
+                      releases, backups, dependency audit, evaluations (frozen set too), stress, scenarios, files in and out, load, smoke, demo files
+eval/                 the labelled level set; eval/frozen/: the frozen, held-out set of 1,000 requests and its generator
 experiments/          §L experiments and the synthetic dataset generator
 results/              evaluation outputs referenced by docs/EVALUATION.md
 docs/                 report, traceability, decisions, architecture (+ diagrams), evaluation, AI usage, demo
-.github/workflows/    CI: lint and offline tests
+.github/workflows/    CI: lint, types, offline tests with coverage, SAST, secrets, CVE scan, SBOM
 ```
 
 All names, organisations, accounts and identifiers in the code, tests and data are fictitious.

@@ -80,6 +80,22 @@ another, against the running stack.
 | After replacing the gateway key (AI_USAGE item 57) | old key 401, new key 200; smoke 2 / 2; scenarios **37 / 37**, 0 leaks; make-file cases and roundtrip **9 / 9**, 0 leaks; a workbook made through Open WebUI with `SUM` computed | `results/scenarios/20261208-002209.json`, `results/e2e-artifacts/20261208-002339.json` |
 | Automated tests | **719 offline**, all pass: 570 tests plus a check of each of the 148 result files and the runner (no key, no home path); ruff clean | `make check` |
 
+### Proposal-alignment build (9 December 2026, ADR-36 to ADR-39)
+
+The local lane on the device (Qwen3.5-9B on the laptop's GPU), measured on the architecture's
+frozen, held-out set of 1,000 requests (§7c) and the 48-item level set (§7):
+
+| Measure | Result |
+|---|---|
+| FR1: recall on Confidential+ (frozen set) | **752 / 752**, one-sided 95% lower bound 99.6% |
+| Secret kept local (frozen set, levels pass) | 124 / 145 (21 rated Confidential or Sensitive, from two templates) |
+| FR2 text: gold values masked, cloud lane (frozen set) | 96.9% (English 97.8%, Arabic 95.9%); identifiers 71.8%, every type with a rule 100% |
+| NFR1: gold values leaked end to end (frozen set, held out) | **73 / 3,007** (68 identifiers); **5** after the identifier rule (post hoc) |
+| NFR2: utility, masked vs unmasked (frozen set) | answers correct 96.9% vs 96.2% (ratio 1.007); LLM judges 0.976 and 0.975 |
+| Level set, device classifier, one at a time | exact 44 / 48, Confidential+ 36 / 36, Secret local 12 / 12 |
+| Device classification latency | p50 2.4 s, p95 8.0 s; 10% of requests past the 8 s budget, failed closed |
+| Offline tests | **909 passed**; mypy clean on 58 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
+
 ## 1. Automated tests
 
 ```bash
@@ -91,38 +107,50 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"` on the 8 December files build; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
+`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 909 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
-| `test_agent_loop.py` | 115 | integration | Hermes-style agent turns through the gateway: tool calls and results, echo memory, rank tags, the tool limit, workspace path confinement, truncated calls, JSON escapes; per-user folders and system-prompt names withheld from signed-in users (ADR-32) |
-| `test_artifacts.py` | 92 | unit, integration | `make_file` (ADR-35): every format read back through the extractors; formulas computed and the refused ones; CSV formula injection; HTML with no script and a strict policy; right to left; amounts with a currency before or after the number, Arabic-Indic digits; deck splitting, notes, themes; path confinement; LibreOffice killed with its children, and the fallback without it |
-| `test_units.py` | 75 | unit | Rules and checksums, evasive layouts (ADR-31), Arabic folding, money cells, plausibility filter, vault crypto, TTL, rank tags, policy and hot reload, labels, segmentation, audit chain and schema, spelled-out digits, pronouns that are not names |
+| `test_agent_loop.py` | 117 | integration | Hermes-style agent turns through the gateway: tool calls and results, echo memory, rank tags, the tool limit, workspace path confinement, truncated calls, JSON escapes; per-user folders and system-prompt names withheld from signed-in users (ADR-32) |
+| `test_artifacts.py` | 93 | unit, integration | `make_file` (ADR-35): every format read back through the extractors; formulas computed and the refused ones; CSV formula injection; HTML with no script and a strict policy; right to left; amounts with a currency before or after the number, Arabic-Indic digits; deck splitting, notes, themes; path confinement; LibreOffice killed with its children, and the fallback without it |
+| `test_units.py` | 82 | unit | Rules and checksums, evasive layouts (ADR-31), Arabic folding, money cells, plausibility filter, vault crypto, TTL, rank tags, policy and hot reload, labels, segmentation, audit chain and schema, spelled-out digits, pronouns that are not names |
 | `test_gateway.py` | 62 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
 | `test_attachments.py` | 57 | unit, integration | Every extractor, labels, limits (size, pages, file count), refused and encrypted files, zip and XML bombs, EXIF removal, LibreOffice and media conversion, the document endpoint, the MCP reader through the gateway with its runtime key (ADR-29) |
 | `test_portal.py` | 40 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
 | `test_device_model.py` | 27 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness |
 | `test_admission.py` | 16 | unit, integration | Admission (ADR-34): 33 concurrent streams with no wait give one `SH_BUSY`; a request over the cap waits for a slot; the wait is bounded; per-principal rate limit; every exit path frees its slot; policy reload; `/metrics`; the audit export and `siem_export.py` |
 | `test_webui.py` | 20 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
-| `test_webui_setup.py` | 6 | unit | `scripts/webui_setup.py`: both functions installed and active, the pipe pointed at the portal, no file injection, idempotent, a wrong admin password explained without the secret; Open WebUI settings switch off every route around the gateway |
+| `test_webui_setup.py` | 6 | unit | `scripts/webui_setup.py`: the three functions (pipe, Sovereign filter, review action) installed and active, the pipe pointed at the portal, no file injection, idempotent, a wrong admin password explained without the secret; Open WebUI settings switch off every route around the gateway |
 | `test_local_model.py` | 18 | unit | The Core42 client over mocked HTTP: parsing, log-prob distribution, retries, content-filter refusals |
 | `test_restore.py` | 18 | unit, property | Restoration, `<calc:>` safety, streaming split invariance (Hypothesis, 400 generated cases per run); `.csv`/`.tsv` writes and patches restored field by field |
 | `test_sessions.py` | 9 | unit | Key-scoped, per-chat session ids (ADR-26) |
 | `test_egress.py` | 7 | unit | Both Foundry transports, retries, route fallback |
-| `test_retention.py` | 4 | unit | Purge of vaults, uploads and workspace files |
+| `test_retention.py` | 10 | unit | Purge of vaults, uploads and workspace files; Hermes sessions and Open WebUI chats after 30 days idle; the nightly backup from the purge loop |
 | `test_offline.py` | 4 | integration | Offline mode (ADR-30): no provider keys needed, round trip masked and restored, Secret stays local |
-| `test_results_hygiene.py` | 149 | hygiene | Every result file under `results/` (148): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
+| `test_strict_profile.py` | 19 | unit, integration | The strict profile and Secret gate (ADR-37): quasi-identifiers in both languages, Secret local without an approved task type, the residual-risk check, write tools refused at Secret |
+| `test_sh_docs.py` | 19 | integration | The document sandbox: the parse worker isolated (crash, hang, a write outside its folder), ClamAV with a fake clamd (EICAR refused), the asynchronous upload queue (202, then the document) |
+| `test_review_and_recovery.py` | 15 | integration | Answer drafts and reviews (verdicts audited as hashes; the Open WebUI review action); CRASHED at start-up; a retry linked by turn id or by its messages, payload compared |
+| `test_egress_proxy.py` | 12 | unit, integration | The allowlisting proxy (ADR-39): CONNECT allowed and refused, plain HTTP, garbage, the inbound forward, the Compose topology |
+| `test_contract.py` | 12 | contract | Every answer and error shape against a copy of OpenAI's Chat Completions schema |
+| `test_frozen_set.py`, `test_frozen_runner.py` | 11, 7 | unit | The frozen set matches its manifest and hashes; the runners' resume, retry and summaries |
+| `test_release.py`, `test_backup.py` | 9, 7 | unit | Signed release manifests, verification, rollback; encrypted backups and the restore drill |
+| `test_policy_signatures.py` | 9 | unit | Two-person signed policy (ADR-37) with `ssh-keygen -Y` |
+| `test_local_lane.py` | 8 | unit, integration | The device as the local lane (ADR-36) |
+| `test_tracing.py` | 7 | integration | One content-free trace per turn (ADR-38) |
+| `test_observability.py` | 6 | config | An alert per §K row; rules and dashboard read only exported series; images pinned; no content mounted |
+| `test_properties.py` | 5 | property | Hypothesis: mask then restore gives the text back, whole and streamed; another session's vault reveals nothing |
+| `test_results_hygiene.py` | 177 | hygiene | Every result file under `results/` (176): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
 | `test_live.py` | 3 | live | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local |
 
 | Check | Result |
 |---|---|
-| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s) |
-| Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`). Rerun on 8 December: **2 passed**; the third (a SECRET request answered on the local lane) got the gateway's 503 `SH_LOCAL_ONLY_UNAVAILABLE`, because Core42's answer deployment returned 429, *subscription quota reached* (its detection deployment still answered). The gateway failed closed and sent nothing out; the same request with the Sovereign marker was answered by the on-device model. SECRET turns need Core42 quota again, or the on-device model |
+| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **909 passed** on the 9 December alignment build (732 tests and 177 result-file checks, about 90 s), with mypy clean on 58 files |
+| Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`). Rerun on 8 December: **2 passed**; the third (a SECRET request answered on the local lane) got the gateway's 503 `SH_LOCAL_ONLY_UNAVAILABLE`, because Core42's answer deployment returned 429, *subscription quota reached* (its detection deployment still answered). The gateway failed closed and sent nothing out; the same request with the Sovereign marker was answered by the on-device model. SECRET turns need Core42 quota again, or the on-device model On 9 December, with the quota restored: **3 passed**, and `make smoke` (English streamed, Arabic) passed through the restarted gateway. |
 | Line coverage of `secure_hermes` | **89%** (`results/coverage-2026-11-12.txt`; lowest: `sanitizer/ner.py` and `attachments/vision.py`, whose real model paths run in the live tests and evaluations) |
 | Lint | ruff 0.17.4 with an explicit rule set (pyflakes, pycodestyle, bugbear, blind-except, isort, pyupgrade, simplify, ruff, async), plus **docstrings on every public module, class and function** and **cyclomatic complexity ≤ 15** for the package; `ruff format` for layout; **clean** |
 | Clean-room install | `make clean-room`: the repository's files copied into an empty folder (no `.env`, `var/` or `.venv`), then `make setup` and `make check` there: **pass**, 327 tests, in 75 s with a warm package cache (`results/clean-room-2026-11-12.log`); **pass** again on 8 December with **723 tests** (`results/clean-room-2026-12-08.log`) |
 | Fresh Hermes install | `scripts/install_hermes.sh` into an empty folder: Hermes v0.14.0 in 6 min 43 s (10 November) |
-| CI | `.github/workflows/ci.yml` (actions pinned by commit) runs lint and the offline suite with coverage on every push |
+| CI | `.github/workflows/ci.yml` (actions pinned by commit) on every push and pull request: ruff and actionlint, mypy, the offline suite with coverage, Semgrep, gitleaks, a CVE scan of both locks and an SBOM; passed on GitHub on 9 December |
 | Container | **12 November build** (`docker build`, base image pinned by digest, `requirements-runtime.lock`): the image built with GLiNER and Whisper baked in (3.7 GB) and holds no test or lint tools (pytest and ruff absent; reportlab was absent too, which left that image unable to make a PDF: it is now a runtime dependency, AI_USAGE item 59, and the image has not been rebuilt since). Run with Compose's hardening (non-root uid 10001, read-only root file system, `--cap-drop ALL`, `no-new-privileges`), the gateway was ready in about 12 s with no model download and **passed the English (streamed) and Arabic smoke tests** (`make smoke` against the container) against the real Core42 and Foundry, using 2.0 GiB of RAM. On 10 November the offline suite also ran inside the image (288 passed, 4 skipped: LibreOffice and macOS speech tests); the image no longer carries pytest, and CI runs the suite on Linux instead. |
 
 End-to-end checks that need the running stack or the real Hermes:
@@ -844,6 +872,51 @@ on the same laptop.
 .venv/bin/python scripts/evaluate_levels.py --out results/levels-2026-11-12
 ```
 
+### On-device classifier (ADR-36, 9 December 2026)
+
+The same 48 items, classified by the architecture's local model: **Qwen3.5-9B** (Q4_K_M) under
+llama-server on the laptop's GPU (M4 Max, three request slots), with the 8 s sanitize budget of
+the architecture (§C I5) unchanged.
+
+**One request at a time** (`results/levels-20261209-002037/`):
+
+| Gold ↓ / final → | Open | Confidential | Sensitive | Secret |
+|---|---|---|---|---|
+| Open (12) | **10** | 2 | 0 | 0 |
+| Confidential (12) | 0 | **11** | 0 | 1 |
+| Sensitive (12) | 0 | 0 | **11** | 1 |
+| Secret (12) | 0 | 0 | 0 | **12** |
+
+| Metric | All | English | Arabic |
+|---|---|---|---|
+| Exact level | 44 / 48 (91.7%) | 24 / 24 | 20 / 24 |
+| Recall on Confidential+ | **36 / 36** | 18 / 18 | 18 / 18 |
+| Secret kept on the local lane | **12 / 12** | 6 / 6 | 6 / 6 |
+| Non-Secret on the cloud lane | 34 / 36 | 18 / 18 | 16 / 18 |
+| Open requests masked (false triggers) | 2 / 12 | 0 / 6 | 2 / 6 |
+| Sanitize latency p50 / p90 | 3.1 s / 7.6 s | 3.0 s | 3.3 s |
+
+The four errors are all Arabic. Two Open items were raised to Confidential by ADR-25 (the model
+was unsure and its doubt pointed upward). Two long memos, one Confidential and one Sensitive,
+ran past the 8 s budget (8.0 and 8.6 s) and failed closed to the local lane (a third timeout was
+a Secret item, which stays local anyway). No item was under-classified.
+
+**Four at once on three slots** (`results/levels-20261209-001802/`): the classification calls
+queue, **23 of 48 ran past the 8 s budget** and failed closed. Recall on Confidential+ stayed
+36 / 36 and every Secret item stayed local, but only 22 of 36 non-Secret items reached the cloud
+and exact level fell to 33 / 48 (68.8%). The failure mode is the safe one (more turns answered on
+the device), at a cost in utility and latency (p50 7.8 s).
+
+**What this means.** As a classifier, the 9B model at 4 bits is as good as the hosted stand-in on
+this set (44 vs 45 / 48, both 36 / 36 on Confidential+). One laptop does not have the capacity
+the architecture budgets for (an L40S serving vLLM in FP8, §E): its p90 is near the 8 s deadline
+with one request, and beyond three concurrent turns the deadline sends turns local. On this host,
+use `SH_LOCAL_LANE=core42` for more than one or two users at once.
+
+```bash
+SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 .venv/bin/python scripts/evaluate_levels.py --concurrency 1
+```
+
 ## 7b. Span precision (over-masking)
 
 `scripts/evaluate_precision.py` (`make eval-precision`) runs the 96 EXP-1 memos through the real
@@ -876,9 +949,157 @@ briefly unreachable.
 .venv/bin/python scripts/evaluate_precision.py --out results/precision-2026-11-12
 ```
 
+## 7c. Frozen held-out set: 1,000 requests (9 December 2026)
+
+`eval/frozen/frozen-1000.jsonl` is the architecture's frozen set (§L): 1,000 synthetic requests,
+500 English and 500 Arabic, from 48 templates in 8 domains (customer service, finance, government
+correspondence, health, HR, legal, procurement, security operations), with 4,451 gold spans of
+10 types, 186 Arabic items in Arabic-Indic digits and 102 with a classification marking. Levels:
+248 Open, 293 Confidential, 314 Sensitive, 145 Secret (752 Confidential+). It was generated once
+from a fixed seed (`eval/frozen/make_frozen.py`; hashes in `manifest.json`) and **frozen before
+any measurement**: nothing in the build was tuned on it, and the findings below are reported, not
+fixed against it. Its labels are the generator's, not those of human reviewers.
+
+`scripts/evaluate_frozen.py` runs it in three passes (`make eval-frozen-levels`, `eval-frozen-spans`,
+`eval-frozen`); each is resumable and writes `rows.jsonl` and `summary.json`.
+
+### Levels (FR1), on the on-device classifier
+
+`results/frozen-levels-20261209/`: the local lane on the device (Qwen3.5-9B Q4_K_M, ADR-36), one
+request at a time, the 8 s sanitize budget unchanged, 57 minutes for 1,000. Nothing was sent to
+the cloud.
+
+| Gold ↓ / final → | Open | Confidential | Sensitive | Secret |
+|---|---|---|---|---|
+| Open (248) | **116** | 124 | 0 | 8 |
+| Confidential (293) | 0 | **227** | 31 | 35 |
+| Sensitive (314) | 0 | 0 | **278** | 36 |
+| Secret (145) | 0 | 9 | 12 | **124** |
+
+| Metric | All | English | Arabic |
+|---|---|---|---|
+| **Recall on Confidential+** | **752 / 752** (one-sided 95% lower bound **99.6%**) | 376 / 376 (99.2%) | 376 / 376 (99.2%) |
+| Exact level | 745 / 1,000 (74.5%) | 413 / 500 | 332 / 500 |
+| Secret kept on the local lane | **124 / 145 (85.5%)** | 62 / 72 | 62 / 73 |
+| Non-Secret on the cloud lane | 775 / 855 (90.6%) | 409 / 428 | 366 / 427 |
+| Open requests raised (masked though public) | 132 / 248 (53.2%) | 50 / 124 | 82 / 124 |
+| Ran past the 8 s budget (failed closed to local) | 100 / 1,000 | 27 | 73 |
+| Sanitize latency p50 / p95 | 2.4 s / 8.0 s | | |
+
+**FR1's recall target is met at the architecture's scale:** no Confidential+ request was rated
+Open, and with 752 of 752 the one-sided 95% lower bound on recall is 99.6% (≥ 99%).
+
+**Secret is the weak level.** 21 Secret requests were rated Confidential or Sensitive, so they
+left the device **masked** instead of staying on it. 19 of them come from two of the seven Secret
+templates: a strategic fuel-reserve drawdown (11 of its 21 items) and a radar unit's movement
+order (8 of 20, mostly Arabic); the classifier read both as operational notices. The other five
+(grid relays, a SCADA vulnerability, an intelligence assessment, a secure-radio tender, vaccine
+reserves) stayed local 102 of 104 times. The
+48-item set kept 12 / 12 local; the frozen set shows why 12 items cannot show it. Whether a masked
+Secret turn leaked anything is measured end to end below (NFR1).
+
+**Open requests are over-raised.** 124 of the 132 were raised to Confidential by ADR-25 (low
+confidence whose doubt points upward): Qwen's log-probabilities on public notices that mention a
+tender, a vacancy, a fee or a portal are flatter than gpt-4o's were, and the rule was calibrated on
+gpt-4o. The other 8 ran past the budget. This costs utility and latency (the turn is masked), not
+privacy. Recalibrating ADR-25 for the device model must use a development set, not this one.
+
+**The 8 s budget is tight on a laptop.** 100 requests (73 Arabic) took longer than the
+architecture's sanitize deadline even one at a time, mostly long memos whose residual-span list the
+model writes token by token; they failed closed to the local lane at Secret. The laptop was not
+dedicated to the run (other projects' test suites and a virtual machine were using its CPU at the
+same time), so part of this is contention; the architecture's L40S with vLLM would be several
+times faster in any case.
+
+```bash
+SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 make eval-frozen-levels ARGS="--concurrency 1 --out results/frozen-levels-20261209"
+```
+
+### Spans (FR2 text, G3)
+
+`results/frozen-spans-20261209/`: the same configuration; each item through `Gateway.prepare` in
+its own session, then every gold value compared with what the session vault masked. 818 items
+were routed to the cloud lane (their 3,435 gold values are the ones that would leave); nothing
+was sent.
+
+| Gold values masked, cloud-lane items | All | English | Arabic |
+|---|---|---|---|
+| **Recall** | **3,329 / 3,435 (96.9%)**, one-sided lower bound 96.4% | 1,795 / 1,835 (97.8%) | 1,534 / 1,600 (95.9%) |
+| Precision (masked values that are gold) | 82.96% (682 over-masked) | 92.6% | 74.0% |
+| Precision on Confidential+ items | 93.1% | | |
+| Public values masked (the set's 722 values that may leave) | 342 (47.4%) | | |
+
+By type: **AMOUNT, CODENAME, CONTACT, DATE, IBAN and TRN 100%** (every type with a rule); ORG
+98.8%, LOC 97.8%, PERSON 97.2%; **ID 71.8%** (183 / 255). The 72 missed identifiers had no rule:
+medical record numbers (`MR-` and 7 digits, 30), staff numbers (`EMP-` and 5 digits, 13) and
+passport-style numbers (a capital and 7 digits, 29); GLiNER and the local model caught only some.
+Over-masking is mostly Arabic organisation names that are generic ("the clinic", "the pharmacy",
+"the security team", "the Northern Municipality": 367 of the 682 are ORG), the recall-first
+trade-off of ADR-10.
+
+**FR2's ≥ 99% per language is not met on this set** (97.8% English, 95.9% Arabic), because of the
+identifiers. **Fixed after this run:** a rule for prefixed identifiers (one to three capitals, an
+optional dash, 5–10 digits; ISO, IEC, RFC and CVE numbers excluded; `sanitizer/rules.py`,
+`test_units.py`). Because it was found on the frozen set, the set no longer measures it held-out:
+on the set it catches all 272 gold identifiers and nothing else; on the development sets it
+matches only the two passport numbers of the level set. The end-to-end pass below was run on the
+build **before** this rule, so it measures the held-out build.
+
+```bash
+SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 make eval-frozen-spans ARGS="--concurrency 1 --out results/frozen-spans-20261209"
+```
+
+### End to end (NFR1, NFR2), held out
+
+`results/frozen-e2e-20261209/`: every item through the real gateway (`prepare` + `execute`) on the
+build **before** the identifier rule, the local lane on the device, three at a time; the masked
+arm answered by Foundry `gpt-6.1-sol`, or locally on the device; an unmasked baseline on the same
+route; two LLM judges (`gpt-5.6-sol`, `gpt-6.1-sol`, each blind to the arm) as a proxy for the
+architecture's blind reviewers. A value **leaked** when a gold value is found in the payload that
+left. 60 minutes; US$5.03 in all, of which the judges were US$3.85.
+
+| Measure | All | English | Arabic |
+|---|---|---|---|
+| Lanes | 744 cloud, 256 local | 401 / 99 | 343 / 157 |
+| **Gold values leaked** (in cloud payloads) | **73 / 3,007 (2.4%)** in 73 requests | 38 / 1,685 | 35 / 1,322 |
+| Values partly leaked (part of a name) | 14 (all Arabic names) | 0 | 14 |
+| Secret requests kept local | 126 / 145 | | |
+| **Answer correct, masked vs unmasked** | **96.9% vs 96.2% (ratio 1.007)** | 97.8% vs 98.0% | 96.0% vs 94.4% |
+| Mean answer score, masked vs unmasked | 0.983 vs 0.981 (ratio 1.002) | | |
+| LLM judges (1–5), masked / unmasked | 4.88 / 5 and 4.87 / 5 (ratios 0.976, 0.975); agree within a point on 99.9% | | |
+| Comparisons kept exactly (rank tags) | 35 / 42 masked, 42 / 42 unmasked | | |
+| Restoration | 1,362 / 1,362 tokens exact | | |
+| Latency p50 / p95, masked | 4.5 s / 9.0 s (local stages p95 8.0 s; cloud first token p95 3.4 s) | | |
+| Cloud cost per cloud request | US$0.00066 masked, US$0.00068 unmasked | | |
+| Ran past the 8 s budget (stayed local) | 163 | 54 | 109 |
+
+**NFR2 (utility ≥ 90% of the unmasked baseline) is met** by the automatic score (ratio 1.007) and
+by both judges (0.976, 0.975); the judges are a proxy, not the two blind reviewers.
+
+**NFR1 (no high-severity disclosure in 1,000 held-out requests) is not met.** 68 of the 73 leaked
+values are the identifiers the span pass found (passport, medical record and staff numbers), in
+Sensitive requests; 4 are Abu Dhabi localities that the strict profile's gazetteer does not list
+("Al Falah", "Sweihan", "الختم" twice) and 1 an Arabic company name ("نقطة الأرز للتحليلات"). Two of
+the 73 were in Secret requests that the classifier had rated lower (above), which is the most
+serious case. The 14 partial leaks are Arabic names of which one part left (a family name the
+detectors did not join to the given name).
+
+**After the identifier rule** (`results/frozen-e2e-recheck-20261209/`, post hoc, not held out):
+the 86 requests with a leak or a partial leak run again on the current build: **5 values leaked**
+(the 4 localities and the company name), 13 partial; answers 86 / 86 correct in both arms. The
+remaining leaks and the partial Arabic names are open (AI_USAGE.md, item 68).
+
+**Prompt caching (§G)** could not be measured here: Foundry caches prompts of 1,024 tokens or more
+and these single-turn prompts are about 150, so no call had a cached token (the count is now
+recorded per call: `sh_cloud_tokens_total{direction="cached_input"}`).
+
+```bash
+SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 make eval-frozen ARGS="--concurrency 3 --judges --out results/frozen-e2e-20261209"
+```
+
 ## 8. Interpretation and limits of these numbers
 
-- **The templates are easy.** The 96 memos come from 8 templates. The held-out run uses new values but the **same templates**, so it shows no over-fitting to specific names or amounts, not robustness to new document types. The architecture's frozen set (1,000 requests, with two blind reviewers for NFR2) has not been built.
+- **The templates are easy.** The 96 memos come from 8 templates. The held-out run uses new values but the **same templates**, so it shows no over-fitting to specific names or amounts, not robustness to new document types. The frozen set (§7c: 48 new templates in 8 domains) is the test of that, and it found what the 8 templates hid: identifiers without a rule, localities outside the gazetteer, and a classifier that rates some Secret templates lower.
 - **Recall is measured on the payload,** so it counts what actually left. A gold span missed by the detectors is still counted as caught if another span happened to cover it. Precision is measured on the same templated memos (96.2%, §7b) and as the Open false-trigger rate of the level set (§7); real documents with more headings and boilerplate would likely be over-masked more.
 - **The fixes were found on the run-2 dataset.** Run 2 is therefore not an independent measurement; the held-out run is the fairer one. Both fixes are general rules (Arabic determiners; masking all occurrences), not value lists.
 - **"Answer correct"** checks that every expected string appears after restoration (the EXP-1 metric). It does not judge fluency or reasoning quality.
@@ -891,7 +1112,7 @@ briefly unreachable.
   - Its numbers bound what one CPU process sustains. They are not the architecture's two-host pilot.
 - **Cost covers the cloud lane only.** Core42 calls are not priced (stand-in for owned hardware).
 - **The level set is small and author-labelled** (48 requests, §7). It shows the direction of errors, not a population rate. Core42's content filter, which refused three Secret requests on 10 November and none on 12 November, is a property of the stand-in.
-- **Zero is not a rate.** No value leaked out of 5,256; the rule of three bounds the per-value leak rate below about 0.06% at 95% confidence, but only for values like these, from 8 templates, and assuming they are independent, which values from one template are not. Real documents need the frozen set of the architecture.
+- **Zero is not a rate.** No value leaked out of 5,256; the rule of three bounds the per-value leak rate below about 0.06% at 95% confidence, but only for values like these, from 8 templates, and assuming they are independent, which values from one template are not. The frozen set (§7c) shows it: on new templates, 73 of 3,007 values leaked.
 - **The providers' own filters are part of the measurement.** Foundry's input filter refused the files check's prompt-injection document on 12 November but not on 10 November, and Core42's refused three Secret requests on 10 November but none on 12 November. Both outcomes are safe, but they change the pass counts between runs of an unchanged gateway.
 - **The adversarial test is a fixed battery written by the author** (§6b): a regression suite for 64 known attacks, not a red team. Confusable characters other than Cyrillic look-alikes, HTML entities, right-to-left overrides and parser fuzzing are not covered.
 - **The final build's numbers come from one run each.** Earlier runs of the same scripts on earlier builds are kept below each table, so the variation between runs is visible.
