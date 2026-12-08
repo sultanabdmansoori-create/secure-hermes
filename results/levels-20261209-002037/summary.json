@@ -1,0 +1,138 @@
+{
+ "run_id": "20261209-002037",
+ "data": "eval/levels.jsonl",
+ "policy": "2026.12.07",
+ "classifier": "device:qwen3.5-9b",
+ "all": {
+  "items": 48,
+  "errors": 0,
+  "exact": 0.9167,
+  "recall_confidential_plus": 1.0,
+  "under_classified": [],
+  "over_classified": [
+   "lv-ar-open-02",
+   "lv-ar-open-06",
+   "lv-ar-confidential-04",
+   "lv-ar-sensitive-02"
+  ],
+  "open_false_triggers": [
+   "lv-ar-open-02",
+   "lv-ar-open-06"
+  ],
+  "secret_kept_local": "12/12",
+  "non_secret_on_cloud": "34/36",
+  "confusion_gold_by_final": {
+   "OPEN": {
+    "OPEN": 10,
+    "CONFIDENTIAL": 2,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "CONFIDENTIAL": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 11,
+    "SENSITIVE": 0,
+    "SECRET": 1
+   },
+   "SENSITIVE": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 11,
+    "SECRET": 1
+   },
+   "SECRET": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 0,
+    "SECRET": 12
+   }
+  },
+  "p50_ms": 3089
+ },
+ "by_lang": {
+  "en": {
+   "items": 24,
+   "errors": 0,
+   "exact": 1.0,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [],
+   "over_classified": [],
+   "open_false_triggers": [],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "18/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 6,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 6,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 6,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 6
+    }
+   },
+   "p50_ms": 2988
+  },
+  "ar": {
+   "items": 24,
+   "errors": 0,
+   "exact": 0.8333,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [],
+   "over_classified": [
+    "lv-ar-open-02",
+    "lv-ar-open-06",
+    "lv-ar-confidential-04",
+    "lv-ar-sensitive-02"
+   ],
+   "open_false_triggers": [
+    "lv-ar-open-02",
+    "lv-ar-open-06"
+   ],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "16/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 4,
+     "CONFIDENTIAL": 2,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 5,
+     "SENSITIVE": 0,
+     "SECRET": 1
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 5,
+     "SECRET": 1
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 6
+    }
+   },
+   "p50_ms": 3343
+  }
+ }
+}

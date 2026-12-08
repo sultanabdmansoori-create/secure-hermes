@@ -406,7 +406,7 @@ class Sanitizer:
         try:
             guesses = await self.local.reidentify(text, tokens)
         except (LocalModelUnavailable, LocalModelInvalid) as exc:
-            log.warning("residual-risk check failed, keeping the Secret turn local: %s", exc)
+            log.warning("residual-risk check failed, keeping the turn on the local lane: %s", type(exc).__name__)
             return None, "residual_check_failed"
         hits = sum(1 for t, g in guesses.items() if t in originals and _same_value(g, originals[t]))
         risk = hits / len(tokens)
