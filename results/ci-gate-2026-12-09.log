@@ -1,0 +1,45 @@
+=== 2026-12-09 the CI gate (architecture §J, G1) run locally on 7369c43
+venv installed from requirements.lock (uv, CPU-only torch) as CI does; Semgrep in .venv-sast from
+requirements-semgrep.lock. Local paths left out. gitleaks runs in CI only (not installed here).
+
+=== make lint
+ruff check secure_hermes tests scripts: All checks passed!
+ruff format --check secure_hermes tests scripts: 86 files already formatted
+actionlint 1.7.12 .github/workflows/*.yml: no problems (exit 0)
+
+=== make typecheck
+mypy 2.4.1: Success: no issues found in 45 source files
+exempt in pyproject.toml (ignore_errors): secure_hermes.gateway, secure_hermes.sanitizer.pipeline,
+secure_hermes.portal.app, secure_hermes.webui.pipe_secure_hermes
+before the configuration and fixes (mypy defaults): 62 errors in 16 files
+
+=== make coverage (SH_NER=off, CI=true)
+738 passed, 3 deselected, 1 xfailed, 1 failed; line coverage 91% (6268 statements, 562 missed)
+failed: test_agent_loop.py::test_document_reader_never_reads_secure_hermes_own_files, only because
+this checkout lies under a hidden folder (.claude/worktrees/...), which the document reader refuses
+by design; it passes in a normal checkout
+xfailed: test_contract.py::test_an_error_body_has_every_field_the_api_requires (GatewayError.body()
+has no error.param)
+of which tests/test_properties.py and tests/test_contract.py: 16 passed, 1 xfailed in 2.8 s
+(Hypothesis: 300 + 150 + 200 + 300 + 200 examples, deadline 1 s each)
+
+=== make audit-deps (pip-audit 2.10.1 against OSV; 132 + 82 pinned packages)
+first run, cryptography 48.0.1 and filelock 4.2.9:
+  33 findings: 0 critical, 2 high, 6 moderate, 25 low
+  HIGH      cryptography==48.0.1  PYSEC-2026-3552 (GHSA-g6cj-pr64-35w5)  fix: 50.0.0
+  HIGH      cryptography==48.0.1  PYSEC-2026-3553 (GHSA-jwv3-5hgf-82ww)  fix: 49.0.0
+  MODERATE  cryptography==48.0.1  PYSEC-2026-3554 (GHSA-m2h6-j472-rp4c)  fix: 49.0.0
+  MODERATE  filelock==4.2.9  5 advisories; LOW filelock==4.2.9  25 advisories  fix: 4.3.0 (one 4.2.12)
+after cryptography 50.0.2 and filelock 4.3.3:
+  0 findings in requirements-runtime.lock, requirements.lock: no known vulnerabilities (gate: pass)
+
+=== make sbom (cyclonedx-bom 9.0.2)
+var/supply-chain/sbom-runtime.cdx.json: CycloneDX 1.6 JSON, root secure-hermes 1.0.0, 82 components
+(requirements-runtime.lock, what the container installs)
+
+=== make sast (Semgrep 1.188.0, p/python, metrics off)
+151 rules on 63 files (secure_hermes, scripts): 1 finding, blocking
+  secure_hermes/gateway.py:576 python.lang.security.audit.logging.logger-credential-leak
+    log.warning("egress failed before first token, answering locally: %s", exc)
+  judged a false positive: "token" is the model's first streamed token and exc is a provider
+  error; to be suppressed on that line (# nosemgrep) or reworded in gateway.py
