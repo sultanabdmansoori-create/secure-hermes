@@ -523,3 +523,28 @@ async def test_the_mcp_tool_answers_in_one_line(tmp_path, monkeypatch):
     result = await server.call_tool("make_file", {"path": "../escape.html", "spec": {"markdown": "x"}})
     text = json.dumps(result, default=str)
     assert "Error:" in text and "Nothing was written." in text and not (tmp_path.parent / "escape.html").exists()
+
+
+def test_every_library_the_renderer_imports_is_a_runtime_dependency():
+    """Found in review (2026-12-08): reportlab, the PDF maker when LibreOffice is absent, was a dev
+    dependency only, so the container (no LibreOffice, runtime lock) could not make a PDF."""
+    import ast
+    import tomllib
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    project = tomllib.loads((root / "pyproject.toml").read_text(encoding="utf-8"))["project"]
+    runtime = {d.split("==")[0].lower() for d in project["dependencies"]}
+    lock = (root / "requirements-runtime.lock").read_text(encoding="utf-8").lower()
+    dist = {"docx": "python-docx", "pptx": "python-pptx", "openpyxl": "openpyxl", "reportlab": "reportlab"}
+    dist |= {"pypdf": "pypdf", "PIL": "pillow", "mcp": "mcp"}
+    imported = set()
+    for f in (root / "secure_hermes" / "artifacts").glob("*.py"):
+        for node in ast.walk(ast.parse(f.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                imported |= {a.name.split(".")[0] for a in node.names}
+            elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
+                imported.add(node.module.split(".")[0])
+    for module in sorted(imported & dist.keys()):
+        assert dist[module] in runtime, f"{module}: not a runtime dependency"
+        assert f"\n{dist[module]}==" in lock, f"{module}: not in requirements-runtime.lock"

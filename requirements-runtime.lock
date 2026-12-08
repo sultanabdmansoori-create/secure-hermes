@@ -35,6 +35,10 @@ cffi==2.1.1
     # via
     #   -c requirements.lock
     #   cryptography
+charset-normalizer==3.5.2
+    # via
+    #   -c requirements.lock
+    #   reportlab
 click==8.5.1
     # via
     #   -c requirements.lock
@@ -207,6 +211,7 @@ pillow==13.0.0
     #   secure-hermes (pyproject.toml)
     #   pytesseract
     #   python-pptx
+    #   reportlab
 protobuf==7.36.2
     # via
     #   -c requirements.lock
@@ -283,6 +288,10 @@ regex==2026.11.7
     # via
     #   -c requirements.lock
     #   transformers
+reportlab==5.1.0
+    # via
+    #   -c requirements.lock
+    #   secure-hermes (pyproject.toml)
 rich==15.0.0
     # via
     #   -c requirements.lock
