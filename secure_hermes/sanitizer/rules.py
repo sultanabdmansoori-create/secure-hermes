@@ -19,6 +19,10 @@ _MONTHS_EN = (
 ).split()
 _MONTHS_AR = [fold(m) for m in "يناير فبراير مارس أبريل مايو يونيو يوليو أغسطس سبتمبر أكتوبر نوفمبر ديسمبر".split()]
 _MONTH_ALT = "|".join(sorted(_MONTHS_EN + _MONTHS_AR, key=len, reverse=True))
+# A word start, or right after an Arabic one-letter proclitic (و ب ل ف) written onto the word, as in
+# "و٢٩ مايو ٢٠٢٦" ("and 29 May 2026"). The frozen set's dry run (2026-12-08) found ten such dates
+# missed by a plain word boundary.
+_START = r"(?:\b|(?<=\b[وبلف]))"
 _DATE_ANCHOR = re.compile(rf"\d{{4}}|\d{{1,2}}\s?[/.\-]\s?\d{{1,2}}|(?<!\w)(?:{_MONTH_ALT})(?!\w)", re.I)
 
 
@@ -81,10 +85,10 @@ _RULES: list[tuple[str, re.Pattern[str], object]] = [
     ),
     ("AMOUNT", re.compile(rf"(?:{_NUM})\s?(?:million|billion|bn|mn)?\s?(?:AED|dirhams?|USD|dollars)\b", re.I), None),
     ("AMOUNT", re.compile(rf"(?:{_NUM})\s?(?:مليون\s|مليار\s|الف\s|ألف\s)?(?:درهم|دولار)"), None),
-    ("DATE", re.compile(rf"\b\d{{1,2}}\s(?:{_MONTH_ALT})\s\d{{4}}\b", re.I), None),
-    ("DATE", re.compile(rf"\b(?:{_MONTH_ALT})\s\d{{1,2}},?\s\d{{4}}\b", re.I), None),
-    ("DATE", re.compile(r"\b\d{4}-\d{2}-\d{2}\b"), None),
-    ("DATE", re.compile(r"\b\d{1,2}/\d{1,2}/\d{4}\b"), None),
+    ("DATE", re.compile(rf"{_START}\d{{1,2}}\s(?:{_MONTH_ALT})\s\d{{4}}\b", re.I), None),
+    ("DATE", re.compile(rf"{_START}(?:{_MONTH_ALT})\s\d{{1,2}},?\s\d{{4}}\b", re.I), None),
+    ("DATE", re.compile(rf"{_START}\d{{4}}-\d{{2}}-\d{{2}}\b"), None),
+    ("DATE", re.compile(rf"{_START}\d{{1,2}}/\d{{1,2}}/\d{{4}}\b"), None),
 ]
 
 # Values that the rules above should never mask on their own (e.g. a bare year).

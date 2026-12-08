@@ -53,6 +53,10 @@ class OfflineLocal:
         level = Level.CONFIDENTIAL if already_masked else Level.OPEN
         return Assessment(level, 0.95, [], 0.0, None)
 
+    async def reidentify(self, masked_text: str, tokens: list[str]) -> dict[str, str]:
+        """Simulated residual-risk check: the simulation names nothing."""
+        return {}
+
     async def answer(self, messages: list[dict], tools, max_tokens: int, timeout_s: float = 45.0) -> dict:
         """A fixed note in place of a local answer; never calls a tool."""
         question = _last_user(messages)

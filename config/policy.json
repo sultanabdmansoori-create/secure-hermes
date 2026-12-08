@@ -10,7 +10,9 @@
     "SENSITIVE": "strict",
     "SECRET": "strict"
   },
+  "_secret_approved_task_types": "Task types (declared by the portal as [[SH-TASK:<name>]] in the system prompt) for which a Secret turn may leave masked, with the strict profile and after the residual-risk check (ADR-5, ADR-37). Empty: every Secret turn stays local.",
   "secret_approved_task_types": [],
+  "secret_residual_risk_max": 0.0,
   "rule_floors": {
     "ID": "SENSITIVE",
     "ENCODED": "SENSITIVE",
@@ -34,6 +36,7 @@
       "سري للغاية"
     ]
   },
+  "_tools_max_level": "The highest level at which each tool may run, checked after its arguments are restored (architecture §F). Read-only tools run at every level. Tools that write files stop at SENSITIVE: workspace files are kept 30 days, and Secret content must not outlive the chat on disk (ADR-37). Unlisted tools never run.",
   "tools_max_level": {
     "read_file": "SECRET",
     "session_search": "SECRET",
@@ -44,9 +47,9 @@
     "clarify": "SECRET",
     "mcp_secure_docs_read_document": "SECRET",
     "mcp_secure_docs_list_documents": "SECRET",
-    "mcp_secure_files_make_file": "SECRET",
-    "write_file": "SECRET",
-    "patch": "SECRET",
+    "mcp_secure_files_make_file": "SENSITIVE",
+    "write_file": "SENSITIVE",
+    "patch": "SENSITIVE",
     "search_files": "SECRET"
   },
   "_workspace_tools": "Tools whose path argument must be relative, inside the agent's workspace: no absolute path, no .., no hidden file. Hermes's own file tools are not confined (e2e artifacts check, 2026-11-09).",

@@ -34,13 +34,14 @@ wait_for() {  # url, name, seconds[, text the answer must contain: another serve
 }
 is_portal() { curl -sf http://127.0.0.1:8080/api/health 2>/dev/null | grep -q '"hermes"'; }
 
-# 0. On-device model for strict Sovereign turns (ADR-33), when it can run here
+# 0. On-device model (Qwen3.5-9B, the architecture's local model), when it can run here: it is the
+#    local lane (classification, local-only answers, ADR-36) and answers Sovereign turns (ADR-33)
 DEVICE_URL=""
 DEVICE_FILE="${SH_DEVICE_MODEL_FILE:-models/Qwen3.5-9B-Q4_K_M.gguf}"
 if [ "${SH_NO_DEVICE:-}" = "1" ]; then
-  echo "on-device model skipped (SH_NO_DEVICE=1): Sovereign turns use Core42"
+  echo "on-device model skipped (SH_NO_DEVICE=1): the local lane is Core42 (ADR-6)"
 elif ! command -v "${LLAMA_SERVER:-llama-server}" >/dev/null || [ ! -f "$DEVICE_FILE" ]; then
-  echo "on-device model not available (llama-server or $DEVICE_FILE missing): Sovereign turns use Core42"
+  echo "on-device model not available (llama-server or $DEVICE_FILE missing): the local lane is Core42 (ADR-6)"
 else
   scripts/device_model.sh start
   DEVICE_URL="http://127.0.0.1:${SH_DEVICE_PORT:-8089}/v1"
@@ -51,7 +52,15 @@ if curl -sf http://127.0.0.1:8787/healthz >/dev/null 2>&1; then
   echo "gateway already running on :8787 (reused)"
 else
   echo "starting gateway on :8787 (loading GLiNER takes ~20 s)"
+  # One content-free trace per turn when the observability stack (make obs-up) is running (ADR-38).
+  OTEL="${SH_OTEL_ENDPOINT:-$(env_get SH_OTEL_ENDPOINT)}"
+  if [ -z "$OTEL" ] && curl -s -o /dev/null -m 2 -X POST -H 'Content-Type: application/json' -d '{}' \
+      http://127.0.0.1:4318/v1/traces 2>/dev/null; then
+    OTEL=http://127.0.0.1:4318
+    echo "  traces go to the OpenTelemetry Collector on :4318"
+  fi
   SH_DB_PATH=var/dev.db SH_DEVICE_MODEL_URL="${DEVICE_URL:-$(env_get SH_DEVICE_MODEL_URL)}" \
+    SH_DEVICE_PARALLEL="${SH_DEVICE_PARALLEL:-3}" SH_OTEL_ENDPOINT="$OTEL" \
     nohup .venv/bin/secure-hermes > var/gateway.log 2>&1 &
   echo $! > var/run/gateway.pid
 fi

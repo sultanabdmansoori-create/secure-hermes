@@ -99,6 +99,13 @@ _TOOL_WORDS = {
 }
 
 
+def answer_digest(text: str) -> str:
+    """SHA-256 of an answer's visible text (reasoning blocks dropped, whitespace collapsed): what a
+    draft records, so approving edited text can be told apart. The review action computes the same."""
+    visible = " ".join(_DETAILS.sub(" ", text or "").split())
+    return hashlib.sha256(visible.encode("utf-8")).hexdigest()
+
+
 def user_id_for(external_id: str) -> str:
     """The same mapping as secure_hermes.sessions.user_id_for: a short, path-safe user id."""
     return "u" + hashlib.sha256(f"user:{external_id}".encode()).hexdigest()[:15]
@@ -215,11 +222,14 @@ def summarise(receipts: list[dict]) -> dict:
         "level_sources": sources,
         "errors": errors,
         "sent": [s for r in calls for s in (r.get("sent_to_cloud") or [])],
+        "requests": [str(r["request_id"]) for r in calls if r.get("request_id")],
     }
 
 
-def status_line(s: dict, wall_s: float) -> str:
-    """The status line under the answer, e.g. 'Confidential · 7 values masked · cloud · US$0.0012 · 4.1 s'."""
+def status_line(s: dict, wall_s: float, draft: bool = False) -> str:
+    """The status line under the answer, e.g. 'Confidential · 7 values masked · cloud · US$0.0012 · 4.1 s'.
+
+    ``draft``: the answer awaits the user's review (architecture §F "Human approval")."""
     if not s:
         return f"Answered in {wall_s:.1f} s"
     lane = {"cloud": "masked → cloud model", "local": "local lane only", "on-device": "on this device only"}.get(
@@ -231,6 +241,8 @@ def status_line(s: dict, wall_s: float) -> str:
     if s["cost"]:
         parts.append(f"US${s['cost']:.4f}")
     parts.append(f"{wall_s:.1f} s")
+    if draft:
+        parts.append("draft: review with ✓ below")
     return "🔒 " + " · ".join(parts)
 
 
@@ -340,6 +352,10 @@ class Pipe:
         SERVICE_KEY: str = Field(default="", description="SH_PORTAL_SERVICE_KEY from the Secure Hermes .env.")
         SHOW_RECEIPT: bool = Field(default=True, description="Show the privacy receipt card under each answer.")
         TIMEOUT_S: int = Field(default=600, description="Longest a turn may take, in seconds.")
+        REQUIRE_REVIEW: bool = Field(
+            default=True,
+            description="Answers stay drafts until the user approves them with the review button (audited).",
+        )
 
     def __init__(self):
         self.valves = self.Valves()
@@ -513,7 +529,42 @@ class Pipe:
         messages = body.get("messages") or []
         if __task__:
             return task_answer(str(__task__), messages)
-        return self._turn(body, __user__ or {}, meta, __event_emitter__, __files__ or [], __chat_id__, __request__)
+        return self._reviewed(body, __user__ or {}, meta, __event_emitter__, __files__ or [], __chat_id__, __request__)
+
+    async def _reviewed(self, body, owui_user, meta, emitter, files, chat_id, request):
+        """The turn, then (when it finished) its draft record and the closing status line."""
+        started = time.time()
+        turn: dict = {"summary": None}
+        shown: list[str] = []
+        async for out in self._turn(body, owui_user, meta, emitter, files, chat_id, request, turn):
+            if isinstance(out, str):
+                shown.append(out)
+            yield out
+        summary = turn["summary"]
+        if summary is None:  # refused or unreachable: the turn already said so
+            return
+        draft = False
+        message = str(meta.get("message_id") or "")
+        if self.valves.REQUIRE_REVIEW and summary.get("requests") and message:
+            draft = await self._draft(turn, message, summary["requests"], answer_digest("".join(shown)))
+        await self._finish(emitter, summary, time.time() - started, draft)
+
+    async def _draft(self, turn: dict, message: str, requests: list[str], digest: str) -> bool:
+        """Record the answer as a draft awaiting review; False (the answer simply shows) on failure."""
+        payload = {
+            "user": turn.get("uid"),
+            "conversation": turn.get("conversation"),
+            "message": message,
+            "verdict": "draft",
+            "requests": requests[-64:],
+            "answer_sha256": digest,
+        }
+        try:
+            async with self._client(httpx.Timeout(10.0)) as http:
+                r = await http.post(f"{self.valves.SERVICE_URL}/api/review", json=payload, headers=self._headers())
+        except httpx.HTTPError:
+            return False
+        return r.status_code == 200 and bool((r.json() or {}).get("requests"))
 
     async def _emit(self, emitter, event: dict) -> None:
         if emitter is not None:
@@ -527,8 +578,9 @@ class Pipe:
             emitter, {"type": "status", "data": {"description": description, "done": done, "hidden": hidden}}
         )
 
-    async def _turn(self, body, owui_user, meta, emitter, files, chat_id, request):
+    async def _turn(self, body, owui_user, meta, emitter, files, chat_id, request, turn: dict | None = None):
         started = time.time()
+        turn = turn if turn is not None else {}
         if not self.valves.SERVICE_KEY:
             yield "Secure Hermes is not configured: set the SERVICE_KEY valve (run `make up`)."
             return
@@ -542,6 +594,7 @@ class Pipe:
             yield "Please write a message."
             return
         conv = conversation_id(meta.get("chat_id") or chat_id, body.get("messages") or [])
+        turn.update(uid=uid, conversation=conv)
         timeout = httpx.Timeout(float(self.valves.TIMEOUT_S), connect=5.0)
         async with self._client(timeout) as http:
             problem = await self._portal_problem(http)
@@ -574,10 +627,10 @@ class Pipe:
             await self._status(
                 emitter, "Sovereign: answering on the local lane only…" if sovereign else "Masking locally…"
             )
-            async for out in self._relay(http, payload, emitter, uid, owui_user, request, started):
+            async for out in self._relay(http, payload, emitter, uid, owui_user, request, started, turn):
                 yield out
 
-    async def _relay(self, http, payload, emitter, uid, owui_user, request, started):
+    async def _relay(self, http, payload, emitter, uid, owui_user, request, started, turn: dict | None = None):
         state = {"summary": {}}
         try:
             async with http.stream(
@@ -599,7 +652,10 @@ class Pipe:
             yield f"\n\n> ⚠️ Secure Hermes is not reachable ({type(exc).__name__}). Nothing was sent anywhere."
             await self._status(emitter, "Secure Hermes unreachable", done=True)
             return
-        await self._finish(emitter, state["summary"], time.time() - started)
+        if turn is not None:
+            turn["summary"] = state["summary"]  # _reviewed records the draft and closes the turn
+        else:
+            await self._finish(emitter, state["summary"], time.time() - started)
 
     async def _on_event(self, event: dict, state: dict, http, emitter, uid, owui_user, request):
         """What one portal event becomes in Open WebUI: reasoning, a status line, text or files."""
@@ -621,9 +677,9 @@ class Pipe:
             async for out in self._attach_outputs(http, event["files"] or [], emitter, uid, owui_user, request):
                 yield out
 
-    async def _finish(self, emitter, summary: dict, wall: float) -> None:
+    async def _finish(self, emitter, summary: dict, wall: float, draft: bool = False) -> None:
         """The closing status line, the privacy receipt card and the 'what the cloud saw' source."""
-        await self._status(emitter, status_line(summary, wall), done=True)
+        await self._status(emitter, status_line(summary, wall, draft), done=True)
         if not summary:
             return
         if self.valves.SHOW_RECEIPT:

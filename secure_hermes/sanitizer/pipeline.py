@@ -11,6 +11,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -19,11 +20,12 @@ from ..levels import Level
 from ..local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
 from ..masking import TOKEN_LIKE_RE, TOKEN_RE, apply_rank_tags, compute_rank_tags, mask_text
 from ..policy import Decision, Policy
-from ..textnorm import blank_escapes
+from ..textnorm import blank_escapes, fold_ci
 from ..vault import SessionVault
 from .dictionary import Allowlist, Dictionary, find_terms
 from .generic import is_generic_name, mostly_lowercase_phrase
 from .ner import DetectorUnavailable
+from .quasi import QuasiIdentifiers
 from .rules import detect_arabic_org_heads, detect_arabic_org_sector, detect_rules, looks_like_date
 from .segments import SegmentedMessages, new_content_start, segment_messages
 from .spans import Span, merge
@@ -36,6 +38,10 @@ log = logging.getLogger(__name__)
 # rules, dictionaries and GLiNER still read all of it (docs/DECISIONS.md, Parameters and why).
 _CLASSIFY_CHAR_CAP = 12_000
 LOCAL_ONLY_MARKER = "[[SH-LOCAL-ONLY]]"
+# The task type a front end declares for a turn (ADR-5, ADR-37): honoured only in the system prompt,
+# which the portal owns. An approved task type is what can let a Secret turn out masked, so a user
+# who types the marker in a message gains nothing.
+TASK_MARKER_RE = re.compile(r"\[\[SH-TASK:\s*([a-z][a-z0-9_-]{0,39})\s*\]\]")
 _STATISTICAL = {"ner", "llm"}
 
 
@@ -92,6 +98,8 @@ class SanitizeResult:
     spans: list[list[Span]]  # merged spans per segment (offsets into the original text)
     span_stats: dict[tuple[str, str], list[float]] = field(default_factory=dict)  # (type, source) -> [count, score sum]
     timings_ms: dict[str, float] = field(default_factory=dict)
+    # Secret egress only (ADR-37): the share of tokens the local model re-identified; None when not checked.
+    residual_risk: float | None = None
 
     def outbound_messages(self, vault: SessionVault) -> tuple[list[dict], dict[str, str]]:
         """Messages as they will leave, with rank tags, plus the tags that were applied.
@@ -225,6 +233,26 @@ def _found_stats(detected: list[list[Span]]) -> dict[tuple[str, str], list[float
     return stats
 
 
+def task_type_marker(segmented) -> str | None:
+    """The task type declared with ``[[SH-TASK:<name>]]`` in a system message, or None. The marker
+    counts only where the portal writes it; in user, assistant or tool text it is ignored."""
+    for seg in segmented.segments:
+        if segmented.template[seg.msg]["role"] == "system":
+            m = TASK_MARKER_RE.search(seg.text)
+            if m:
+                return m.group(1)
+    return None
+
+
+def _same_value(guess: str, original: str) -> bool:
+    """Whether a re-identification guess names the original value (folded; containment counts for
+    guesses of four characters or more, so "Al Taweelah" matches "Al Taweelah desalination plant")."""
+    g, o = fold_ci(guess).strip(), fold_ci(original).strip()
+    if not g or not o:
+        return False
+    return g == o or (min(len(g), len(o)) >= 4 and (g in o or o in g))
+
+
 def escalate(level: Level, distribution: dict[Level, float] | None) -> tuple[Level, str]:
     """Level for a low-confidence classification, and a note for the audit's level source.
 
@@ -258,12 +286,15 @@ class Sanitizer:
         ner,
         local_model: LocalModel,
         cache_size: int = 4096,
+        quasi: QuasiIdentifiers | None = None,
     ):
         self.policy = policy
         self.dictionary = dictionary
         self.allowlist = allowlist
         self.ner = ner
         self.local = local_model
+        # The strict profile's extra detector (Sensitive and Secret, ADR-37); rules without a gazetteer by default.
+        self.quasi = quasi or QuasiIdentifiers()
         self._cache: OrderedDict[str, list[Span]] = OrderedDict()
         self._cache_size = cache_size
 
@@ -329,8 +360,18 @@ class Sanitizer:
             )
         vault.raise_level(level)
 
+        if task_type is None:
+            task_type = task_type_marker(segmented)
         decision, reason = self._decide(level, segmented, task_type, force_local or failure)
-        merged, stats = self._mask(segmented, detected, llm_terms, vault, decision)  # steps 3b + 5
+        strict = self.policy.profile(level) == "strict"
+        merged, stats = self._mask(segmented, detected, llm_terms, vault, decision, strict)  # steps 3b + 5
+        residual = None
+        if level == Level.SECRET and decision == Decision.MASKED_EGRESS:
+            t0 = time.perf_counter()
+            residual, gate_reason = await self._residual_risk(segmented, vault)
+            timings["residual_ms"] = (time.perf_counter() - t0) * 1000
+            if gate_reason:
+                decision, reason = Decision.LOCAL_ONLY, gate_reason
         if sovereign:  # nothing is masked, but the receipt still counts what the detectors found
             stats = _found_stats(detected)
         timings["sanitize_ms"] = (time.perf_counter() - t_start) * 1000
@@ -345,7 +386,31 @@ class Sanitizer:
             spans=merged,
             span_stats=stats,
             timings_ms=timings,
+            residual_risk=residual,
         )
+
+    async def _residual_risk(self, segmented, vault: SessionVault) -> tuple[float | None, str | None]:
+        """The Secret egress gate (architecture §K, ADR-37): before a Secret turn of an approved task
+        type leaves masked, the local model tries to re-identify its tokens from the masked text.
+        Returns (share of tokens re-identified, reason to keep the turn local or None). A guess counts
+        when it equals the vault's value or one contains the other (case and Arabic forms folded).
+        A failed check keeps the turn local: the gate cannot vouch for it."""
+        roles = [segmented.template[s.msg]["role"] for s in segmented.segments]
+        pairs = zip(segmented.segments, roles, strict=True)
+        text = "\n\n".join(s.masked for s, r in pairs if r != "system" and s.masked)
+        text = text[-_CLASSIFY_CHAR_CAP:]
+        tokens = list(dict.fromkeys(m.group(0) for m in TOKEN_RE.finditer(text)))
+        if not tokens:
+            return 0.0, None
+        originals = {token: original for token, _, original in vault.items()}
+        try:
+            guesses = await self.local.reidentify(text, tokens)
+        except (LocalModelUnavailable, LocalModelInvalid) as exc:
+            log.warning("residual-risk check failed, keeping the Secret turn local: %s", exc)
+            return None, "residual_check_failed"
+        hits = sum(1 for t, g in guesses.items() if t in originals and _same_value(g, originals[t]))
+        risk = hits / len(tokens)
+        return risk, ("residual_risk" if risk > self.policy.current().secret_residual_risk_max else None)
 
     async def _detect_segments(self, segs) -> tuple[list[list[Span]], str | None]:
         """Rules, dictionaries and NER on every segment. NER down: rules only, and the turn goes local."""
@@ -457,11 +522,13 @@ class Sanitizer:
             decision, reason = Decision.LOCAL_ONLY, force_local
         return decision, reason
 
-    def _mask(self, segmented, detected, llm_terms, vault: SessionVault, decision: Decision):
+    def _mask(self, segmented, detected, llm_terms, vault: SessionVault, decision: Decision, strict: bool = False):
         """Steps 3b + 5: add residual (LLM) and session-consistency spans, merge, mask.
 
         Masked turns mask every segment. Open turns mask only the agent's system prompt (host names,
         home paths, injected memory), which is context about the user, not content they rated Open.
+        ``strict`` (the Sensitive and Secret profile, ADR-37) also masks the quasi-identifiers the
+        detectors leave in clear text: weekdays, clock times, numbered site parts and districts.
         """
         segs = segmented.segments
         merged: list[list[Span]] = [[] for _ in segs]
@@ -482,10 +549,12 @@ class Sanitizer:
             echo_regions(seg.text, echoes) if seg_roles[i] in ("assistant", "tool") else []
             for i, seg in enumerate(segs)
         ]
+        strict_masked = strict and decision == Decision.MASKED_EGRESS
         per_segment = [
             _outside(
                 [sp for sp in detected[i] if sp.source not in _STATISTICAL or not authored(seg.text[sp.start : sp.end])]
-                + find_terms(seg.text, llm_dict, "llm", 0.9),
+                + find_terms(seg.text, llm_dict, "llm", 0.9)
+                + (self.quasi.detect(seg.text) if strict_masked else []),
                 regions[i],
             )
             for i, seg in enumerate(segs)

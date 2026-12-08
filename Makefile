@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
+.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision policy-sign policy-verify obs-up obs-down obs-check load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -102,6 +102,26 @@ eval-precision:   ## span precision (over-masking) on the 96 EXP-1 memos; nothin
 
 eval-levels:      ## FR1: the 48-item labelled level set through the real classifier and policy (~30 s)
 	$(PY) scripts/evaluate_levels.py
+
+obs-up:           ## observability (ADR-38): collector, Prometheus + §K alerts, Alertmanager, Grafana, Tempo, Loki
+	scripts/obs_up.sh
+
+obs-down:         ## stop the observability stack (its data volumes are kept)
+	docker compose -f docker-compose.observability.yml down
+
+obs-check:        ## validate the Prometheus config and alert rules with promtool (needs the pulled image)
+	docker run --rm --entrypoint promtool -v "$(CURDIR)/deploy/observability:/cfg:ro" \
+	  prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 \
+	  check rules /cfg/alerts.yml
+
+policy-sign:      ## two-person rule (ADR-37): sign config/policy.json as SIGNER with the SSH key KEY
+	@test -n "$(SIGNER)" -a -n "$(KEY)" || { echo "usage: make policy-sign SIGNER=<owner> KEY=<ssh private key>"; exit 2; }
+	mkdir -p config/policy.sigs
+	ssh-keygen -Y sign -f "$(KEY)" -n secure-hermes-policy < config/policy.json > config/policy.sigs/$(SIGNER).sig
+	@echo "signed config/policy.json as $(SIGNER)"
+
+policy-verify:    ## who signed config/policy.json (needs SH_POLICY_SIGNERS, an allowed-signers file)
+	$(PY) scripts/policy_verify.py
 
 load:             ## NFR4 load test: 20 sessions, 1 req/s, 30 minutes (needs a running gateway)
 	$(PY) scripts/loadtest.py --sessions 20 --rate 1 --minutes 30 --pid $$(lsof -ti tcp:8787 -sTCP:LISTEN)

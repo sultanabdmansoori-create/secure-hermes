@@ -1,0 +1,21 @@
+{
+  "_comment": "Strict profile (Sensitive and Secret, ADR-37): district names that, left in clear text, narrow a masked site down. Each is masked as a LOC token on strict turns and restored in the answer. Name -> region, for reviewers. Review changes like the dictionaries.",
+  "districts": {
+    "Al Mushrif": "Abu Dhabi", "Khalifa City": "Abu Dhabi", "Mohammed Bin Zayed City": "Abu Dhabi",
+    "Mussafah": "Abu Dhabi", "Al Reem Island": "Abu Dhabi", "Saadiyat Island": "Abu Dhabi",
+    "Yas Island": "Abu Dhabi", "Al Bateen": "Abu Dhabi", "Al Khalidiyah": "Abu Dhabi", "Al Karamah": "Abu Dhabi",
+    "Al Nahyan": "Abu Dhabi", "Al Maryah Island": "Abu Dhabi", "Al Shamkha": "Abu Dhabi", "Al Falah": "Abu Dhabi",
+    "Al Taweelah": "Abu Dhabi", "Al Ruwais": "Al Dhafra", "Madinat Zayed": "Al Dhafra", "Liwa": "Al Dhafra",
+    "Ghayathi": "Al Dhafra", "Al Mirfa": "Al Dhafra", "Delma Island": "Al Dhafra", "Al Jimi": "Al Ain",
+    "Al Hili": "Al Ain", "Al Muwaiji": "Al Ain", "Zakher": "Al Ain", "Jebel Ali": "Dubai", "Al Quoz": "Dubai",
+    "Deira": "Dubai", "Bur Dubai": "Dubai", "Al Barsha": "Dubai", "Hatta": "Dubai", "Al Qasimia": "Sharjah",
+    "Al Nahda": "Sharjah", "Khor Fakkan": "Sharjah", "Al Hamriyah": "Sharjah",
+    "المشرف": "أبوظبي", "مدينة خليفة": "أبوظبي", "مدينة محمد بن زايد": "أبوظبي", "مصفح": "أبوظبي",
+    "جزيرة الريم": "أبوظبي", "جزيرة السعديات": "أبوظبي", "جزيرة ياس": "أبوظبي", "البطين": "أبوظبي",
+    "الخالدية": "أبوظبي", "الكرامة": "أبوظبي", "جزيرة الماريه": "أبوظبي", "الشامخة": "أبوظبي", "الطويلة": "أبوظبي",
+    "الرويس": "الظفرة", "مدينة زايد": "الظفرة", "ليوا": "الظفرة", "غياثي": "الظفرة", "المرفأ": "الظفرة",
+    "جزيرة دلما": "الظفرة", "الجيمي": "العين", "الهيلي": "العين", "المويجعي": "العين", "زاخر": "العين",
+    "جبل علي": "دبي", "القوز": "دبي", "ديرة": "دبي", "بر دبي": "دبي", "البرشاء": "دبي", "حتا": "دبي",
+    "القاسمية": "الشارقة", "النهدة": "الشارقة", "خورفكان": "الشارقة", "الحمرية": "الشارقة"
+  }
+}

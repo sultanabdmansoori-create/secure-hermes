@@ -26,6 +26,9 @@ dependencies = [
     "mcp==2.3.0",
     # make_file's PDF when LibreOffice is absent, as in the container (ADR-35)
     "reportlab==5.1.0",
+    # One content-free OpenTelemetry trace per turn, exported over OTLP when configured (ADR-38)
+    "opentelemetry-sdk==1.45.2",
+    "opentelemetry-exporter-otlp-proto-http==1.45.2",
 ]
 
 [project.optional-dependencies]
@@ -61,6 +64,7 @@ dev = [
 secure-hermes = "secure_hermes.app:main"
 secure-hermes-portal = "secure_hermes.portal.app:main"
 secure-hermes-docs-mcp = "secure_hermes.attachments.mcp_server:main"
+secure-hermes-egress-proxy = "secure_hermes.egress_proxy:main"
 
 [build-system]
 requires = ["setuptools>=75"]

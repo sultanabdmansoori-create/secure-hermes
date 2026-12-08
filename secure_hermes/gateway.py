@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import binascii
+import hashlib
 import json
 import logging
 import re
@@ -49,6 +50,7 @@ from .restore import RestoreStats, StreamRestorer, restore_loose, restore_tool_a
 from .sanitizer.pipeline import Sanitizer, SanitizeResult, has_local_only_marker, without_local_only_marker
 from .sanitizer.segments import MessageFormatError, new_content_start
 from .textnorm import estimate_tokens, norm
+from .tracing import TurnTracer, current_request
 from .vault import SessionVault, VaultError, VaultStore
 
 log = logging.getLogger(__name__)
@@ -158,6 +160,12 @@ class PreparedTurn:
     started: float = field(default_factory=time.perf_counter)
 
 
+def payload_digest(outbound: list[dict], tools: list[dict] | None) -> str:
+    """SHA-256 of exactly what is cleared to leave (masked messages and tools), for the checkpoint."""
+    body = json.dumps({"messages": outbound, "tools": tools or []}, sort_keys=True, ensure_ascii=False)
+    return hashlib.sha256(body.encode()).hexdigest()
+
+
 def new_request_id() -> str:
     """Time-ordered id: millisecond timestamp + random suffix (UUIDv7-like, sortable)."""
     return f"{int(time.time() * 1000):012x}{secrets.token_hex(5)}"
@@ -200,6 +208,10 @@ class Gateway:
         self._severe_hits: list[float] = []  # timestamps of high-severity guard hits
         self._kill_switch_tripped = False
         self.metrics = Metrics()  # content-free counters for GET /metrics (ADR-34)
+        # One OpenTelemetry trace per turn, built from the checkpoints (ADR-38); off unless the
+        # composition root installs an exporting tracer.
+        self.tracer = TurnTracer()
+        audit.observers.append(lambda *a: self.tracer.on_checkpoint(*a))
         # Masked copies of what left, per session, in memory only (for the portal's privacy
         # receipt). They hold exactly what the cloud model already saw, and expire with the vault.
         self._sent: dict[str, deque] = {}
@@ -210,20 +222,27 @@ class Gateway:
     # ---------------------------------------------------------------- phase 1: decide
 
     async def prepare(
-        self, body: dict, session_id: str, turn_id: str | None, workspace_scope: str | None = None
+        self,
+        body: dict,
+        session_id: str,
+        turn_id: str | None,
+        workspace_scope: str | None = None,
+        trace_headers: dict | None = None,
     ) -> PreparedTurn:
         """Validate, sanitize and guard one model call; nothing has left the network yet.
 
         ``workspace_scope`` (``users/<id>``) confines the turn's file tools to one user's folder
-        (ADR-32); it applies on both lanes.
+        (ADR-32); it applies on both lanes. ``trace_headers`` may carry a W3C ``traceparent``.
         """
-        turn = await self._prepare(body, session_id, turn_id)
+        turn = await self._prepare(body, session_id, turn_id, trace_headers)
         turn.workspace_scope = workspace_scope
         if workspace_scope and turn.outbound is not None:
             turn.vault.system_only = _system_only_tokens(turn.outbound, turn.original_messages, turn.vault)
         return turn
 
-    async def _prepare(self, body: dict, session_id: str, turn_id: str | None) -> PreparedTurn:
+    async def _prepare(
+        self, body: dict, session_id: str, turn_id: str | None, trace_headers: dict | None = None
+    ) -> PreparedTurn:
         """Validate, sanitize and guard one model call; nothing has left the network yet.
 
         Steps: open the audit record, apply the tool-call limit, read attachments into text, check
@@ -235,8 +254,17 @@ class Gateway:
         doc = self.policy.current()
         tools = _validate_tools(body.get("tools"), request_id)
         max_tokens = _max_tokens(body, doc.max_output_tokens)
+        current_request.set(request_id)
+        self.tracer.begin(
+            request_id,
+            session_id,
+            body.get("messages"),
+            trace_headers,
+            **{"sh.release_id": self.settings.release_id, "sh.policy_version": doc.version},
+        )
         self.audit.open_request(request_id, session_id, turn_id, self.settings.release_id, doc.version)
         self.audit.checkpoint(request_id, "RECEIVED")
+        resumes = self._resumes(request_id, session_id, turn_id)
 
         final = self._at_tool_limit(request_id, body.get("messages"), tools, doc.max_tool_iterations)
         # Sovereign with an on-device model: from here on nothing about this turn leaves the machine.
@@ -284,7 +312,13 @@ class Gateway:
         self._check_cap(
             request_id, estimate_tokens(json.dumps(outbound, ensure_ascii=False) + json.dumps(allowed_tools or []))
         )
-        self.audit.checkpoint(request_id, "EGRESS_CHECKED")
+        digest = payload_digest(outbound, allowed_tools)
+        self.audit.checkpoint(request_id, "EGRESS_CHECKED", payload_sha256=digest)
+        if resumes and resumes.get("payload_sha256"):
+            # A retry re-masks with the session's fixed tokens: the payload should be byte-identical,
+            # so the provider's prompt cache still hits (architecture §F "Retries").
+            same = resumes["payload_sha256"] == digest
+            self.audit.event("gateway", "request.payload_compared", request_id, {"identical": same})
         if final:
             outbound = [*outbound, {"role": "system", "content": _FINAL_CALL_NOTE.format(n=doc.max_tool_iterations)}]
         self._remember_sent(session_id, request_id, outbound)
@@ -301,6 +335,26 @@ class Gateway:
             outbound=outbound,
             final=final,
         )
+
+    def _resumes(self, request_id: str, session_id: str, turn_id: str | None) -> dict | None:
+        """Link a retried turn to the attempt that crashed or failed (same session and turn id).
+
+        Nothing is replayed from the old attempt: the pipeline is deterministic for a session (fixed
+        tokens, same policy), so the retry redoes every step before egress and the audit shows the
+        link; at EGRESS_CHECKED the two payload hashes are compared."""
+        if not turn_id:
+            return None
+        prior = self.audit.interrupted_turn(session_id, turn_id)
+        if prior is None or prior["request_id"] == request_id:
+            return None
+        self.audit.event(
+            "gateway",
+            "request.resumed",
+            request_id,
+            {"from": prior["request_id"], "error_code": prior["error_code"] or prior["state"]},
+        )
+        self.metrics.inc("sh_requests_resumed_total")
+        return prior
 
     def _at_tool_limit(self, request_id: str, messages, tools: list[dict] | None, limit: int) -> bool:
         """Whether this is the last call of a turn at the tool limit; past the limit, a 422.
@@ -565,6 +619,7 @@ class Gateway:
     async def execute(self, turn: PreparedTurn) -> AsyncIterator[TextOut | ToolOut | Done | StreamFailed]:
         """Answer a prepared turn on its lane. A cloud turn whose every route fails before the first
         token is answered by the local model instead."""
+        current_request.set(turn.request_id)  # local-model spans attach to this call (ADR-38)
         if turn.lane == "cloud":
             try:
                 async for ev in self._cloud(turn):
@@ -692,14 +747,23 @@ class Gateway:
                 continue
             out = self._authorise_tool(turn, call.get("id", ""), fn.get("name", ""), arguments)
             emitted_tool = emitted_tool or isinstance(out, ToolOut)
+            if isinstance(out, ToolOut):
+                self.tracer.tool_call(turn.request_id)
             yield out
         usage = res.get("usage") or {}
+        self.tracer.usage(
+            turn.request_id,
+            f"local:{res.get('model')}",
+            int(usage.get("prompt_tokens", 0)),
+            int(usage.get("completion_tokens", 0)),
+        )
         self.audit.checkpoint(
             turn.request_id,
             "LOCAL_DONE",
             (time.perf_counter() - turn.started) * 1000,
             model_id=f"local:{res.get('model')}",
         )
+        self.metrics.inc("sh_answers_total", lane="local")
         finish = "tool_calls" if emitted_tool else res.get("finish_reason", "stop")
         if finish == "tool_calls" and not emitted_tool:
             finish = "stop"
@@ -887,6 +951,13 @@ class _CloudStream:
         self.restored_text: list[str] = []  # the answer text as restored, paired with authored_text
         self.emitted_tool = False
         self.said = False
+        self.egress_started, self.first_event = time.perf_counter(), False
+
+    def _first(self) -> None:
+        """The first streamed event: the cloud model's time to first token (§K alert table)."""
+        if not self.first_event:
+            self.first_event = True
+            self.gw.metrics.observe("sh_cloud_ttft_seconds", time.perf_counter() - self.egress_started)
 
     def route_selected(self, ev: RouteSelected):
         self.model_name, self.attempts, self.started, self.route = ev.model.name, ev.attempts, True, ev.model
@@ -894,12 +965,14 @@ class _CloudStream:
         return ()
 
     def reasoning(self, ev: ReasoningDelta):
+        self._first()
         out = self.thinker.feed(ev.text)
         if out:
             self.gw._think(self.turn, out)
             yield ReasonOut(out)
 
     def text(self, ev: TextDelta):
+        self._first()
         yield from self._flush_thinking()
         self.authored_text.append(ev.text)
         self.said = self.said or bool(ev.text.strip())
@@ -909,6 +982,7 @@ class _CloudStream:
             yield TextOut(out)
 
     def tool_call(self, ev: ToolCall):
+        self._first()
         yield from self._flush_thinking()
         yield from self._flush_text()
         turn = self.turn
@@ -927,7 +1001,10 @@ class _CloudStream:
         for r, m in pairs:  # so the call comes back to the model exactly as it wrote it
             turn.vault.note_echo(r, m)
         self.emitted_tool = True
-        yield self.gw._authorise_tool(turn, ev.id, ev.name, restored)
+        out = self.gw._authorise_tool(turn, ev.id, ev.name, restored)
+        if isinstance(out, ToolOut):
+            self.gw.tracer.tool_call(turn.request_id)
+        yield out
 
     def finished(self, ev: Finished):
         yield from self._flush_text()
@@ -975,6 +1052,10 @@ class _CloudStream:
             attempts=self.attempts,
         )
         self.gw.metrics.cloud_call(ev.input_tokens, ev.output_tokens, cost)
+        self.gw.tracer.usage(turn.request_id, self.model_name, ev.input_tokens, ev.output_tokens)
+        self.gw.metrics.inc("sh_answers_total", lane="cloud")
+        if stats.withheld:
+            self.gw.metrics.inc("sh_answers_withheld_total")
         audit.checkpoint(turn.request_id, "DONE", (time.perf_counter() - turn.started) * 1000)
         audit.event(
             "restore",

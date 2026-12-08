@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
-# The on-device model for the strict Sovereign lane (ADR-33): llama.cpp's llama-server with
+# The on-device model, the architecture's local model (ADR-4): llama.cpp's llama-server with
 # Qwen3.5-9B (GGUF, Q4_K_M) on 127.0.0.1, OpenAI-compatible at http://127.0.0.1:$PORT/v1.
 #
 #   scripts/device_model.sh [start]   start it and wait until the model is loaded
 #   scripts/device_model.sh stop      stop the server this script started
 #   scripts/device_model.sh status    print whether it answers /health
 #
-# Then run the gateway with SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1: turns the user marks
-# Sovereign are classified by the deterministic floors and answered here, with no external call.
+# Then run the gateway with SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1: it becomes the local lane
+# (classification, residual spans, local-only answers; ADR-36), and turns the user marks Sovereign
+# are classified by the deterministic floors and answered here, with no external call (ADR-33).
 #
 # Settings (environment):
 #   SH_DEVICE_PORT        port (default 8089)
@@ -17,7 +18,8 @@
 #                         tokens by its own estimate (characters / 3); Qwen's tokenizer counts a memo
 #                         at that cap as about 27,300 (English) to 28,100 (Arabic) tokens, plus the
 #                         4,096-token output cap: 32768 would leave almost no room.
-#   SH_DEVICE_PARALLEL    requests served at once (default 2); each gets SH_DEVICE_CTX tokens
+#   SH_DEVICE_PARALLEL    requests served at once (default 3); each gets SH_DEVICE_CTX tokens. The gateway
+#                         lets answers use all but one, so classification never waits behind them
 #   LLAMA_SERVER          the llama-server binary (default: the one on PATH)
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -26,7 +28,7 @@ PORT="${SH_DEVICE_PORT:-8089}"
 MODEL_FILE="${SH_DEVICE_MODEL_FILE:-models/Qwen3.5-9B-Q4_K_M.gguf}"
 NAME="${SH_DEVICE_MODEL_NAME:-qwen3.5-9b}"
 CTX="${SH_DEVICE_CTX:-40960}"
-PARALLEL="${SH_DEVICE_PARALLEL:-2}"
+PARALLEL="${SH_DEVICE_PARALLEL:-3}"
 PID_FILE="var/run/device-model.pid"
 LOG_FILE="var/device-model.log"
 URL="http://127.0.0.1:$PORT"

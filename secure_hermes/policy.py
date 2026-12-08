@@ -8,13 +8,17 @@ leaves the network.
 from __future__ import annotations
 
 import json
+import logging
 import re
+import subprocess
 import threading
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from enum import Enum
 from pathlib import Path
 
 from .levels import Level
+
+log = logging.getLogger(__name__)
 
 
 class Decision(str, Enum):  # noqa: UP042 - str() and f-strings keep the Enum form used in logs
@@ -58,6 +62,9 @@ class PolicyDoc:
     # Seconds a request over the in-flight cap waits for a slot before 429 SH_BUSY (0: refuse at
     # once). A burst a little over the cap is then answered, not refused (adversarial test, 2026-12-07).
     busy_wait_s: float = 10.0
+    # The Secret residual-risk gate (ADR-37): the largest share of a Secret turn's tokens the local
+    # model may re-identify before the turn stays local. 0: any re-identified value keeps it local.
+    secret_residual_risk_max: float = 0.0
 
     @classmethod
     def from_json(cls, data: dict) -> PolicyDoc:
@@ -91,7 +98,17 @@ class PolicyDoc:
                 admission.get("per_principal_per_minute", 120), "admission.per_principal_per_minute"
             ),
             busy_wait_s=_wait_seconds(admission.get("busy_wait_s", 10), "admission.busy_wait_s"),
+            secret_residual_risk_max=_share(data.get("secret_residual_risk_max", 0.0), "secret_residual_risk_max"),
         )
+
+
+def _only_switches_egress_off(old: PolicyDoc, new: PolicyDoc) -> bool:
+    """Whether ``new`` differs from ``old`` only by egress going from on to off (the version may change)."""
+    return (
+        old.egress_enabled
+        and not new.egress_enabled
+        and replace(new, egress_enabled=True, version=old.version) == replace(old, version=old.version)
+    )
 
 
 def _positive_int(value, name: str) -> int:
@@ -101,6 +118,13 @@ def _positive_int(value, name: str) -> int:
     return value
 
 
+def _share(value, name: str) -> float:
+    """A share from the policy file: a number from 0 to 1."""
+    if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 1:
+        raise ValueError(f"policy {name} must be a number from 0 to 1, not {value!r}")
+    return float(value)
+
+
 def _wait_seconds(value, name: str) -> float:
     """A wait from the policy file: a number of seconds from 0 to 60."""
     if isinstance(value, bool) or not isinstance(value, int | float) or not 0 <= value <= 60:
@@ -108,24 +132,105 @@ def _wait_seconds(value, name: str) -> float:
     return float(value)
 
 
-class Policy:
-    """Loads ``policy.json`` and reloads it when the file changes (kill switch within seconds)."""
+class PolicySignatureError(RuntimeError):
+    """A policy version without the signatures the two-person rule requires (ADR-37)."""
 
-    def __init__(self, path: Path):
+
+SIGNATURE_NAMESPACE = "secure-hermes-policy"
+
+
+@dataclass(frozen=True)
+class PolicySigners:
+    """The two-person rule for policy changes (architecture §K "Insider misuse", ADR-37).
+
+    ``allowed_signers`` is an OpenSSH allowed-signers file naming the data owners and their public
+    keys. Each owner signs the exact bytes of ``policy.json`` with ``ssh-keygen -Y sign -n
+    secure-hermes-policy`` (``make policy-sign``) into ``<signatures_dir>/<principal>.sig``. A version
+    counts as approved when at least ``min_signers`` different principals have valid signatures."""
+
+    allowed_signers: Path
+    signatures_dir: Path
+    min_signers: int = 2
+
+    def verify(self, data: bytes) -> tuple[str, ...]:
+        """The principals whose signature over ``data`` verifies (sorted, distinct)."""
+        valid = []
+        for sig in sorted(self.signatures_dir.glob("*.sig")) if self.signatures_dir.is_dir() else []:
+            principal = sig.stem
+            if not re.fullmatch(r"[A-Za-z0-9._@-]{1,64}", principal):
+                continue
+            cmd = ["ssh-keygen", "-Y", "verify", "-f", str(self.allowed_signers), "-I", principal]
+            cmd += ["-n", SIGNATURE_NAMESPACE, "-s", str(sig)]
+            try:
+                ok = subprocess.run(cmd, input=data, capture_output=True, timeout=10, check=False).returncode == 0
+            except (OSError, subprocess.TimeoutExpired):
+                ok = False
+            if ok:
+                valid.append(principal)
+        return tuple(sorted(set(valid)))
+
+    def stamp(self) -> tuple:
+        """Modification times of the signature files, so a signature added later triggers a reload."""
+        if not self.signatures_dir.is_dir():
+            return ()
+        return tuple((p.name, p.stat().st_mtime) for p in sorted(self.signatures_dir.glob("*.sig")))
+
+
+class Policy:
+    """Loads ``policy.json`` and reloads it when the file changes (kill switch within seconds).
+
+    With ``signers`` (the two-person rule, ADR-37), a version is used only when enough data owners
+    signed it; an unsigned change keeps the last approved version in force and is reported in
+    :attr:`rejected`. One change needs no signature: switching egress off (``egress_enabled`` true to
+    false, nothing else changed), so the manual kill switch still takes effect within seconds.
+    At start-up an unapproved policy is an error.
+    """
+
+    def __init__(self, path: Path, signers: PolicySigners | None = None):
         self._path = path
+        self._signers = signers
         self._lock = threading.Lock()
-        self._mtime = -1.0
+        self._stamp: tuple = ()
         self._doc: PolicyDoc | None = None
-        self.current()  # fail fast on a broken policy at startup
+        self.signed_by: tuple[str, ...] = ()  # who approved the version in force (signers configured)
+        self.rejected: str | None = None  # why the newest file on disk is not in force, if it is not
+        self.current()  # fail fast on a broken or unapproved policy at startup
 
     def current(self) -> PolicyDoc:
-        """The policy document, re-read from disk when the file has changed."""
-        mtime = self._path.stat().st_mtime
+        """The policy document, re-read from disk when the file (or a signature) has changed."""
+        stamp = (self._path.stat().st_mtime, self._signers.stamp() if self._signers else ())
         with self._lock:
-            if self._doc is None or mtime != self._mtime:
-                doc = PolicyDoc.from_json(json.loads(self._path.read_text(encoding="utf-8")))
-                self._doc, self._mtime = doc, mtime
+            if self._doc is None or stamp != self._stamp:
+                data = self._path.read_bytes()
+                doc = PolicyDoc.from_json(json.loads(data.decode("utf-8")))
+                self._stamp = stamp
+                if self._signers is None:
+                    self._doc = doc
+                else:
+                    self._approve(doc, data)
+            assert self._doc is not None
             return self._doc
+
+    def _approve(self, doc: PolicyDoc, data: bytes) -> None:
+        """Put ``doc`` in force if enough owners signed it, or if it only switches egress off."""
+        assert self._signers is not None
+        signed = self._signers.verify(data)
+        if len(signed) >= self._signers.min_signers:
+            self._doc, self.signed_by, self.rejected = doc, signed, None
+            log.info("policy %s approved by %s", doc.version, ", ".join(signed))
+            return
+        if self._doc is not None and _only_switches_egress_off(self._doc, doc):
+            self._doc, self.signed_by, self.rejected = doc, (), None
+            log.warning("policy %s: egress switched off without signatures (allowed: fail-safe)", doc.version)
+            return
+        reason = (
+            f"policy {doc.version} has {len(signed)} valid signature(s), {self._signers.min_signers} required"
+            f"{' (' + ', '.join(signed) + ')' if signed else ''}"
+        )
+        if self._doc is None:
+            raise PolicySignatureError(reason)
+        self.rejected = reason
+        log.error("%s; keeping policy %s in force", reason, self._doc.version)
 
     # ----------------------------------------------------------------- decisions
 

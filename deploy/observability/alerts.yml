@@ -1,0 +1,152 @@
+# Prometheus alert rules: the architecture's §K alert table, one rule per row, each with its named
+# response (annotations.response). Every sh_* series here is exported by the gateway's /metrics
+# (secure_hermes/metrics.py); tests/test_observability.py checks that, and that no §K row is missing.
+# The GPU rule reads the DCGM exporter of the production GPU host; on the laptop it never fires.
+groups:
+  - name: secure-hermes-k-table
+    rules:
+      - alert: ShEndToEndLatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(sh_request_duration_seconds_bucket[10m]))) > 20
+        for: 10m
+        labels: {severity: warning, k_row: end-to-end-latency-p95}
+        annotations:
+          summary: End-to-end latency p95 above 20 s for 10 minutes
+          response: Check provider TTFT and the GPU queue
+
+      - alert: ShCloudTtftHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(sh_cloud_ttft_seconds_bucket[10m]))) > 5
+        for: 10m
+        labels: {severity: warning, k_row: cloud-ttft-p95}
+        annotations:
+          summary: Cloud time to first token p95 above 5 s for 10 minutes
+          response: Route to the second provider
+
+      - alert: ShLocalStagesSlow
+        expr: histogram_quantile(0.95, sum by (le, stage) (rate(sh_local_stage_seconds_bucket[10m]))) > 6
+        for: 10m
+        labels: {severity: warning, k_row: local-stages-p95}
+        annotations:
+          summary: "Local stage {{ $labels.stage }} p95 above 6 s for 10 minutes"
+          response: Shed image and batch jobs; add a replica
+
+      - alert: ShGpuMemoryHigh
+        expr: DCGM_FI_DEV_FB_USED / (DCGM_FI_DEV_FB_USED + DCGM_FI_DEV_FB_FREE) > 0.85
+        for: 5m
+        labels: {severity: warning, k_row: gpu-memory}
+        annotations:
+          summary: GPU memory above 85% for 5 minutes
+          response: Lower max sequences; plan a second GPU
+
+      - alert: ShAdmissionQueueWaitHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(sh_admission_wait_seconds_bucket[5m]))) > 5
+        for: 5m
+        labels: {severity: warning, k_row: admission-queue-wait}
+        annotations:
+          summary: Admission queue wait p95 above 5 s for 5 minutes
+          response: Return 429 with Retry-After (admission control does this); add capacity if it persists
+
+      - alert: ShPrefixCacheHitRateLow
+        # EXP-2 baseline: the document-first extract call reused 1,030 of 2,134 prompt tokens (48%).
+        expr: >
+          sum(rate(sh_local_prompt_tokens_total{cache="hit"}[1h]))
+          / sum(rate(sh_local_prompt_tokens_total[1h])) < 0.48
+        for: 1h
+        labels: {severity: info, k_row: prefix-cache-hit-rate}
+        annotations:
+          summary: Local prefix-cache hit rate below the EXP-2 baseline (48%) for 1 hour
+          response: Look for a prompt-layout regression
+
+      - alert: ShEgressGuardSevereHit
+        expr: increase(sh_guard_hits_total{severity="severe"}[5m]) > 0
+        labels: {severity: page, k_row: egress-guard-hits}
+        annotations:
+          summary: The egress guard caught a high-severity value in an outbound payload
+          response: Page security; the kill switch trips at 2 per hour (sh_kill_switch_tripped)
+
+      - alert: ShKillSwitchTripped
+        expr: sh_kill_switch_tripped == 1
+        labels: {severity: page, k_row: egress-guard-hits}
+        annotations:
+          summary: The automatic kill switch keeps every Confidential+ turn local
+          response: Investigate within 4 h; an operator resets it (POST /admin/kill-switch/reset)
+
+      - alert: ShUnknownTokensInAnswers
+        expr: >
+          sum(increase(sh_answers_withheld_total[1d]))
+          / clamp_min(sum(increase(sh_answers_total{lane="cloud"}[1d])), 1) > 0.01
+        labels: {severity: warning, k_row: unknown-tokens}
+        annotations:
+          summary: More than 1% of cloud answers in a day had unknown tokens withheld
+          response: Check for a provider model change
+
+      - alert: ShLocalOnlyOrBlockedShareHigh
+        expr: >
+          (sum(increase(sh_requests_total{decision="LOCAL_ONLY"}[1d]))
+           + sum(increase(sh_refusals_total{code=~"SH_POLICY_BLOCK|SH_LOCAL_ONLY_UNAVAILABLE"}[1d])))
+          / clamp_min(sum(increase(sh_requests_total[1d]))
+           + sum(increase(sh_refusals_total{code="SH_POLICY_BLOCK"}[1d])), 1) > 0.15
+        labels: {severity: info, k_row: local-only-blocked-share}
+        annotations:
+          summary: Local-only plus blocked turns above 15% in a day
+          response: Review over-redaction and policy
+
+      - alert: ShCostPerRequestHigh
+        expr: >
+          sum(increase(sh_cloud_cost_usd_total[7d]))
+          / clamp_min(sum(increase(sh_answers_total[7d])), 1) > 0.07
+        labels: {severity: info, k_row: cost-per-request}
+        annotations:
+          summary: Cost per successful request above US$0.07 over 7 days
+          response: Review routing and effort
+
+      - alert: ShAvailabilityBelowSlo
+        expr: avg_over_time(probe_success{job="blackbox"}[30d]) < 0.99
+        labels: {severity: warning, k_row: availability}
+        annotations:
+          summary: "{{ $labels.instance }} availability below 99% over 30 days"
+          response: SLO review
+
+  - name: secure-hermes-operations
+    rules:
+      - alert: ShAvailabilityFastBurn
+        # 14.4x the monthly error budget in an hour (multi-window burn rate, NFR5).
+        expr: avg_over_time(probe_success{job="blackbox"}[1h]) < 0.856
+        for: 5m
+        labels: {severity: page}
+        annotations:
+          summary: "{{ $labels.instance }} is failing its probe: the 99% month is burning fast"
+          response: Restore the service (scripts/up.sh) and read var/*.log for the cause
+
+      - alert: ShServiceErrorsHigh
+        # NFR5: < 1% service errors.
+        expr: >
+          sum(rate(sh_refusals_total{code="SH_INTERNAL"}[1h]))
+          / clamp_min(sum(rate(sh_requests_total[1h])), 0.001) > 0.01
+        for: 15m
+        labels: {severity: warning}
+        annotations:
+          summary: More than 1% of requests ended in an internal error over the last hour
+          response: Read the gateway log for the traceback (no content is logged)
+
+      - alert: ShRequestsRecovered
+        expr: increase(sh_requests_recovered_total[15m]) > 0
+        labels: {severity: info}
+        annotations:
+          summary: The gateway restarted with requests in flight and ended them as CRASHED
+          response: Check why the gateway stopped; retries with the same turn id are linked in the audit log
+
+      - alert: ShTelemetryScrapeDown
+        # Telemetry loss raises an alert, never blocks traffic.
+        expr: up{job=~"sh-gateway|otel-collector"} == 0
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "Prometheus cannot scrape {{ $labels.job }}"
+          response: Restart the exporter; traffic is not affected
+
+      - alert: ShTraceExportFailing
+        expr: increase(otelcol_exporter_send_failed_spans_total[10m]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: The OpenTelemetry Collector is failing to deliver spans to Tempo
+          response: Check Tempo; traces are lost meanwhile, traffic is not affected

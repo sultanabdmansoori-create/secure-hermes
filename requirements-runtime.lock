@@ -31,6 +31,7 @@ certifi==2026.10.23
     #   -c requirements.lock
     #   httpcore
     #   httpx
+    #   requests
 cffi==2.1.1
     # via
     #   -c requirements.lock
@@ -39,6 +40,7 @@ charset-normalizer==3.5.2
     # via
     #   -c requirements.lock
     #   reportlab
+    #   requests
 click==8.5.1
     # via
     #   -c requirements.lock
@@ -87,6 +89,10 @@ gliner==0.2.29
     # via
     #   -c requirements.lock
     #   secure-hermes (pyproject.toml)
+googleapis-common-protos==1.76.0
+    # via
+    #   -c requirements.lock
+    #   opentelemetry-exporter-otlp-proto-http
 h11==0.16.0
     # via
     #   -c requirements.lock
@@ -127,6 +133,7 @@ idna==3.20
     #   anyio
     #   httpx
     #   httpx2
+    #   requests
 jinja2==3.1.6
     # via
     #   -c requirements.lock
@@ -197,6 +204,41 @@ opentelemetry-api==1.45.2
     #   -c requirements.lock
     #   fastapi
     #   mcp
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-http-transport==0.66b2
+    # via
+    #   -c requirements.lock
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-common==0.66b2
+    # via
+    #   -c requirements.lock
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.45.2
+    # via
+    #   -c requirements.lock
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-http==1.45.2
+    # via
+    #   -c requirements.lock
+    #   secure-hermes (pyproject.toml)
+opentelemetry-proto==1.45.2
+    # via
+    #   -c requirements.lock
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.45.2
+    # via
+    #   -c requirements.lock
+    #   secure-hermes (pyproject.toml)
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-semantic-conventions==0.66b2
+    # via
+    #   -c requirements.lock
+    #   opentelemetry-sdk
 packaging==26.3
     # via
     #   -c requirements.lock
@@ -216,7 +258,9 @@ protobuf==7.36.2
     # via
     #   -c requirements.lock
     #   secure-hermes (pyproject.toml)
+    #   googleapis-common-protos
     #   onnxruntime
+    #   opentelemetry-proto
 pyarrow==26.0.1
     # via
     #   -c requirements.lock
@@ -292,6 +336,11 @@ reportlab==5.1.0
     # via
     #   -c requirements.lock
     #   secure-hermes (pyproject.toml)
+requests==2.34.2
+    # via
+    #   -c requirements.lock
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
 rich==15.0.0
     # via
     #   -c requirements.lock
@@ -374,6 +423,9 @@ typing-extensions==4.16.0
     #   mcp
     #   mcp-types
     #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
     #   pydantic
     #   pydantic-core
     #   python-docx
@@ -388,6 +440,10 @@ typing-inspection==0.4.5
     #   fastapi
     #   mcp
     #   pydantic
+urllib3==2.8.0
+    # via
+    #   -c requirements.lock
+    #   requests
 uvicorn==0.54.0
     # via
     #   -c requirements.lock

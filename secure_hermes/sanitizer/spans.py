@@ -9,7 +9,7 @@ from dataclasses import dataclass
 SPAN_TYPES = ("PERSON", "ORG", "LOC", "CODENAME", "ID", "IBAN", "TRN", "CONTACT", "AMOUNT", "DATE", "ENCODED")
 
 # Lower rank wins a tie: deterministic sources beat statistical ones.
-SOURCE_RANK = {"rule": 0, "label": 0, "dict": 1, "session": 1, "ner": 2, "llm": 3, "guard": 4}
+SOURCE_RANK = {"rule": 0, "label": 0, "dict": 1, "session": 1, "strict": 1, "ner": 2, "llm": 3, "guard": 4}
 
 
 @dataclass(frozen=True)

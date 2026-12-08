@@ -25,10 +25,13 @@ certifi==2026.10.23
     # via
     #   httpcore
     #   httpx
+    #   requests
 cffi==2.1.1
     # via cryptography
 charset-normalizer==3.5.2
-    # via reportlab
+    # via
+    #   reportlab
+    #   requests
 click==8.5.1
     # via
     #   huggingface-hub
@@ -61,6 +64,8 @@ fsspec==2026.9.0
     #   torch
 gliner==0.2.29
     # via secure-hermes (pyproject.toml)
+googleapis-common-protos==1.76.0
+    # via opentelemetry-exporter-otlp-proto-http
 h11==0.16.0
     # via
     #   httpcore
@@ -92,6 +97,7 @@ idna==3.20
     #   anyio
     #   httpx
     #   httpx2
+    #   requests
 iniconfig==2.3.1
     # via pytest
 jinja2==3.1.6
@@ -135,6 +141,29 @@ opentelemetry-api==1.45.2
     # via
     #   fastapi
     #   mcp
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
+opentelemetry-exporter-http-transport==0.66b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-common==0.66b2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-common==1.45.2
+    # via opentelemetry-exporter-otlp-proto-http
+opentelemetry-exporter-otlp-proto-http==1.45.2
+    # via secure-hermes (pyproject.toml)
+opentelemetry-proto==1.45.2
+    # via
+    #   opentelemetry-exporter-otlp-proto-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-sdk==1.45.2
+    # via
+    #   secure-hermes (pyproject.toml)
+    #   opentelemetry-exporter-otlp-common
+    #   opentelemetry-exporter-otlp-proto-http
+opentelemetry-semantic-conventions==0.66b2
+    # via opentelemetry-sdk
 packaging==26.3
     # via
     #   gliner
@@ -156,7 +185,9 @@ pluggy==1.7.0
 protobuf==7.36.2
     # via
     #   secure-hermes (pyproject.toml)
+    #   googleapis-common-protos
     #   onnxruntime
+    #   opentelemetry-proto
 pyarrow==26.0.1
     # via secure-hermes (pyproject.toml)
 pycparser==3.12
@@ -215,6 +246,10 @@ regex==2026.11.7
     # via transformers
 reportlab==5.1.0
     # via secure-hermes (pyproject.toml)
+requests==2.34.2
+    # via
+    #   opentelemetry-exporter-http-transport
+    #   opentelemetry-exporter-otlp-proto-http
 respx==0.23.1
     # via secure-hermes (pyproject.toml)
 rich==15.0.0
@@ -281,6 +316,9 @@ typing-extensions==4.16.0
     #   mcp
     #   mcp-types
     #   opentelemetry-api
+    #   opentelemetry-exporter-otlp-proto-http
+    #   opentelemetry-sdk
+    #   opentelemetry-semantic-conventions
     #   pydantic
     #   pydantic-core
     #   pytest-asyncio
@@ -295,6 +333,8 @@ typing-inspection==0.4.5
     #   fastapi
     #   mcp
     #   pydantic
+urllib3==2.8.0
+    # via requests
 uvicorn==0.54.0
     # via
     #   secure-hermes (pyproject.toml)

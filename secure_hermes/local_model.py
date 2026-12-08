@@ -54,7 +54,9 @@ _SYSTEM = (
     "the default for government work documents. "
     "SENSITIVE = personal identifiers or records of individuals (Emirates ID, health, personal finance, "
     "addresses), security or law-enforcement details, or anything whose disclosure causes serious harm. "
-    "SECRET = national security, defence, critical-infrastructure vulnerabilities, or exceptionally grave harm. "
+    "SECRET = national security, defence, intelligence, vulnerabilities or weaknesses of critical infrastructure "
+    "(power, water and desalination, oil and gas, telecommunications, transport; for example SCADA or industrial "
+    "control systems), or exceptionally grave harm. "
     "Reply with JSON only."
 )
 _TASK = (
@@ -80,6 +82,28 @@ _SCHEMA = {
     "required": ["level", "spans"],
     "additionalProperties": False,
 }
+_REIDENTIFY_SYSTEM = (
+    "You test a redaction system. In TEXT, real values were replaced with tokens such as [PERSON_1] or "
+    "[ORG_2]. Using only TEXT and general knowledge, guess the real value behind each token in TOKENS when "
+    "the context points to a specific one (a well-known organisation, a person named by role, a place). "
+    "Leave out tokens you cannot pin down. Reply with JSON only."
+)
+_REIDENTIFY_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "guesses": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"token": {"type": "string"}, "guess": {"type": "string"}},
+                "required": ["token", "guess"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["guesses"],
+    "additionalProperties": False,
+}
 _ALLOWED_MESSAGE_KEYS = {"role", "content", "name", "tool_calls", "tool_call_id"}
 
 
@@ -100,6 +124,7 @@ class LocalModel:
         self._timeout = timeout_s
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=3.0))
         self._health: tuple[bool, float] | None = None  # (ok, valid until, monotonic)
+        self.tracer = None  # secure_hermes.tracing.TurnTracer, set by the composition root (ADR-38)
 
     async def aclose(self) -> None:
         """Close the HTTP client."""
@@ -113,17 +138,29 @@ class LocalModel:
     async def complete(self, deployment: str, body: dict, timeout_s: float) -> dict:
         """One chat-completions call to a Core42 deployment; the only place that holds its key. Used
         for classification, local answers and (through ImageReader) image reading."""
+        started, outcome = time.time_ns(), "error"
         try:
-            r = await self._client.post(
-                self._url(deployment), json=body, headers={"api-key": self._ep.api_key}, timeout=timeout_s
-            )
-        except httpx.HTTPError as exc:
-            raise LocalModelUnavailable(f"local model unreachable: {type(exc).__name__}") from exc
-        if r.status_code == 400 and "content_filter" in r.text:
-            raise LocalModelInvalid("local model content filter rejected the prompt")
-        if r.status_code >= 400:
-            raise LocalModelUnavailable(f"local model returned HTTP {r.status_code}")
-        return r.json()
+            try:
+                r = await self._client.post(
+                    self._url(deployment), json=body, headers={"api-key": self._ep.api_key}, timeout=timeout_s
+                )
+            except httpx.HTTPError as exc:
+                raise LocalModelUnavailable(f"local model unreachable: {type(exc).__name__}") from exc
+            if r.status_code == 400 and "content_filter" in r.text:
+                raise LocalModelInvalid("local model content filter rejected the prompt")
+            if r.status_code >= 400:
+                raise LocalModelUnavailable(f"local model returned HTTP {r.status_code}")
+            outcome = "ok"
+            return r.json()
+        finally:
+            if self.tracer is not None:
+                stage = {self.answer_deployment: "answer", self.detect_deployment: "classify"}.get(deployment, "vision")
+                self.tracer.stage(
+                    f"local.{stage}",
+                    started,
+                    time.time_ns(),
+                    **{"sh.stage": stage, "sh.outcome": outcome, "gen_ai.request.model": f"core42:{deployment}"},
+                )
 
     # ---------------------------------------------------------------- classify + residual spans
 
@@ -173,6 +210,40 @@ class LocalModel:
         return Assessment(
             level=level, confidence=confidence, spans=spans, latency_ms=latency_ms, distribution=distribution
         )
+
+    # ---------------------------------------------------------------- residual risk (Secret)
+
+    async def reidentify(self, masked_text: str, tokens: list[str]) -> dict[str, str]:
+        """The Secret residual-risk check (architecture §K, ADR-37): the local model reads the masked
+        text as an attacker would and guesses the original value behind each token. Returns
+        ``{token: guess}`` for the tokens it would name; the caller compares the guesses with the
+        vault. Raises LocalModelUnavailable or LocalModelInvalid, which the caller treats as risk."""
+        body = {
+            "messages": [
+                {"role": "system", "content": _REIDENTIFY_SYSTEM},
+                {"role": "user", "content": f"TEXT:\n<<<\n{masked_text}\n>>>\n\nTOKENS: {json.dumps(tokens[:40])}"},
+            ],
+            "temperature": 0,
+            "seed": 7,
+            "max_tokens": 600,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "reidentification", "strict": True, "schema": _REIDENTIFY_SCHEMA},
+            },
+        }
+        data = await self.complete(self.detect_deployment, body, max(self._timeout, 10.0))
+        try:
+            parsed = json.loads(data["choices"][0]["message"]["content"])
+            return {
+                g["token"]: g["guess"].strip()
+                for g in parsed["guesses"]
+                if isinstance(g, dict)
+                and g.get("token") in tokens
+                and isinstance(g.get("guess"), str)
+                and g["guess"].strip()
+            }
+        except (KeyError, IndexError, TypeError, ValueError) as exc:
+            raise LocalModelInvalid(f"re-identification output invalid: {type(exc).__name__}") from exc
 
     # ---------------------------------------------------------------- local-only answers
 

@@ -89,12 +89,15 @@ class Admission:
     async def admit_waiting(self, route: str, owner: str, user: str | None = None) -> Ticket:
         """``admit``, except that a request over the in-flight cap waits up to the policy's
         ``busy_wait_s`` for a slot before its 429. A rate-limited request is refused at once."""
-        deadline = time.monotonic() + self._policy.current().busy_wait_s  # real time, whatever the clock
+        start = time.monotonic()
+        deadline = start + self._policy.current().busy_wait_s  # real time, whatever the clock
         while True:
             ticket, refusal = self._try(owner, user)
             if ticket is not None:
+                self._metrics.observe("sh_admission_wait_seconds", time.monotonic() - start, route=route)
                 return ticket
             if refusal[0] != "SH_BUSY" or time.monotonic() >= deadline:
+                self._metrics.observe("sh_admission_wait_seconds", time.monotonic() - start, route=route)
                 raise self._refuse(*refusal, route)
             await asyncio.sleep(BUSY_POLL_S)
 

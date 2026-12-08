@@ -97,10 +97,10 @@ def provision(fake: FakeOpenWebUI) -> None:
         W.check(http)
 
 
-def test_setup_installs_both_functions_active_from_the_repository_files():
+def test_setup_installs_the_three_functions_active_from_the_repository_files():
     fake = FakeOpenWebUI()
     provision(fake)
-    assert set(fake.functions) == {"secure_hermes", "secure_hermes_sovereign"}
+    assert set(fake.functions) == {"secure_hermes", "secure_hermes_sovereign", "secure_hermes_review"}
     assert all(f["is_active"] for f in fake.functions.values())
     pipe_src = (W.WEBUI_DIR / "pipe_secure_hermes.py").read_text(encoding="utf-8")
     assert fake.functions["secure_hermes"]["content"] == pipe_src  # installed from the file, unedited
@@ -112,6 +112,9 @@ def test_setup_points_the_pipe_at_the_portal_with_the_service_key():
     provision(fake)
     assert fake.valves["secure_hermes"]["SERVICE_URL"] == "http://127.0.0.1:8080"
     assert fake.valves["secure_hermes"]["SERVICE_KEY"] == "svc-secret"
+    assert fake.valves["secure_hermes"]["REQUIRE_REVIEW"] is True  # answers stay drafts until approved
+    assert fake.valves["secure_hermes_review"]["SERVICE_URL"] == "http://127.0.0.1:8080"
+    assert fake.valves["secure_hermes_review"]["SERVICE_KEY"] == "svc-secret"
 
 
 def test_models_carry_the_toggle_no_file_injection_and_read_access_for_everyone():
@@ -124,6 +127,7 @@ def test_models_carry_the_toggle_no_file_injection_and_read_access_for_everyone(
         assert caps["file_context"] is False  # Open WebUI must not paste file text past the pipe
         assert not any(caps[k] for k in ("web_search", "image_generation", "code_interpreter", "memory"))
         assert m["meta"]["filterIds"] == ["secure_hermes_sovereign"]
+        assert m["meta"]["actionIds"] == ["secure_hermes_review"]  # the review buttons under each answer
         assert fake.grants[mid] == [{"principal_type": "user", "principal_id": "*", "permission": "read"}]
         # Open WebUI shows only raster model pictures; an SVG is replaced by its own logo
         image = m["meta"]["profile_image_url"]
@@ -135,7 +139,7 @@ def test_setup_is_idempotent_and_never_toggles_an_active_function_off():
     provision(fake)
     provision(fake)
     assert all(f["is_active"] for f in fake.functions.values())
-    assert sum(c.endswith("/toggle") for c in fake.calls) == 2  # once per function, on the first run only
+    assert sum(c.endswith("/toggle") for c in fake.calls) == 3  # once per function, on the first run only
     assert any(c == "POST /api/v1/models/model/update" for c in fake.calls)
 
 

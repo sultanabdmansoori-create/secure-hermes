@@ -4,13 +4,16 @@
 
 Idempotent. Signs in as the admin that Open WebUI created from WEBUI_ADMIN_EMAIL/PASSWORD (.env),
 then:
-  1. installs (or updates) the two functions from this repository, never from Open WebUI's editor:
+  1. installs (or updates) the three functions from this repository, never from Open WebUI's editor:
      secure_hermes/webui/pipe_secure_hermes.py  -> models "Secure Hermes · Agent" and "· Chat"
      secure_hermes/webui/filter_sovereign.py    -> the Sovereign toggle in the message box
-  2. points the pipe at the portal's service API (SH_PORTAL_SERVICE_KEY) on loopback;
+     secure_hermes/webui/action_review.py       -> the review buttons under each answer (approve,
+                                                   ask for a local answer)
+  2. points the pipe and the review action at the portal's service API (SH_PORTAL_SERVICE_KEY) on
+     loopback;
   3. writes the two model entries: description, capabilities (no Open WebUI file injection, no
-     web search, code interpreter, image generation or memory), the Sovereign toggle, starter
-     prompts, and read access for every signed-in user.
+     web search, code interpreter, image generation or memory), the Sovereign toggle, the review
+     buttons, starter prompts, and read access for every signed-in user.
 
 It prints no secret. Exit status 0 when Open WebUI matches this repository.
 """
@@ -29,9 +32,10 @@ from dotenv import dotenv_values
 
 ROOT = Path(__file__).resolve().parents[1]
 WEBUI_DIR = ROOT / "secure_hermes" / "webui"
-FUNCTIONS = ("pipe_secure_hermes.py", "filter_sovereign.py")
+FUNCTIONS = ("pipe_secure_hermes.py", "filter_sovereign.py", "action_review.py")
 PIPE_ID = "secure_hermes"
 FILTER_ID = "secure_hermes_sovereign"
+REVIEW_ID = "secure_hermes_review"
 EVERYONE = [{"principal_type": "user", "principal_id": "*", "permission": "read"}]
 
 # The models' picture. A PNG: Open WebUI serves only raster model images and replaces an SVG (which
@@ -151,11 +155,21 @@ def set_pipe_valves(http: httpx.Client, env: dict, portal_url: str) -> None:
     key = env.get("SH_PORTAL_SERVICE_KEY")
     if not key:
         raise SystemExit("set SH_PORTAL_SERVICE_KEY in .env (scripts/init_env.py)")
-    valves = {"SERVICE_URL": portal_url, "SERVICE_KEY": key, "SHOW_RECEIPT": True, "TIMEOUT_S": 600}
+    valves = {
+        "SERVICE_URL": portal_url,
+        "SERVICE_KEY": key,
+        "SHOW_RECEIPT": True,
+        "TIMEOUT_S": 600,
+        "REQUIRE_REVIEW": True,
+    }
     r = http.post(f"/api/v1/functions/id/{PIPE_ID}/valves/update", json=valves)
     if r.status_code != 200:
         raise SystemExit(f"pipe valves: update failed ({r.status_code}): {r.text[:300]}")
-    print(f"  pipe valves: service {portal_url}, service key set")
+    review = {"SERVICE_URL": portal_url, "SERVICE_KEY": key, "TIMEOUT_S": 600}
+    r = http.post(f"/api/v1/functions/id/{REVIEW_ID}/valves/update", json=review)
+    if r.status_code != 200:
+        raise SystemExit(f"review valves: update failed ({r.status_code}): {r.text[:300]}")
+    print(f"  pipe and review valves: service {portal_url}, service key set")
 
 
 def write_model(http: httpx.Client, spec: dict) -> None:
@@ -169,6 +183,7 @@ def write_model(http: httpx.Client, spec: dict) -> None:
             "description": spec["description"],
             "capabilities": CAPABILITIES,
             "filterIds": [FILTER_ID],
+            "actionIds": [REVIEW_ID],
             "suggestion_prompts": [{"title": [t, ""], "content": c} for t, c in spec["suggestions"]],
             "tags": [{"name": "secure"}],
         },

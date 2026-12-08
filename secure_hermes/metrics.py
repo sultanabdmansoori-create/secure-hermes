@@ -53,6 +53,38 @@ FAMILIES: dict[str, tuple[str, str]] = {
         "Cloud model cost in US dollars, from the configured per-million-token prices.",
     ),
     "sh_cloud_tokens_total": ("counter", "Cloud model tokens, by direction (input, output)."),
+    "sh_local_stage_seconds": (
+        "histogram",
+        "Time of one call to the on-device local model, by stage (classify, answer, vision).",
+    ),
+    "sh_local_calls_total": ("counter", "Calls to the on-device local model, by stage and outcome (ok, error)."),
+    "sh_local_prompt_tokens_total": (
+        "counter",
+        "Prompt tokens the on-device model read, by cache (hit: reused from its prefix cache; miss: computed).",
+    ),
+    "sh_cloud_ttft_seconds": (
+        "histogram",
+        "Time from the start of a cloud call to its first streamed event (text, reasoning or tool call).",
+    ),
+    "sh_admission_wait_seconds": (
+        "histogram",
+        "Time a chat or document request waited for an in-flight slot before it was admitted or refused.",
+    ),
+    "sh_answers_total": ("counter", "Model calls answered to the end, by lane (cloud, local)."),
+    "sh_answers_withheld_total": (
+        "counter",
+        "Cloud answers in which the restorer withheld at least one unknown or foreign token.",
+    ),
+    "sh_requests_recovered_total": (
+        "counter",
+        "Requests a crash or kill left unfinished, ended as CRASHED at start-up, by stage"
+        " (before_egress, after_egress).",
+    ),
+    "sh_requests_resumed_total": ("counter", "Retries of a crashed or failed turn, linked by the same turn id."),
+    "sh_answer_reviews_total": (
+        "counter",
+        "Draft answers and the users' verdicts on them (draft, approved, edited, local_requested, rejected).",
+    ),
     "sh_build_info": ("gauge", "The running gateway's release, policy version and mode (value 1)."),
 }
 
@@ -77,6 +109,8 @@ class Metrics:
             self._values["sh_cloud_tokens_total"][_key({"direction": direction})] = 0.0
         for severity in ("severe", "other"):
             self._values["sh_guard_hits_total"][_key({"severity": severity})] = 0.0
+        for cache in ("hit", "miss"):
+            self._values["sh_local_prompt_tokens_total"][_key({"cache": cache})] = 0.0
         for code in ("SH_BUSY", "SH_RATE_LIMITED"):
             for route in ("chat", "documents"):
                 self._values["sh_admission_refusals_total"][_key({"code": code, "route": route})] = 0.0

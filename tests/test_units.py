@@ -52,6 +52,9 @@ def test_checksums():
         ("on 27 July 2027.", ("27 July 2027", "DATE")),
         ("بتاريخ ٣ مارس ٢٠٢٧", ("٣ مارس ٢٠٢٧", "DATE")),
         ("due 2027-07-27", ("2027-07-27", "DATE")),
+        # a one-letter Arabic proclitic written onto the date ("and 29 May 2026")
+        ("بين ١ مايو ٢٠٢٦ و٢٩ مايو ٢٠٢٦", ("٢٩ مايو ٢٠٢٦", "DATE")),
+        ("ب٢٠٢٦-٠٥-٢٩", ("٢٠٢٦-٠٥-٢٩", "DATE")),
     ],
 )
 def test_rules_find_values(text, expected):
@@ -235,7 +238,9 @@ def test_labels_and_tools(settings):
     assert p.label_level("the secret to good tea is patience") is None
     assert p.allow_tool("read_file", Level.SECRET) and not p.allow_tool("terminal", Level.OPEN)
     # ADR-35: the agent makes files and reads skills, but cannot run code or change its skills
-    assert p.allow_tool("mcp_secure_files_make_file", Level.SECRET) and p.allow_tool("skill_view", Level.SECRET)
+    # Tools that write files stop at Sensitive (ADR-37); reading tools and skills work at every level.
+    assert p.allow_tool("mcp_secure_files_make_file", Level.SENSITIVE) and p.allow_tool("skill_view", Level.SECRET)
+    assert not p.allow_tool("mcp_secure_files_make_file", Level.SECRET)
     for tool in ("skill_manage", "execute_code", "terminal", "browser_navigate", "web_search"):
         assert not p.allow_tool(tool, Level.OPEN), tool
 

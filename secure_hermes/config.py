@@ -91,6 +91,21 @@ class Settings:
     device_model_url: str | None = None
     device_model_name: str = "qwen3.5-9b"
     device_timeout_s: float = 120.0
+    # SH_LOCAL_LANE: the model that classifies, finds residual spans and answers local-only turns
+    # (ADR-36): "device" (the on-device model above: the architecture's Qwen3.5-9B) or "core42"
+    # (ADR-6). The default "auto" is resolved by load_settings: device when SH_DEVICE_MODEL_URL is set.
+    local_lane: str = "core42"
+    device_assess_timeout_s: float = 20.0  # one classification call on the device
+    device_parallel: int = 3  # SH_DEVICE_PARALLEL: requests llama-server serves at once (scripts/device_model.sh)
+    device_vision: bool = False  # SH_DEVICE_VISION=1: the device model reads images (a vision projector is loaded)
+    # Two-person rule for policy changes (ADR-37): SH_POLICY_SIGNERS names an OpenSSH allowed-signers
+    # file; policy.json is then used only with SH_POLICY_MIN_SIGNERS valid signatures in
+    # config/policy.sigs/<owner>.sig (make policy-sign). Unset: no signatures are checked.
+    policy_signers: Path | None = None
+    policy_min_signers: int = 2
+    # SH_OTEL_ENDPOINT: an OpenTelemetry Collector's OTLP/HTTP base URL (http://host:4318); one
+    # content-free trace per turn is exported there (ADR-38). Unset: tracing is off.
+    otel_endpoint: str | None = None
 
 
 def _offline() -> bool:
@@ -151,6 +166,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
     admin_keys = frozenset(k.strip() for k in os.environ.get("SH_ADMIN_KEYS", "").split(",") if k.strip())
     if admin_keys & keys:
         raise ConfigError("SH_ADMIN_KEYS must differ from SH_GATEWAY_KEYS: runtimes must not hold an operator key")
+    device_url = _device_model_url()
 
     return Settings(
         local=AzureEndpoint(
@@ -183,7 +199,55 @@ def load_settings(env_file: Path | None = None) -> Settings:
         uploads_dir=Path(os.environ.get("SH_UPLOADS_DIR", REPO_ROOT / "var" / "uploads")),
         workspace_dir=Path(os.environ.get("SH_WORKSPACE_DIR", REPO_ROOT / "var" / "workspace")),
         offline=_offline(),
-        device_model_url=_device_model_url(),
+        device_model_url=device_url,
         device_model_name=os.environ.get("SH_DEVICE_MODEL_NAME", "").strip() or "qwen3.5-9b",
         device_timeout_s=float(os.environ.get("SH_DEVICE_TIMEOUT_S", "120")),
+        local_lane=_local_lane(device_url),
+        device_assess_timeout_s=float(os.environ.get("SH_DEVICE_ASSESS_TIMEOUT_S", "20")),
+        device_parallel=max(1, int(os.environ.get("SH_DEVICE_PARALLEL", "3"))),
+        device_vision=os.environ.get("SH_DEVICE_VISION", "").strip().lower() in {"1", "true", "yes"},
+        policy_signers=_policy_signers(config_dir),
+        policy_min_signers=_min_signers(),
+        otel_endpoint=_otel_endpoint(),
     )
+
+
+def _policy_signers(config_dir: Path) -> Path | None:
+    """``SH_POLICY_SIGNERS`` as a path (relative paths are read from the config directory)."""
+    raw = os.environ.get("SH_POLICY_SIGNERS", "").strip()
+    if not raw:
+        return None
+    path = Path(raw) if Path(raw).is_absolute() else config_dir / raw
+    if not path.is_file():
+        raise ConfigError("SH_POLICY_SIGNERS must name an allowed-signers file that exists")
+    return path
+
+
+def _otel_endpoint() -> str | None:
+    """``SH_OTEL_ENDPOINT`` (or the standard ``OTEL_EXPORTER_OTLP_ENDPOINT``), or None: tracing off."""
+    raw = os.environ.get("SH_OTEL_ENDPOINT") or os.environ.get("OTEL_EXPORTER_OTLP_ENDPOINT") or ""
+    return raw.strip() or None
+
+
+def _min_signers() -> int:
+    """``SH_POLICY_MIN_SIGNERS``: at least 2, so one person can never approve a change alone."""
+    try:
+        value = int(os.environ.get("SH_POLICY_MIN_SIGNERS", "2"))
+    except ValueError as exc:
+        raise ConfigError("SH_POLICY_MIN_SIGNERS must be a whole number") from exc
+    if value < 2:
+        raise ConfigError("SH_POLICY_MIN_SIGNERS must be at least 2 (the two-person rule)")
+    return value
+
+
+def _local_lane(device_url: str | None) -> str:
+    """``SH_LOCAL_LANE`` resolved: "device" or "core42". "auto" (the default) picks the device model
+    when one is configured; asking for "device" without ``SH_DEVICE_MODEL_URL`` is a start-up error."""
+    lane = os.environ.get("SH_LOCAL_LANE", "auto").strip().lower() or "auto"
+    if lane not in {"auto", "device", "core42"}:
+        raise ConfigError("SH_LOCAL_LANE must be auto, device or core42")
+    if lane == "device" and not device_url:
+        raise ConfigError("SH_LOCAL_LANE=device needs SH_DEVICE_MODEL_URL (the on-device model)")
+    if lane == "auto":
+        return "device" if device_url else "core42"
+    return lane

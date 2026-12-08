@@ -111,7 +111,11 @@ async def main() -> int:
         "run_id": run_id,
         "data": str(args.data.relative_to(ROOT)),
         "policy": gw.policy.current().version,
-        "classifier": gw.settings.local_detect_deployment,
+        "classifier": (
+            f"device:{gw.settings.device_model_name}"
+            if gw.settings.local_lane == "device"
+            else gw.settings.local_detect_deployment
+        ),
         "all": summarise(rows),
         "by_lang": {lang: summarise([r for r in rows if r["lang"] == lang]) for lang in ("en", "ar")},
     }

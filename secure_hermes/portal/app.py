@@ -14,6 +14,8 @@ A thin backend-for-frontend; the browser never sees a key:
 * ``GET  /api/thinking``  the cloud model's reasoning summaries, restored locally by the gateway
                           (ADR-21). The page polls it during a turn and shows it with Hermes's
                           live tool steps (``hermes.tool.progress``), as the thinking block.
+* ``POST /api/review``    human approval: records an answer as a draft and the user's verdict on it
+                          (approved, edited, local answer requested); hashes and ids only.
 * ``GET  /api/library``   lists the files Hermes wrote with its own file tools in its workspace
                           (``var/workspace``), for download: the Library. Hermes produces the outputs;
                           the portal only shows them.
@@ -351,6 +353,8 @@ def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) 
             await _from_gateway(http, cfg, "thinking", since, scope), headers={"Cache-Control": "no-store"}
         )
 
+    _review_route(app, cfg, http)
+
     @app.post("/api/upload")
     async def upload(request: Request):
         form = await request.form()
@@ -376,6 +380,37 @@ def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) 
             raise HTTPException(502, f"document service unreachable: {type(exc).__name__}") from exc
         if r.status_code != 200:
             raise HTTPException(502, f"document service returned HTTP {r.status_code}")
+        return JSONResponse(r.json())
+
+
+def _review_route(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> None:
+    @app.post("/api/review")
+    async def review(request: Request):
+        """Human approval (architecture §F): record an answer as a draft, or the user's verdict on it.
+
+        Body: ``{"user", "conversation", "message", "verdict", "requests"?, "answer_sha256"?}``; the
+        gateway keeps only hashes, ids and verdicts, in its hash-chained audit log."""
+        try:
+            body = await request.json()
+        except json.JSONDecodeError as exc:
+            raise HTTPException(400, "body is not JSON") from exc
+        if not isinstance(body, dict):
+            raise HTTPException(400, "body must be a JSON object")
+        scope = _scope(request, cfg, body.get("user"), body.get("conversation"), need_conversation=True)
+        forward = {k: body[k] for k in ("message", "verdict", "requests", "answer_sha256") if k in body}
+        try:
+            r = await http.post(
+                f"{cfg.gateway_url}/admin/sessions/{_gateway_session(cfg, scope)}/review",
+                json=forward,
+                headers={"Authorization": f"Bearer {cfg.gateway_key}"},
+                timeout=10,
+            )
+        except httpx.HTTPError as exc:
+            raise HTTPException(502, f"gateway unreachable: {type(exc).__name__}") from exc
+        if r.status_code in (400, 404):
+            raise HTTPException(r.status_code, (r.json().get("error") or {}).get("message", "refused"))
+        if r.status_code != 200:
+            raise HTTPException(502, f"gateway returned HTTP {r.status_code}")
         return JSONResponse(r.json())
 
 

@@ -19,6 +19,7 @@ Chat and document requests pass admission control first (secure_hermes.admission
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import hmac
 import json
 import logging
@@ -42,9 +43,9 @@ from .attachments.convert import Transcriber
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
 from .attachments.vision import ImageReader
-from .audit import AuditStore
+from .audit import REVIEW_VERDICTS, AuditStore
 from .config import Settings, load_settings
-from .device_model import DeviceModel
+from .device_model import DeviceLocalModel, DeviceModel
 from .egress import CloudEgress
 from .gateway import Done, Gateway, GatewayError, PreparedTurn, ReasonOut, StreamFailed, TextOut, ToolOut
 from .guard import EgressGuard
@@ -53,11 +54,12 @@ from .local_model import LocalModel
 from .metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
 from .metrics import Metrics
 from .offline import OfflineCloud, OfflineLocal
-from .policy import Decision, Policy
+from .policy import Decision, Policy, PolicySigners
 from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_older_than
 from .sanitizer.dictionary import Allowlist, Dictionary
 from .sanitizer.ner import DisabledNer, GlinerDetector
 from .sanitizer.pipeline import Sanitizer
+from .sanitizer.quasi import QuasiIdentifiers
 from .sessions import (
     conversation_session,
     owner_of,
@@ -67,6 +69,7 @@ from .sessions import (
     unscoped,
     user_folder,
 )
+from .tracing import TurnTracer
 from .vault import VaultStore
 
 log = logging.getLogger("secure_hermes")
@@ -76,14 +79,22 @@ MODEL_ID = "secure-hermes"
 
 def build_gateway(settings: Settings) -> Gateway:
     """Wire the components (composition root)."""
-    policy = Policy(settings.policy_path)
+    signers = None
+    if settings.policy_signers is not None:
+        signers = PolicySigners(
+            settings.policy_signers, settings.policy_path.parent / "policy.sigs", settings.policy_min_signers
+        )
+    policy = Policy(settings.policy_path, signers=signers)
     dictionary = Dictionary(settings.dictionary_dir)
     allowlist = Allowlist(settings.allowlist_path)
     ner = GlinerDetector(settings.ner_model, settings.ner_threshold) if settings.ner_enabled else DisabledNer()
+    device = _device_model(settings)
+    core42: LocalModel | None = None
     if settings.offline:  # simulated model services (secure_hermes.offline); never for evaluations
         local, egress = OfflineLocal(), OfflineCloud()
+        reader = ImageReader(local.complete, settings.local_vision_deployment)
     else:
-        local = LocalModel(
+        core42 = LocalModel(
             settings.local, settings.local_detect_deployment, settings.local_answer_deployment, settings.local_timeout_s
         )
         egress = CloudEgress(
@@ -93,21 +104,42 @@ def build_gateway(settings: Settings) -> Gateway:
             first_token_s=settings.egress_first_token_s,
             total_s=settings.egress_total_s,
         )
-    documents = DocumentService(
-        policy, ImageReader(local.complete, settings.local_vision_deployment), Transcriber(settings.transcription_model)
-    )
-    return Gateway(
+        # ADR-36: the architecture's local model on this machine is the local lane when configured;
+        # Core42 then only reads images, unless the device model has a vision projector.
+        on_device = settings.local_lane == "device" and device is not None
+        local = DeviceLocalModel(device, settings.device_assess_timeout_s) if on_device else core42
+        if device is not None and settings.device_vision:
+            reader = ImageReader(device.vision_complete, device.model_name)
+        else:
+            reader = ImageReader(core42.complete, settings.local_vision_deployment)
+    documents = DocumentService(policy, reader, Transcriber(settings.transcription_model))
+    gateway = Gateway(
         settings,
         policy,
-        Sanitizer(policy, dictionary, allowlist, ner, local),
+        Sanitizer(
+            policy,
+            dictionary,
+            allowlist,
+            ner,
+            local,
+            quasi=QuasiIdentifiers.from_file(settings.policy_path.parent / "quasi_identifiers.json"),
+        ),
         EgressGuard(policy, dictionary, allowlist, ner, settings.guard_ner_threshold),
         egress,
         local,
         VaultStore(settings.vault_ttl_s),
         AuditStore(settings.db_path),
         documents,
-        _device_model(settings),
+        device,
     )
+    if device is not None:
+        device.metrics = gateway.metrics  # local-stage times and prefix-cache use (content-free)
+    if settings.otel_endpoint:  # one content-free trace per turn (ADR-38)
+        gateway.tracer = TurnTracer.from_endpoint(settings.otel_endpoint, settings.release_id)
+        for client in (device, core42):  # their calls become spans under the model call
+            if client is not None:
+                client.tracer = gateway.tracer
+    return gateway
 
 
 def _device_model(settings: Settings) -> DeviceModel | None:
@@ -118,7 +150,12 @@ def _device_model(settings: Settings) -> DeviceModel | None:
     host = urlsplit(settings.device_model_url).hostname or ""
     if host not in ("127.0.0.1", "localhost", "::1"):
         log.warning("SH_DEVICE_MODEL_URL points at %s, not this machine: Sovereign turns will go there", host)
-    return DeviceModel(settings.device_model_url, settings.device_model_name, settings.device_timeout_s)
+    return DeviceModel(
+        settings.device_model_url,
+        settings.device_model_name,
+        settings.device_timeout_s,
+        parallel=settings.device_parallel,
+    )
 
 
 def create_app(gateway: Gateway | None = None, settings: Settings | None = None) -> FastAPI:
@@ -131,6 +168,16 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
         access.gateway = gw
         access.admission = Admission(gw.policy, gw.audit, gw.metrics)
         await asyncio.to_thread(gw.sanitizer.ner.load)  # load GLiNER before taking traffic
+        if isinstance(gw.local, DeviceLocalModel):  # ADR-36: pay the device model's cold start now
+            log.info("local lane: %s on this device (%s)", gw.local.device.model_name, gw.local.device.base_url)
+            await gw.local.warm()
+        # Requests a crash or kill left mid-way end as CRASHED, so none stays open forever and a
+        # retry with the same turn id can link to them (architecture §F "Checkpoints").
+        recovered = await asyncio.to_thread(gw.audit.recover_interrupted)
+        if recovered:
+            log.warning("recovered %d request(s) a previous run left unfinished", len(recovered))
+            for _, code in recovered:
+                gw.metrics.inc("sh_requests_recovered_total", stage=code.removeprefix("interrupted_"))
         purge = asyncio.create_task(_purge_loop(gw))
         if gw.settings.offline:
             log.warning("OFFLINE MODE (SH_OFFLINE=1): Core42 and Azure Foundry are simulated; answers are not real")
@@ -149,6 +196,7 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
                 await gw.device.aclose()
             if gw.documents is not None:
                 await gw.documents.reader.aclose()
+            await asyncio.to_thread(gw.tracer.shutdown)  # flush the last spans
             gw.audit.close()
 
     app = FastAPI(title="Secure Hermes gateway", version=__version__, lifespan=lifespan)
@@ -255,9 +303,16 @@ def _health_routes(app: FastAPI, access: _Access) -> None:
             checks["device_model"] = await g.device.health()
         mode = "offline-simulated" if g.settings.offline else "live"
         try:
-            g.policy.current()
+            doc = g.policy.current()
         except Exception:  # noqa: BLE001 - any policy load error means not ready
             checks["policy"] = False
+        else:
+            checks["policy_version"] = doc.version
+        if g.settings.policy_signers is not None:
+            # Two-person rule (ADR-37): who approved the version in force, and why a newer file on disk
+            # is not in force (the gateway stays ready: the last approved version keeps working).
+            checks["policy_signed_by"] = list(g.policy.signed_by)
+            checks["policy_rejected"] = g.policy.rejected
         ready = checks["ner"] and checks["policy"] and checks["local_model"]
         return JSONResponse({"ready": ready, "mode": mode, "checks": checks}, status_code=200 if ready else 503)
 
@@ -278,6 +333,49 @@ def _session_routes(app: FastAPI, access: _Access) -> None:
         for r in records:
             r["session_id"] = unscoped(owner, r["session_id"]) if r.get("session_id") else r.get("session_id")
         return {"session_id": session_id, "requests": records}
+
+    @app.post("/admin/sessions/{session_id}/review")
+    async def review_answer(session_id: str, request: Request):
+        """Human approval (architecture §F): an answer is a draft until its user reviews it.
+
+        ``{"message": id, "verdict": "draft", "requests": [...], "answer_sha256": h}`` records a
+        draft (the portal, when an answer finishes); ``{"message": id, "verdict": "approved" |
+        "local_requested" | "rejected", "answer_sha256": h}`` records the user's verdict, and
+        approving text that differs from the draft is recorded as "edited". Only hashes, ids and
+        verdicts are stored. A review never authorises egress: Secret egress needs a task type the
+        data owner approved in policy, never a click."""
+        owner = access.client_owner(request)
+        try:
+            body = await request.json()
+        except ValueError as exc:
+            raise GatewayError(400, "SH_BAD_REQUEST", "body is not JSON") from exc
+        if not isinstance(body, dict):
+            raise GatewayError(400, "SH_BAD_REQUEST", "body must be a JSON object")
+        message, verdict, digest = body.get("message"), body.get("verdict"), body.get("answer_sha256")
+        if not (isinstance(message, str) and 0 < len(message) <= 128):
+            raise GatewayError(400, "SH_BAD_REQUEST", "message must be the answer's id (1-128 characters)")
+        if digest is not None and not (isinstance(digest, str) and re.fullmatch(r"[0-9a-f]{64}", digest)):
+            raise GatewayError(400, "SH_BAD_REQUEST", "answer_sha256 must be a SHA-256 in hex")
+        ref = hashlib.sha256(f"message:{message}".encode()).hexdigest()[:32]  # the id itself is not kept
+        session = scoped(owner, _session_param(session_id))
+        gw = access.gw()
+        if verdict == "draft":
+            ids = body.get("requests")
+            if not (isinstance(ids, list) and 0 < len(ids) <= 64 and all(isinstance(i, str) for i in ids)):
+                raise GatewayError(400, "SH_BAD_REQUEST", "requests must list the answer's request ids (1-64)")
+            if not digest:
+                raise GatewayError(400, "SH_BAD_REQUEST", "a draft needs answer_sha256")
+            count = await asyncio.to_thread(gw.audit.draft_answer, ref, session, ids, digest)
+            if count:
+                gw.metrics.inc("sh_answer_reviews_total", verdict="draft")
+            return {"verdict": "draft", "requests": count}
+        if verdict not in REVIEW_VERDICTS:
+            raise GatewayError(400, "SH_BAD_REQUEST", f"verdict must be draft or one of {', '.join(REVIEW_VERDICTS)}")
+        recorded = await asyncio.to_thread(gw.audit.review_answer, ref, session, verdict, digest)
+        if recorded is None:
+            raise GatewayError(404, "SH_NOT_FOUND", "no draft answer with this id in this session")
+        gw.metrics.inc("sh_answer_reviews_total", verdict=recorded)
+        return {"verdict": recorded}
 
     @app.get("/admin/sessions/{session_id}/thinking")
     async def session_thinking(session_id: str, request: Request, since: float = 0.0):
@@ -464,6 +562,7 @@ def _chat_routes(app: FastAPI, access: _Access) -> None:
                 scoped(owner, session_id),
                 request.headers.get("x-sh-turn"),
                 workspace_scope=user_folder(user) if user else None,
+                trace_headers={k: v for k in ("traceparent", "tracestate") if (v := request.headers.get(k))},
             )
             gw.metrics.inc("sh_requests_total", lane=turn.lane, level=turn.level.name, decision=_decision(turn))
             events = gw.execute(turn)

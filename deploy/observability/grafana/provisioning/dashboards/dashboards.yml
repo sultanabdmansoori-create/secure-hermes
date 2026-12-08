@@ -1,0 +1,7 @@
+apiVersion: 1
+providers:
+  - name: secure-hermes
+    folder: Secure Hermes
+    type: file
+    disableDeletion: true
+    options: {path: /var/lib/grafana/dashboards}
