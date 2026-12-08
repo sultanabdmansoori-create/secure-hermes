@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision policy-sign policy-verify obs-up obs-down obs-check eval-frozen-levels eval-frozen-spans eval-frozen frozen-set load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
+.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision policy-sign policy-verify obs-up obs-down obs-check eval-frozen-levels eval-frozen-spans eval-frozen frozen-set load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean release-key release verify-release deploy backup restore-drill
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -149,6 +149,26 @@ hermes-chat:      ## interactive Hermes Agent chat in the terminal through the g
 
 hermes-ui:        ## Hermes Agent's own web dashboard + chat on :9119, pinned to the gateway (alternative UI)
 	scripts/hermes_ui.sh
+
+release-key:      ## make the Ed25519 operator key that signs releases (var/keys, mode 0600; never committed)
+	$(PY) scripts/release.py key
+
+release:          ## sign a release manifest of this clean checkout: var/releases/<id>/manifest.json (§J)
+	$(PY) scripts/release.py create
+
+verify-release:   ## check a release's signature, id, files, model files and snapshots: make verify-release RELEASE=<id>
+	$(PY) scripts/release.py verify $(RELEASE)
+
+deploy:           ## roll back or forward: verify RELEASE=<id>, check it out in var/releases/<id>/tree; restart only with APPLY=1
+	$(PY) scripts/release.py deploy $(RELEASE) $(if $(APPLY),--apply,)
+
+# The database scripts/up.sh gives the gateway (its SH_DB_PATH).
+BACKUP_DB ?= var/dev.db
+backup:           ## encrypted backup of the gateway's content-free database into var/backups (newest 14 kept; §K)
+	$(PY) scripts/backup.py backup --db "$(BACKUP_DB)"
+
+restore-drill:    ## restore the newest backup into a temp folder, check integrity, counts and the audit chain; log in results/
+	$(PY) scripts/backup.py drill
 
 diagrams:         ## render docs/diagrams/*.mmd to SVG and PNG (needs mermaid-cli)
 	for n in components state-machine sequence; do \

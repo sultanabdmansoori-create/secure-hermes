@@ -55,7 +55,7 @@ from .metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
 from .metrics import Metrics
 from .offline import OfflineCloud, OfflineLocal
 from .policy import Decision, Policy, PolicySigners
-from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_older_than
+from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_hermes_sessions, purge_older_than, purge_webui_chats
 from .sanitizer.dictionary import Allowlist, Dictionary
 from .sanitizer.ner import DisabledNer, GlinerDetector
 from .sanitizer.pipeline import Sanitizer
@@ -735,12 +735,15 @@ async def _collect(turn: PreparedTurn, first, events) -> dict:
 
 def purge_once(gw: Gateway) -> dict[str, int]:
     """One round of the retention jobs (NFR7): vaults and uploads after 24 h, request metadata
-    after 30 days, Hermes's workspace files after 30 days without change."""
+    after 30 days, Hermes's workspace files after 30 days without change, Hermes sessions and
+    Open WebUI chats after 30 days without activity."""
     counts = {
         "vaults": gw.vaults.purge_expired(),
         "requests": gw.audit.purge(),
         "uploads": purge_older_than(gw.settings.uploads_dir, UPLOADS_TTL_S),
         "workspace": purge_older_than(gw.settings.workspace_dir, WORKSPACE_TTL_S),
+        "hermes_sessions": purge_hermes_sessions(gw.settings.hermes_state_db, gw.settings.hermes_history_ttl_s),
+        "webui_chats": purge_webui_chats(gw.settings.webui_db, gw.settings.webui_chat_ttl_s),
     }
     gw.prune_sent()
     if any(counts.values()):
