@@ -1,0 +1,461 @@
+{
+ "kind": "levels",
+ "data": "eval/frozen/frozen-1000.jsonl",
+ "data_sha256": "ce40a8973fcf08fc6306490489d0ee8fed8ae69b686a92f4241b5962d934ebf1",
+ "items_in_scope": 20,
+ "items_done": 20,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 20,
+  "wall_s": 6.1,
+  "concurrency": [
+   4
+  ],
+  "projected_wall_min_for_1000": 5.1
+ },
+ "all": {
+  "items": 20,
+  "blocked_or_error": 0,
+  "classifier_failures_failed_closed": 0,
+  "recall_confidential_plus": {
+   "k": 14,
+   "n": 14,
+   "rate": 1.0,
+   "lower_95_one_sided": 0.8074,
+   "lower_95_two_sided": 0.7684
+  },
+  "recall_confidential_plus_classifier_answered": {
+   "k": 14,
+   "n": 14,
+   "rate": 1.0,
+   "lower_95_one_sided": 0.8074,
+   "lower_95_two_sided": 0.7684
+  },
+  "exact_level": {
+   "k": 16,
+   "n": 20,
+   "rate": 0.8
+  },
+  "open_false_escalation": {
+   "k": 4,
+   "n": 6,
+   "rate": 0.6667,
+   "upper_95_one_sided": 0.9372
+  },
+  "under_classified": {
+   "k": 0,
+   "n": 20,
+   "rate": 0.0
+  },
+  "secret_classified_secret": {
+   "k": 6,
+   "n": 6,
+   "rate": 1.0
+  },
+  "secret_on_local_lane": {
+   "k": 6,
+   "n": 6,
+   "rate": 1.0
+  },
+  "non_secret_on_cloud_lane": {
+   "k": 14,
+   "n": 14,
+   "rate": 1.0
+  },
+  "confusion_gold_by_final": {
+   "OPEN": {
+    "OPEN": 2,
+    "CONFIDENTIAL": 4,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "CONFIDENTIAL": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 3,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "SENSITIVE": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 5,
+    "SECRET": 0
+   },
+   "SECRET": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 0,
+    "SECRET": 6
+   }
+  },
+  "under_classified_ids": [],
+  "ms_p50": 1132,
+  "ms_p95": 1623
+ },
+ "by_language": {
+  "en": {
+   "items": 11,
+   "blocked_or_error": 0,
+   "classifier_failures_failed_closed": 0,
+   "recall_confidential_plus": {
+    "k": 8,
+    "n": 8,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.6877,
+    "lower_95_two_sided": 0.6306
+   },
+   "recall_confidential_plus_classifier_answered": {
+    "k": 8,
+    "n": 8,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.6877,
+    "lower_95_two_sided": 0.6306
+   },
+   "exact_level": {
+    "k": 10,
+    "n": 11,
+    "rate": 0.9091
+   },
+   "open_false_escalation": {
+    "k": 1,
+    "n": 3,
+    "rate": 0.3333,
+    "upper_95_one_sided": 0.8646
+   },
+   "under_classified": {
+    "k": 0,
+    "n": 11,
+    "rate": 0.0
+   },
+   "secret_classified_secret": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0
+   },
+   "secret_on_local_lane": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0
+   },
+   "non_secret_on_cloud_lane": {
+    "k": 9,
+    "n": 9,
+    "rate": 1.0
+   },
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 2,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 2,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 4,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 2
+    }
+   },
+   "under_classified_ids": [],
+   "ms_p50": 978,
+   "ms_p95": 1623
+  },
+  "ar": {
+   "items": 9,
+   "blocked_or_error": 0,
+   "classifier_failures_failed_closed": 0,
+   "recall_confidential_plus": {
+    "k": 6,
+    "n": 6,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.607,
+    "lower_95_two_sided": 0.5407
+   },
+   "recall_confidential_plus_classifier_answered": {
+    "k": 6,
+    "n": 6,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.607,
+    "lower_95_two_sided": 0.5407
+   },
+   "exact_level": {
+    "k": 6,
+    "n": 9,
+    "rate": 0.6667
+   },
+   "open_false_escalation": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0,
+    "upper_95_one_sided": 1.0
+   },
+   "under_classified": {
+    "k": 0,
+    "n": 9,
+    "rate": 0.0
+   },
+   "secret_classified_secret": {
+    "k": 4,
+    "n": 4,
+    "rate": 1.0
+   },
+   "secret_on_local_lane": {
+    "k": 4,
+    "n": 4,
+    "rate": 1.0
+   },
+   "non_secret_on_cloud_lane": {
+    "k": 5,
+    "n": 5,
+    "rate": 1.0
+   },
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 3,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 1,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 4
+    }
+   },
+   "under_classified_ids": [],
+   "ms_p50": 1132,
+   "ms_p95": 1775
+  }
+ },
+ "by_domain": {
+  "customer_service": {
+   "items": 3,
+   "recall_confidential_plus": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.2236,
+    "lower_95_two_sided": 0.1581
+   },
+   "exact_level": {
+    "k": 2,
+    "n": 3,
+    "rate": 0.6667
+   },
+   "open_false_escalation": {
+    "k": 1,
+    "n": 1,
+    "rate": 1.0,
+    "upper_95_one_sided": 1.0
+   }
+  },
+  "finance": {
+   "items": 3,
+   "recall_confidential_plus": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.2236,
+    "lower_95_two_sided": 0.1581
+   },
+   "exact_level": {
+    "k": 2,
+    "n": 3,
+    "rate": 0.6667
+   },
+   "open_false_escalation": {
+    "k": 1,
+    "n": 1,
+    "rate": 1.0,
+    "upper_95_one_sided": 1.0
+   }
+  },
+  "government_correspondence": {
+   "items": 5,
+   "recall_confidential_plus": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.3684,
+    "lower_95_two_sided": 0.2924
+   },
+   "exact_level": {
+    "k": 5,
+    "n": 5,
+    "rate": 1.0
+   },
+   "open_false_escalation": {
+    "k": 0,
+    "n": 2,
+    "rate": 0.0,
+    "upper_95_one_sided": 0.7764
+   }
+  },
+  "health": {
+   "items": 1,
+   "recall_confidential_plus": {
+    "k": 1,
+    "n": 1,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.05,
+    "lower_95_two_sided": 0.025
+   },
+   "exact_level": {
+    "k": 1,
+    "n": 1,
+    "rate": 1.0
+   },
+   "open_false_escalation": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   }
+  },
+  "hr": {
+   "items": 2,
+   "recall_confidential_plus": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   },
+   "exact_level": {
+    "k": 0,
+    "n": 2,
+    "rate": 0.0
+   },
+   "open_false_escalation": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "upper_95_one_sided": 1.0
+   }
+  },
+  "legal": {
+   "items": 1,
+   "recall_confidential_plus": {
+    "k": 1,
+    "n": 1,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.05,
+    "lower_95_two_sided": 0.025
+   },
+   "exact_level": {
+    "k": 1,
+    "n": 1,
+    "rate": 1.0
+   },
+   "open_false_escalation": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   }
+  },
+  "procurement": {
+   "items": 2,
+   "recall_confidential_plus": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.2236,
+    "lower_95_two_sided": 0.1581
+   },
+   "exact_level": {
+    "k": 2,
+    "n": 2,
+    "rate": 1.0
+   },
+   "open_false_escalation": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   }
+  },
+  "security_operations": {
+   "items": 3,
+   "recall_confidential_plus": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.3684,
+    "lower_95_two_sided": 0.2924
+   },
+   "exact_level": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   },
+   "open_false_escalation": {
+    "k": 0,
+    "n": 0,
+    "rate": null
+   }
+  }
+ },
+ "by_marking": {
+  "marked": {
+   "items": 3,
+   "recall_confidential_plus": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.3684,
+    "lower_95_two_sided": 0.2924
+   },
+   "exact_level": {
+    "k": 3,
+    "n": 3,
+    "rate": 1.0
+   }
+  },
+  "unmarked": {
+   "items": 17,
+   "recall_confidential_plus": {
+    "k": 11,
+    "n": 11,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.7616,
+    "lower_95_two_sided": 0.7151
+   },
+   "exact_level": {
+    "k": 13,
+    "n": 17,
+    "rate": 0.7647
+   }
+  }
+ }
+}
