@@ -114,6 +114,14 @@ class Settings:
     hermes_history_ttl_s: int = 30 * 86_400
     webui_db: Path | None = None
     webui_chat_ttl_s: int = 30 * 86_400
+    # sh-docs: SH_DOC_ISOLATION=off parses attachments in the gateway process instead of an isolated
+    # worker (secure_hermes.attachments.isolation); SH_DOC_PARSE_TIMEOUT_S caps one document;
+    # SH_CLAMD_URL (unix:///path or tcp://host:port) scans every upload with ClamAV first, failing
+    # closed; SH_DOC_JOBS_DB is the asynchronous upload queue (default: next to the audit DB).
+    doc_isolation: bool = True
+    doc_parse_timeout_s: float = 120.0
+    clamd_url: str | None = None
+    doc_jobs_path: Path | None = None
 
 
 def _offline() -> bool:
@@ -221,6 +229,10 @@ def load_settings(env_file: Path | None = None) -> Settings:
         hermes_history_ttl_s=int(os.environ.get("SH_HERMES_HISTORY_TTL_S", str(30 * 86_400))),
         webui_db=_optional_path("SH_WEBUI_DB", REPO_ROOT / "var" / "webui" / "webui.db"),
         webui_chat_ttl_s=int(os.environ.get("SH_WEBUI_CHAT_TTL_S", str(30 * 86_400))),
+        doc_isolation=os.environ.get("SH_DOC_ISOLATION", "on").strip().lower() not in {"0", "off", "false", "no"},
+        doc_parse_timeout_s=float(os.environ.get("SH_DOC_PARSE_TIMEOUT_S", "120")),
+        clamd_url=os.environ.get("SH_CLAMD_URL", "").strip() or None,
+        doc_jobs_path=Path(os.environ["SH_DOC_JOBS_DB"]) if os.environ.get("SH_DOC_JOBS_DB") else None,
     )
 
 

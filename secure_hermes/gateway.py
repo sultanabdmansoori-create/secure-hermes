@@ -194,7 +194,9 @@ class Gateway:
         # which is off the machine too (local OCR instead).
         self.device = device
         self._device_documents = (
-            DocumentService(documents.policy, ImageReader(_no_vision, "none"), documents.transcriber)
+            DocumentService(
+                documents.policy, ImageReader(_no_vision, "none"), documents.transcriber, runtime=documents.runtime
+            )
             if documents is not None and device is not None
             else None
         )

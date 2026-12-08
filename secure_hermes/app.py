@@ -3,7 +3,9 @@
 POST /v1/chat/completions        streamed (SSE) or not; Bearer key; session from X-SH-Session,
                                  ?sh_session= or /s/<id>/v1 (ADR-13, ADR-24)
 GET  /v1/models                  the single model id Hermes sees
-POST /v1/documents               read uploaded files into labelled text, locally (sh-docs, I2)
+POST /v1/documents               read uploaded files into labelled text, locally (sh-docs, I2);
+                                 ?mode=async: queue one file, 202 {doc_id, job_id}
+GET  /v1/documents/<doc_id>      status and result of a queued file (secure_hermes.attachments.upload)
 GET  /admin/sessions/<id>/requests   content-free receipts of the caller's own session
 GET  /admin/sessions/<id>/thinking   the model's reasoning for the caller's own session, restored
 POST /admin/kill-switch/reset    re-enable egress after a tripped kill switch (operator key only)
@@ -39,7 +41,10 @@ from starlette.types import Receive, Scope, Send
 
 from . import __version__
 from .admission import Admission, AdmissionRefused, Ticket
+from .attachments import runtime as docs_runtime
+from .attachments import upload as doc_upload
 from .attachments.convert import Transcriber
+from .attachments.jobs import DocumentJobs
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
 from .attachments.vision import ImageReader
@@ -112,7 +117,12 @@ def build_gateway(settings: Settings) -> Gateway:
             reader = ImageReader(device.vision_complete, device.model_name)
         else:
             reader = ImageReader(core42.complete, settings.local_vision_deployment)
-    documents = DocumentService(policy, reader, Transcriber(settings.transcription_model))
+    documents = DocumentService(
+        policy,
+        reader,
+        Transcriber(settings.transcription_model),
+        runtime=docs_runtime.configure(settings.doc_isolation, settings.clamd_url, settings.doc_parse_timeout_s),
+    )
     gateway = Gateway(
         settings,
         policy,
@@ -179,6 +189,9 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             for _, code in recovered:
                 gw.metrics.inc("sh_requests_recovered_total", stage=code.removeprefix("interrupted_"))
         purge = asyncio.create_task(_purge_loop(gw))
+        jobs_db = gw.settings.doc_jobs_path or gw.settings.db_path.with_name("documents.db")
+        app.state.doc_jobs = DocumentJobs(jobs_db, lambda: gw.documents, job_timeout_s=gw.settings.doc_parse_timeout_s)
+        app.state.doc_jobs.start()  # the asynchronous upload's workers (I2)
         if gw.settings.offline:
             log.warning("OFFLINE MODE (SH_OFFLINE=1): Core42 and Azure Foundry are simulated; answers are not real")
         if gw.device is not None:
@@ -190,6 +203,7 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             yield
         finally:
             purge.cancel()
+            await app.state.doc_jobs.close()
             await gw.egress.aclose()
             await gw.local.aclose()
             if gw.device is not None:
@@ -301,6 +315,8 @@ def _health_routes(app: FastAPI, access: _Access) -> None:
             # Informational: when it is down only Sovereign turns are refused (503), so the gateway
             # stays ready for everything else.
             checks["device_model"] = await g.device.health()
+        if g.documents is not None:  # informational too: parse isolation mode, malware scanner on/off/down
+            checks["documents"] = await g.documents.runtime.readiness()
         mode = "offline-simulated" if g.settings.offline else "live"
         try:
             doc = g.policy.current()
@@ -401,9 +417,16 @@ def _document_routes(app: FastAPI, access: _Access) -> None:
             raise GatewayError(503, "SH_DOCS_DISABLED", "the document service is not configured")
         ticket = await access.admit("documents", owner)  # before the upload is read: a 50 MB body is work
         try:
+            if doc_upload.wants_async(request):
+                return await doc_upload.submit(request, request.app.state.doc_jobs, owner, service.limits().max_bytes)
             return await _read_documents(request, service)
         finally:
             ticket.release()
+
+    @app.get("/v1/documents/{doc_id}")
+    async def document_status(doc_id: str, request: Request):
+        """A queued document's status, and its text once read (asynchronous I2); the caller's own only."""
+        return await doc_upload.status(request.app.state.doc_jobs, access.client_owner(request), doc_id)
 
 
 async def _read_documents(request: Request, service: DocumentService) -> dict:
