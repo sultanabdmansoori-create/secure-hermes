@@ -90,6 +90,23 @@ async def test_a_retry_after_a_failed_stream_is_linked_and_identical(client, gat
     assert json.dumps(egress.calls[0]["messages"]) == json.dumps(egress.calls[1]["messages"])
 
 
+async def test_a_retry_without_a_turn_header_is_linked_by_its_messages(client, gateway, fakes):
+    """Hermes sends no X-SH-Turn: its retry of a failed call (same messages) is still linked."""
+    _, _, egress = fakes
+    egress.script = [TextDelta("Partial "), TextDelta("answer"), Finished("stop", 1, 1)]
+    egress.error_after_first = ProviderError("reset", code="stream_error")
+    async with client.stream("POST", "/v1/chat/completions", json=chat(MEMO, stream=True), headers=headers()) as r:
+        first = r.headers["x-sh-request-id"]
+        assert "stream_error" in "".join([ln async for ln in r.aiter_lines()])
+    egress.error_after_first = None
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    log = events(gateway.audit, r.headers["x-sh-request-id"])
+    assert any(a == "request.resumed" and d["from"] == first for a, _, d in log)
+    assert ("request.payload_compared", r.headers["x-sh-request-id"], {"identical": True}) in log
+    other = await client.post("/v1/chat/completions", json=chat(MEMO + " And the runner-up?"), headers=headers())
+    assert not any(a == "request.resumed" for a, _, _ in events(gateway.audit, other.headers["x-sh-request-id"]))
+
+
 async def test_a_turn_without_a_turn_id_or_with_a_new_one_is_not_linked(client, gateway):
     for h in (headers(), {**headers(), "X-SH-Turn": "fresh"}):
         r = await client.post("/v1/chat/completions", json=chat("What is the capital of France?"), headers=h)

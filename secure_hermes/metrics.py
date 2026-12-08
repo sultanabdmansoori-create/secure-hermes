@@ -75,6 +75,7 @@ FAMILIES: dict[str, tuple[str, str]] = {
         "counter",
         "Cloud answers in which the restorer withheld at least one unknown or foreign token.",
     ),
+    "sh_backup_failures_total": ("counter", "Periodic encrypted backups of the audit database that failed."),
     "sh_requests_recovered_total": (
         "counter",
         "Requests a crash or kill left unfinished, ended as CRASHED at start-up, by stage"
@@ -103,7 +104,12 @@ class Metrics:
         }
         # Series with a known vocabulary exist from the start at 0, so increase() and alerts see the
         # first event (a series that appears at 1 has no earlier sample to increase from).
-        for name in ("sh_in_flight", "sh_kill_switch_trips_total", "sh_cloud_cost_usd_total"):
+        for name in (
+            "sh_in_flight",
+            "sh_kill_switch_trips_total",
+            "sh_cloud_cost_usd_total",
+            "sh_backup_failures_total",
+        ):
             self._values[name][()] = 0.0
         for direction in ("input", "output", "cached_input"):
             self._values["sh_cloud_tokens_total"][_key({"direction": direction})] = 0.0

@@ -298,3 +298,33 @@ def test_purge_round_covers_history_and_audits_counts_only(gateway, hermes, webu
         "SELECT detail FROM audit_event WHERE action = 'retention.purge' ORDER BY event_id DESC"
     ).fetchone()[0]
     assert json.loads(detail) == counts and "memo" not in detail and "api-old" not in detail
+
+
+def test_the_purge_round_makes_the_nightly_backup_next_to_the_database(gateway):
+    from dataclasses import replace
+
+    from secure_hermes.backup import backups, open_backup
+
+    gateway.settings = replace(gateway.settings, backup_every_s=86_400)
+    first = purge_once(gateway)
+    out = gateway.settings.db_path.parent / "backups"
+    assert first["backup"] == 1 and len(backups(out)) == 1
+    assert purge_once(gateway)["backup"] == 0  # the newest is less than a day old
+    key = (gateway.settings.db_path.parent / "keys" / "backup.key").read_bytes()
+    header, data = open_backup(backups(out)[0], key)
+    assert data.startswith(b"SQLite format 3") and header["sha256"]
+
+
+def test_a_failed_backup_is_counted_and_never_stops_the_purge(gateway, monkeypatch):
+    from dataclasses import replace
+
+    import secure_hermes.app as app_mod
+
+    def broken(*_a, **_k):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(app_mod, "periodic_backup", broken)
+    gateway.settings = replace(gateway.settings, backup_every_s=86_400)
+    counts = purge_once(gateway)
+    assert "backup" not in counts and "vaults" in counts
+    assert gateway.metrics._values["sh_backup_failures_total"][()] == 1

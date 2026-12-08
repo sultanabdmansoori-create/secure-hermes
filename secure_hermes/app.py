@@ -50,6 +50,7 @@ from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
 from .attachments.vision import ImageReader
 from .audit import REVIEW_VERDICTS, AuditStore
+from .backup import periodic_backup
 from .config import Settings, load_settings
 from .device_model import DeviceLocalModel, DeviceModel
 from .egress import CloudEgress
@@ -777,6 +778,18 @@ def purge_once(gw: Gateway) -> dict[str, int]:
         "hermes_sessions": purge_hermes_sessions(gw.settings.hermes_state_db, gw.settings.hermes_history_ttl_s),
         "webui_chats": purge_webui_chats(gw.settings.webui_db, gw.settings.webui_chat_ttl_s),
     }
+    if gw.settings.backup_every_s > 0 and str(gw.settings.db_path) != ":memory:":
+        # The nightly encrypted backup (§K), next to the database: var/backups with the key in
+        # var/keys for the default var/dev.db, as make backup. A failure never stops the purge.
+        db = gw.settings.db_path
+        try:
+            made = periodic_backup(
+                db, gw.settings.backup_every_s, db.parent / "backups", db.parent / "keys" / "backup.key"
+            )
+            counts["backup"] = int(made is not None)
+        except Exception as exc:  # noqa: BLE001
+            log.error("periodic backup failed: %s", type(exc).__name__)
+            gw.metrics.inc("sh_backup_failures_total")
     gw.prune_sent()
     if any(counts.values()):
         log.info("retention purge: %s", counts)

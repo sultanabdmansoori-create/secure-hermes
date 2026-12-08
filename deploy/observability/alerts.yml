@@ -133,7 +133,14 @@ groups:
         labels: {severity: info}
         annotations:
           summary: The gateway restarted with requests in flight and ended them as CRASHED
-          response: Check why the gateway stopped; retries with the same turn id are linked in the audit log
+          response: Check why the gateway stopped; a client's retry of the same call is linked in the audit log
+
+      - alert: ShBackupFailing
+        expr: increase(sh_backup_failures_total[1h]) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: The nightly encrypted backup of the audit database failed
+          response: Check var/backups and the backup key (var/keys); run make backup and make restore-drill by hand
 
       - alert: ShTelemetryScrapeDown
         # Telemetry loss raises an alert, never blocks traffic.

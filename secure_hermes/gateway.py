@@ -161,6 +161,12 @@ class PreparedTurn:
     started: float = field(default_factory=time.perf_counter)
 
 
+def retry_key(messages) -> str:
+    """The turn id of a call that names none: a digest of its exact message list (content-free)."""
+    text = json.dumps(messages if isinstance(messages, list) else [], sort_keys=True, ensure_ascii=False, default=str)
+    return "auto:" + hashlib.sha256(text.encode()).hexdigest()[:32]
+
+
 def payload_digest(outbound: list[dict], tools: list[dict] | None) -> str:
     """SHA-256 of exactly what is cleared to leave (masked messages and tools), for the checkpoint."""
     body = json.dumps({"messages": outbound, "tools": tools or []}, sort_keys=True, ensure_ascii=False)
@@ -255,6 +261,9 @@ class Gateway:
         """
         request_id = new_request_id()
         doc = self.policy.current()
+        # Without an X-SH-Turn header (Hermes and the portal send none), a call is identified by its
+        # exact messages: a client's retry of a failed or interrupted call sends the same ones.
+        turn_id = turn_id or retry_key(body.get("messages"))
         tools = _validate_tools(body.get("tools"), request_id)
         max_tokens = _max_tokens(body, doc.max_output_tokens)
         current_request.set(request_id)
