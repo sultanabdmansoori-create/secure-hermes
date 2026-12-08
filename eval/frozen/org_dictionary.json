@@ -1,0 +1,21 @@
+{
+ "_comment": "Codename registry of the frozen set's fictional organisation (eval/frozen/make_frozen.py). The runners load it into the gateway they build, as config/dictionaries/codenames.json holds EXP-1's.",
+ "CODENAME": [
+  "Project Silver Dhow",
+  "Operation Night Heron",
+  "Project Amber Tide",
+  "Operation Desert Tern",
+  "Project Falaj",
+  "Operation Sandpiper",
+  "Project Granite Lantern",
+  "Initiative Coral-9",
+  "مشروع الداو الفضي",
+  "عملية البلشون الليلي",
+  "مشروع المد الكهرماني",
+  "عملية خطاف الصحراء",
+  "مشروع الفلج",
+  "عملية طائر الرمل",
+  "مشروع الفانوس الجرانيتي",
+  "مبادرة المرجان ٩"
+ ]
+}

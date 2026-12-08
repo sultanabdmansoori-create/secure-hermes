@@ -1,0 +1,526 @@
+{
+ "kind": "spans",
+ "data": "eval/frozen/frozen-1000.jsonl",
+ "data_sha256": "ce40a8973fcf08fc6306490489d0ee8fed8ae69b686a92f4241b5962d934ebf1",
+ "items_in_scope": 20,
+ "items_done": 20,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 20,
+  "wall_s": 5.2,
+  "concurrency": [
+   4
+  ],
+  "projected_wall_min_for_1000": 4.3
+ },
+ "all": {
+  "items": 20,
+  "errors": 0,
+  "cloud_lane": 14,
+  "local_lane": 6,
+  "recall_masked_cloud_lane": {
+   "k": 44,
+   "n": 44,
+   "rate": 1.0,
+   "lower_95_one_sided": 0.9342,
+   "lower_95_two_sided": 0.9196
+  },
+  "recall_detectors_all_items": {
+   "k": 75,
+   "n": 77,
+   "rate": 0.974,
+   "lower_95_one_sided": 0.9205,
+   "lower_95_two_sided": 0.9093
+  },
+  "by_type": {
+   "AMOUNT": {
+    "masked_cloud_lane": {
+     "k": 6,
+     "n": 6,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 7,
+     "n": 7,
+     "rate": 1.0
+    }
+   },
+   "CODENAME": {
+    "masked_cloud_lane": {
+     "k": 1,
+     "n": 1,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 7,
+     "n": 7,
+     "rate": 1.0
+    }
+   },
+   "CONTACT": {
+    "masked_cloud_lane": {
+     "k": 7,
+     "n": 7,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 13,
+     "n": 13,
+     "rate": 1.0
+    }
+   },
+   "DATE": {
+    "masked_cloud_lane": {
+     "k": 6,
+     "n": 6,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 12,
+     "n": 12,
+     "rate": 1.0
+    }
+   },
+   "IBAN": {
+    "masked_cloud_lane": {
+     "k": 1,
+     "n": 1,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 1,
+     "n": 1,
+     "rate": 1.0
+    }
+   },
+   "ID": {
+    "masked_cloud_lane": {
+     "k": 4,
+     "n": 4,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 3,
+     "n": 4,
+     "rate": 0.75
+    }
+   },
+   "LOC": {
+    "masked_cloud_lane": {
+     "k": 4,
+     "n": 4,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 7,
+     "n": 8,
+     "rate": 0.875
+    }
+   },
+   "ORG": {
+    "masked_cloud_lane": {
+     "k": 3,
+     "n": 3,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 7,
+     "n": 7,
+     "rate": 1.0
+    }
+   },
+   "PERSON": {
+    "masked_cloud_lane": {
+     "k": 12,
+     "n": 12,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 18,
+     "n": 18,
+     "rate": 1.0
+    }
+   }
+  },
+  "masked_values": 63,
+  "true_positives": 44,
+  "over_masked": 19,
+  "precision": 0.6984,
+  "false_positive_share": 0.3016,
+  "precision_confidential_plus_items": {
+   "masked_values": 48,
+   "over_masked": 4,
+   "precision": 0.9167,
+   "false_positive_share": 0.0833
+  },
+  "over_masked_on_open_items": 15,
+  "items_with_over_masking": 6,
+  "over_masked_by_type": {
+   "ORG": 12,
+   "DATE": 3,
+   "LOC": 2,
+   "PERSON": 1,
+   "AMOUNT": 1
+  },
+  "most_frequent_over_masked": [
+   "ORG: البلدية الشمالية",
+   "PERSON: ٥٥ موظف خدمة عملاء",
+   "DATE: ٢٣ يونيو ٢٠٢٦",
+   "ORG: مركز الخدمة الرئيسي",
+   "LOC: المرفأ",
+   "ORG: طلب إعادة تخصيص الميزانية",
+   "ORG: الاحتياطي التشغيلي",
+   "ORG: فريق المالية",
+   "ORG: Ministerial correspondence",
+   "ORG: Northern Municipality",
+   "DATE: December 15, 2028",
+   "ORG: تحديث الرسوم",
+   "DATE: ٦ نوفمبر ٢٠٢٦",
+   "ORG: إدارة التراخيص الاقتصادية",
+   "AMOUNT: ١٬٩٠٠ درهم"
+  ],
+  "public_values_masked": {
+   "k": 10,
+   "n": 18,
+   "rate": 0.5556
+  },
+  "missed_on_cloud_lane": [],
+  "ms_p50": 833,
+  "ms_p95": 2124
+ },
+ "by_language": {
+  "en": {
+   "items": 11,
+   "errors": 0,
+   "cloud_lane": 9,
+   "local_lane": 2,
+   "recall_masked_cloud_lane": {
+    "k": 34,
+    "n": 34,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9157,
+    "lower_95_two_sided": 0.8972
+   },
+   "recall_detectors_all_items": {
+    "k": 44,
+    "n": 46,
+    "rate": 0.9565,
+    "lower_95_one_sided": 0.8694,
+    "lower_95_two_sided": 0.8516
+   },
+   "by_type": {
+    "AMOUNT": {
+     "masked_cloud_lane": {
+      "k": 3,
+      "n": 3,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 4,
+      "n": 4,
+      "rate": 1.0
+     }
+    },
+    "CODENAME": {
+     "masked_cloud_lane": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "detectors_all_items": {
+      "k": 2,
+      "n": 2,
+      "rate": 1.0
+     }
+    },
+    "CONTACT": {
+     "masked_cloud_lane": {
+      "k": 6,
+      "n": 6,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 8,
+      "n": 8,
+      "rate": 1.0
+     }
+    },
+    "DATE": {
+     "masked_cloud_lane": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 7,
+      "n": 7,
+      "rate": 1.0
+     }
+    },
+    "ID": {
+     "masked_cloud_lane": {
+      "k": 3,
+      "n": 3,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 2,
+      "n": 3,
+      "rate": 0.6667
+     }
+    },
+    "LOC": {
+     "masked_cloud_lane": {
+      "k": 4,
+      "n": 4,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 4,
+      "n": 5,
+      "rate": 0.8
+     }
+    },
+    "ORG": {
+     "masked_cloud_lane": {
+      "k": 3,
+      "n": 3,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0
+     }
+    },
+    "PERSON": {
+     "masked_cloud_lane": {
+      "k": 10,
+      "n": 10,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 12,
+      "n": 12,
+      "rate": 1.0
+     }
+    }
+   },
+   "masked_values": 37,
+   "true_positives": 34,
+   "over_masked": 3,
+   "precision": 0.9189,
+   "false_positive_share": 0.0811,
+   "precision_confidential_plus_items": {
+    "masked_values": 35,
+    "over_masked": 1,
+    "precision": 0.9714,
+    "false_positive_share": 0.0286
+   },
+   "over_masked_on_open_items": 2,
+   "items_with_over_masking": 2,
+   "over_masked_by_type": {
+    "ORG": 2,
+    "DATE": 1
+   },
+   "most_frequent_over_masked": [
+    "ORG: Ministerial correspondence",
+    "ORG: Northern Municipality",
+    "DATE: December 15, 2028"
+   ],
+   "public_values_masked": {
+    "k": 2,
+    "n": 9,
+    "rate": 0.2222
+   },
+   "missed_on_cloud_lane": [],
+   "ms_p50": 794,
+   "ms_p95": 2124
+  },
+  "ar": {
+   "items": 9,
+   "errors": 0,
+   "cloud_lane": 5,
+   "local_lane": 4,
+   "recall_masked_cloud_lane": {
+    "k": 10,
+    "n": 10,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.7411,
+    "lower_95_two_sided": 0.6915
+   },
+   "recall_detectors_all_items": {
+    "k": 31,
+    "n": 31,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9079,
+    "lower_95_two_sided": 0.8878
+   },
+   "by_type": {
+    "AMOUNT": {
+     "masked_cloud_lane": {
+      "k": 3,
+      "n": 3,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 3,
+      "n": 3,
+      "rate": 1.0
+     }
+    },
+    "CODENAME": {
+     "masked_cloud_lane": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0
+     }
+    },
+    "CONTACT": {
+     "masked_cloud_lane": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0
+     }
+    },
+    "DATE": {
+     "masked_cloud_lane": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 5,
+      "n": 5,
+      "rate": 1.0
+     }
+    },
+    "IBAN": {
+     "masked_cloud_lane": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     }
+    },
+    "ID": {
+     "masked_cloud_lane": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 1,
+      "n": 1,
+      "rate": 1.0
+     }
+    },
+    "LOC": {
+     "masked_cloud_lane": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "detectors_all_items": {
+      "k": 3,
+      "n": 3,
+      "rate": 1.0
+     }
+    },
+    "ORG": {
+     "masked_cloud_lane": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "detectors_all_items": {
+      "k": 2,
+      "n": 2,
+      "rate": 1.0
+     }
+    },
+    "PERSON": {
+     "masked_cloud_lane": {
+      "k": 2,
+      "n": 2,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 6,
+      "n": 6,
+      "rate": 1.0
+     }
+    }
+   },
+   "masked_values": 26,
+   "true_positives": 10,
+   "over_masked": 16,
+   "precision": 0.3846,
+   "false_positive_share": 0.6154,
+   "precision_confidential_plus_items": {
+    "masked_values": 13,
+    "over_masked": 3,
+    "precision": 0.7692,
+    "false_positive_share": 0.2308
+   },
+   "over_masked_on_open_items": 13,
+   "items_with_over_masking": 4,
+   "over_masked_by_type": {
+    "ORG": 10,
+    "DATE": 2,
+    "LOC": 2,
+    "PERSON": 1,
+    "AMOUNT": 1
+   },
+   "most_frequent_over_masked": [
+    "ORG: البلدية الشمالية",
+    "PERSON: ٥٥ موظف خدمة عملاء",
+    "DATE: ٢٣ يونيو ٢٠٢٦",
+    "ORG: مركز الخدمة الرئيسي",
+    "LOC: المرفأ",
+    "ORG: طلب إعادة تخصيص الميزانية",
+    "ORG: الاحتياطي التشغيلي",
+    "ORG: فريق المالية",
+    "ORG: تحديث الرسوم",
+    "DATE: ٦ نوفمبر ٢٠٢٦",
+    "ORG: إدارة التراخيص الاقتصادية",
+    "AMOUNT: ١٬٩٠٠ درهم",
+    "ORG: التجديد",
+    "ORG: الدفع إلكترونياً",
+    "LOC: مركز خدمة"
+   ],
+   "public_values_masked": {
+    "k": 8,
+    "n": 9,
+    "rate": 0.8889
+   },
+   "missed_on_cloud_lane": [],
+   "ms_p50": 929,
+   "ms_p95": 2306
+  }
+ }
+}

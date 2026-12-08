@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision policy-sign policy-verify obs-up obs-down obs-check load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
+.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision policy-sign policy-verify obs-up obs-down obs-check eval-frozen-levels eval-frozen-spans eval-frozen frozen-set load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -122,6 +122,18 @@ policy-sign:      ## two-person rule (ADR-37): sign config/policy.json as SIGNER
 
 policy-verify:    ## who signed config/policy.json (needs SH_POLICY_SIGNERS, an allowed-signers file)
 	$(PY) scripts/policy_verify.py
+
+frozen-set:       ## check that eval/frozen/frozen-1000.jsonl (1,000 held-out requests) matches its generator and manifest
+	$(PY) eval/frozen/make_frozen.py --check
+
+eval-frozen-levels: ## FR1 on the frozen set: the real classifier and policy; nothing to the cloud; resumable (ARGS="--out DIR")
+	$(PY) scripts/evaluate_frozen.py levels --concurrency 4 $(ARGS)
+
+eval-frozen-spans: ## G3 on the frozen set: masked gold spans per language and type, over-masking; nothing to the cloud; resumable
+	$(PY) scripts/evaluate_frozen.py spans --concurrency 4 $(ARGS)
+
+eval-frozen:      ## G2, G4, G5, NFR1, NFR2 on the frozen set: masked arm + unmasked baseline through the real gateway; resumable
+	$(PY) scripts/evaluate_frozen.py e2e --concurrency 4 $(ARGS)
 
 load:             ## NFR4 load test: 20 sessions, 1 req/s, 30 minutes (needs a running gateway)
 	$(PY) scripts/loadtest.py --sessions 20 --rate 1 --minutes 30 --pid $$(lsof -ti tcp:8787 -sTCP:LISTEN)
