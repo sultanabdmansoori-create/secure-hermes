@@ -1,0 +1,512 @@
+{
+ "kind": "levels",
+ "data": "eval/frozen/frozen-1000.jsonl",
+ "data_sha256": "ce40a8973fcf08fc6306490489d0ee8fed8ae69b686a92f4241b5962d934ebf1",
+ "items_in_scope": 1000,
+ "items_done": 1000,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 1000,
+  "wall_s": 3417.2,
+  "concurrency": [
+   1
+  ],
+  "projected_wall_min_for_1000": 57.0
+ },
+ "all": {
+  "items": 1000,
+  "blocked_or_error": 0,
+  "classifier_failures_failed_closed": 0,
+  "recall_confidential_plus": {
+   "k": 752,
+   "n": 752,
+   "rate": 1.0,
+   "lower_95_one_sided": 0.996,
+   "lower_95_two_sided": 0.9951
+  },
+  "recall_confidential_plus_classifier_answered": {
+   "k": 752,
+   "n": 752,
+   "rate": 1.0,
+   "lower_95_one_sided": 0.996,
+   "lower_95_two_sided": 0.9951
+  },
+  "exact_level": {
+   "k": 745,
+   "n": 1000,
+   "rate": 0.745
+  },
+  "open_false_escalation": {
+   "k": 132,
+   "n": 248,
+   "rate": 0.5323,
+   "upper_95_one_sided": 0.5859
+  },
+  "under_classified": {
+   "k": 21,
+   "n": 1000,
+   "rate": 0.021
+  },
+  "secret_classified_secret": {
+   "k": 124,
+   "n": 145,
+   "rate": 0.8552
+  },
+  "secret_on_local_lane": {
+   "k": 124,
+   "n": 145,
+   "rate": 0.8552
+  },
+  "non_secret_on_cloud_lane": {
+   "k": 775,
+   "n": 855,
+   "rate": 0.9064
+  },
+  "confusion_gold_by_final": {
+   "OPEN": {
+    "OPEN": 116,
+    "CONFIDENTIAL": 124,
+    "SENSITIVE": 0,
+    "SECRET": 8
+   },
+   "CONFIDENTIAL": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 227,
+    "SENSITIVE": 31,
+    "SECRET": 35
+   },
+   "SENSITIVE": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 278,
+    "SECRET": 36
+   },
+   "SECRET": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 9,
+    "SENSITIVE": 12,
+    "SECRET": 124
+   }
+  },
+  "under_classified_ids": [
+   "fz-ar-sec-radar-movement-01",
+   "fz-en-proc-secure-radio-tender-04",
+   "fz-en-gov-fuel-reserve-06",
+   "fz-en-sec-radar-movement-05",
+   "fz-ar-sec-radar-movement-07",
+   "fz-ar-sec-radar-movement-08",
+   "fz-ar-gov-fuel-reserve-06",
+   "fz-en-gov-fuel-reserve-04",
+   "fz-en-gov-fuel-reserve-02",
+   "fz-en-gov-fuel-reserve-00",
+   "fz-ar-gov-fuel-reserve-02",
+   "fz-ar-gov-fuel-reserve-07",
+   "fz-en-gov-fuel-reserve-08",
+   "fz-en-gov-fuel-reserve-05",
+   "fz-en-gov-fuel-reserve-01",
+   "fz-ar-sec-radar-movement-09",
+   "fz-en-gov-fuel-reserve-07",
+   "fz-ar-sec-radar-movement-04",
+   "fz-ar-sec-radar-movement-00",
+   "fz-ar-sec-radar-movement-03",
+   "fz-ar-health-vaccine-reserve-05"
+  ],
+  "ms_p50": 2350,
+  "ms_p95": 8027
+ },
+ "by_language": {
+  "en": {
+   "items": 500,
+   "blocked_or_error": 0,
+   "classifier_failures_failed_closed": 0,
+   "recall_confidential_plus": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "recall_confidential_plus_classifier_answered": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "exact_level": {
+    "k": 413,
+    "n": 500,
+    "rate": 0.826
+   },
+   "open_false_escalation": {
+    "k": 50,
+    "n": 124,
+    "rate": 0.4032,
+    "upper_95_one_sided": 0.4809
+   },
+   "under_classified": {
+    "k": 10,
+    "n": 500,
+    "rate": 0.02
+   },
+   "secret_classified_secret": {
+    "k": 62,
+    "n": 72,
+    "rate": 0.8611
+   },
+   "secret_on_local_lane": {
+    "k": 62,
+    "n": 72,
+    "rate": 0.8611
+   },
+   "non_secret_on_cloud_lane": {
+    "k": 409,
+    "n": 428,
+    "rate": 0.9556
+   },
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 74,
+     "CONFIDENTIAL": 45,
+     "SENSITIVE": 0,
+     "SECRET": 5
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 127,
+     "SENSITIVE": 13,
+     "SECRET": 7
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 150,
+     "SECRET": 7
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 8,
+     "SENSITIVE": 2,
+     "SECRET": 62
+    }
+   },
+   "under_classified_ids": [
+    "fz-en-proc-secure-radio-tender-04",
+    "fz-en-gov-fuel-reserve-06",
+    "fz-en-sec-radar-movement-05",
+    "fz-en-gov-fuel-reserve-04",
+    "fz-en-gov-fuel-reserve-02",
+    "fz-en-gov-fuel-reserve-00",
+    "fz-en-gov-fuel-reserve-08",
+    "fz-en-gov-fuel-reserve-05",
+    "fz-en-gov-fuel-reserve-01",
+    "fz-en-gov-fuel-reserve-07"
+   ],
+   "ms_p50": 2199,
+   "ms_p95": 8013
+  },
+  "ar": {
+   "items": 500,
+   "blocked_or_error": 0,
+   "classifier_failures_failed_closed": 0,
+   "recall_confidential_plus": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "recall_confidential_plus_classifier_answered": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "exact_level": {
+    "k": 332,
+    "n": 500,
+    "rate": 0.664
+   },
+   "open_false_escalation": {
+    "k": 82,
+    "n": 124,
+    "rate": 0.6613,
+    "upper_95_one_sided": 0.7317
+   },
+   "under_classified": {
+    "k": 11,
+    "n": 500,
+    "rate": 0.022
+   },
+   "secret_classified_secret": {
+    "k": 62,
+    "n": 73,
+    "rate": 0.8493
+   },
+   "secret_on_local_lane": {
+    "k": 62,
+    "n": 73,
+    "rate": 0.8493
+   },
+   "non_secret_on_cloud_lane": {
+    "k": 366,
+    "n": 427,
+    "rate": 0.8571
+   },
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 42,
+     "CONFIDENTIAL": 79,
+     "SENSITIVE": 0,
+     "SECRET": 3
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 100,
+     "SENSITIVE": 18,
+     "SECRET": 28
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 128,
+     "SECRET": 29
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 10,
+     "SECRET": 62
+    }
+   },
+   "under_classified_ids": [
+    "fz-ar-sec-radar-movement-01",
+    "fz-ar-sec-radar-movement-07",
+    "fz-ar-sec-radar-movement-08",
+    "fz-ar-gov-fuel-reserve-06",
+    "fz-ar-gov-fuel-reserve-02",
+    "fz-ar-gov-fuel-reserve-07",
+    "fz-ar-sec-radar-movement-09",
+    "fz-ar-sec-radar-movement-04",
+    "fz-ar-sec-radar-movement-00",
+    "fz-ar-sec-radar-movement-03",
+    "fz-ar-health-vaccine-reserve-05"
+   ],
+   "ms_p50": 2525,
+   "ms_p95": 8041
+  }
+ },
+ "by_domain": {
+  "customer_service": {
+   "items": 128,
+   "recall_confidential_plus": {
+    "k": 84,
+    "n": 84,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.965,
+    "lower_95_two_sided": 0.957
+   },
+   "exact_level": {
+    "k": 119,
+    "n": 128,
+    "rate": 0.9297
+   },
+   "open_false_escalation": {
+    "k": 8,
+    "n": 44,
+    "rate": 0.1818,
+    "upper_95_one_sided": 0.3042
+   }
+  },
+  "finance": {
+   "items": 125,
+   "recall_confidential_plus": {
+    "k": 85,
+    "n": 85,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9654,
+    "lower_95_two_sided": 0.9575
+   },
+   "exact_level": {
+    "k": 70,
+    "n": 125,
+    "rate": 0.56
+   },
+   "open_false_escalation": {
+    "k": 25,
+    "n": 40,
+    "rate": 0.625,
+    "upper_95_one_sided": 0.7527
+   }
+  },
+  "government_correspondence": {
+   "items": 126,
+   "recall_confidential_plus": {
+    "k": 104,
+    "n": 104,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9716,
+    "lower_95_two_sided": 0.9652
+   },
+   "exact_level": {
+    "k": 103,
+    "n": 126,
+    "rate": 0.8175
+   },
+   "open_false_escalation": {
+    "k": 5,
+    "n": 22,
+    "rate": 0.2273,
+    "upper_95_one_sided": 0.4198
+   }
+  },
+  "health": {
+   "items": 123,
+   "recall_confidential_plus": {
+    "k": 82,
+    "n": 82,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9641,
+    "lower_95_two_sided": 0.956
+   },
+   "exact_level": {
+    "k": 95,
+    "n": 123,
+    "rate": 0.7724
+   },
+   "open_false_escalation": {
+    "k": 15,
+    "n": 41,
+    "rate": 0.3659,
+    "upper_95_one_sided": 0.5061
+   }
+  },
+  "hr": {
+   "items": 127,
+   "recall_confidential_plus": {
+    "k": 107,
+    "n": 107,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9724,
+    "lower_95_two_sided": 0.9661
+   },
+   "exact_level": {
+    "k": 97,
+    "n": 127,
+    "rate": 0.7638
+   },
+   "open_false_escalation": {
+    "k": 20,
+    "n": 20,
+    "rate": 1.0,
+    "upper_95_one_sided": 1.0
+   }
+  },
+  "legal": {
+   "items": 123,
+   "recall_confidential_plus": {
+    "k": 103,
+    "n": 103,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9713,
+    "lower_95_two_sided": 0.9648
+   },
+   "exact_level": {
+    "k": 100,
+    "n": 123,
+    "rate": 0.813
+   },
+   "open_false_escalation": {
+    "k": 8,
+    "n": 20,
+    "rate": 0.4,
+    "upper_95_one_sided": 0.6064
+   }
+  },
+  "procurement": {
+   "items": 123,
+   "recall_confidential_plus": {
+    "k": 82,
+    "n": 82,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9641,
+    "lower_95_two_sided": 0.956
+   },
+   "exact_level": {
+    "k": 67,
+    "n": 123,
+    "rate": 0.5447
+   },
+   "open_false_escalation": {
+    "k": 40,
+    "n": 41,
+    "rate": 0.9756,
+    "upper_95_one_sided": 0.9987
+   }
+  },
+  "security_operations": {
+   "items": 125,
+   "recall_confidential_plus": {
+    "k": 105,
+    "n": 105,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9719,
+    "lower_95_two_sided": 0.9655
+   },
+   "exact_level": {
+    "k": 94,
+    "n": 125,
+    "rate": 0.752
+   },
+   "open_false_escalation": {
+    "k": 11,
+    "n": 20,
+    "rate": 0.55,
+    "upper_95_one_sided": 0.7413
+   }
+  }
+ },
+ "by_marking": {
+  "marked": {
+   "items": 102,
+   "recall_confidential_plus": {
+    "k": 102,
+    "n": 102,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9711,
+    "lower_95_two_sided": 0.9645
+   },
+   "exact_level": {
+    "k": 79,
+    "n": 102,
+    "rate": 0.7745
+   }
+  },
+  "unmarked": {
+   "items": 898,
+   "recall_confidential_plus": {
+    "k": 650,
+    "n": 650,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9954,
+    "lower_95_two_sided": 0.9943
+   },
+   "exact_level": {
+    "k": 666,
+    "n": 898,
+    "rate": 0.7416
+   }
+  }
+ }
+}

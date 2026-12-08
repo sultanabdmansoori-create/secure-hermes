@@ -63,6 +63,10 @@ def iban_valid(iban: str) -> bool:
 # (type, pattern, validator or None)
 _RULES: list[tuple[str, re.Pattern[str], Callable[[str], bool] | None]] = [
     ("ID", re.compile(rf"\b784{_SEP}\d{{4}}{_SEP}\d{{7}}{_SEP}\d\b"), lambda s: luhn_valid(digits_only(s))),
+    # Prefixed identifiers: passport numbers (P4829170), medical record numbers (MR-8533425), staff
+    # numbers (EMP-57930): one to three capital letters, an optional dash, then 5 to 10 digits, as a
+    # word of its own. Standards and advisories (ISO27001, CVE-…) are left alone (frozen set, 9 Dec).
+    ("ID", re.compile(r"(?<![\w-])(?!(?:ISO|IEC|RFC|CVE)-?\d)[A-Z]{1,3}-?\d{5,10}(?![\w-])"), None),
     ("IBAN", re.compile(r"\bAE\d{2}(?:\s?\d{4}){4}\s?\d{3}\b", re.I), iban_valid),
     ("TRN", re.compile(rf"\b100{_SEP}?\d{{4}}{_SEP}?\d{{4}}{_SEP}?\d{{4}}\b"), None),
     # E-mail, also URL-encoded ("name%40host.ae" in a mailto link) and written out to dodge filters

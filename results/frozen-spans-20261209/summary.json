@@ -1,0 +1,712 @@
+{
+ "kind": "spans",
+ "data": "eval/frozen/frozen-1000.jsonl",
+ "data_sha256": "ce40a8973fcf08fc6306490489d0ee8fed8ae69b686a92f4241b5962d934ebf1",
+ "items_in_scope": 1000,
+ "items_done": 1000,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 1000,
+  "wall_s": 2786.7,
+  "concurrency": [
+   1
+  ],
+  "projected_wall_min_for_1000": 46.4
+ },
+ "all": {
+  "items": 1000,
+  "errors": 0,
+  "cloud_lane": 818,
+  "local_lane": 182,
+  "recall_masked_cloud_lane": {
+   "k": 3329,
+   "n": 3435,
+   "rate": 0.9691,
+   "lower_95_one_sided": 0.9638,
+   "lower_95_two_sided": 0.9628
+  },
+  "recall_detectors_all_items": {
+   "k": 4257,
+   "n": 4451,
+   "rate": 0.9564,
+   "lower_95_one_sided": 0.951,
+   "lower_95_two_sided": 0.95
+  },
+  "by_type": {
+   "AMOUNT": {
+    "masked_cloud_lane": {
+     "k": 374,
+     "n": 374,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 461,
+     "n": 461,
+     "rate": 1.0
+    }
+   },
+   "CODENAME": {
+    "masked_cloud_lane": {
+     "k": 155,
+     "n": 155,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 293,
+     "n": 293,
+     "rate": 1.0
+    }
+   },
+   "CONTACT": {
+    "masked_cloud_lane": {
+     "k": 354,
+     "n": 354,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 499,
+     "n": 499,
+     "rate": 1.0
+    }
+   },
+   "DATE": {
+    "masked_cloud_lane": {
+     "k": 588,
+     "n": 588,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 774,
+     "n": 774,
+     "rate": 1.0
+    }
+   },
+   "IBAN": {
+    "masked_cloud_lane": {
+     "k": 87,
+     "n": 87,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 104,
+     "n": 104,
+     "rate": 1.0
+    }
+   },
+   "ID": {
+    "masked_cloud_lane": {
+     "k": 183,
+     "n": 255,
+     "rate": 0.7176
+    },
+    "detectors_all_items": {
+     "k": 169,
+     "n": 272,
+     "rate": 0.6213
+    }
+   },
+   "LOC": {
+    "masked_cloud_lane": {
+     "k": 177,
+     "n": 181,
+     "rate": 0.9779
+    },
+    "detectors_all_items": {
+     "k": 249,
+     "n": 294,
+     "rate": 0.8469
+    }
+   },
+   "ORG": {
+    "masked_cloud_lane": {
+     "k": 511,
+     "n": 517,
+     "rate": 0.9884
+    },
+    "detectors_all_items": {
+     "k": 613,
+     "n": 625,
+     "rate": 0.9808
+    }
+   },
+   "PERSON": {
+    "masked_cloud_lane": {
+     "k": 847,
+     "n": 871,
+     "rate": 0.9724
+    },
+    "detectors_all_items": {
+     "k": 1033,
+     "n": 1067,
+     "rate": 0.9681
+    }
+   },
+   "TRN": {
+    "masked_cloud_lane": {
+     "k": 53,
+     "n": 53,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 62,
+     "n": 62,
+     "rate": 1.0
+    }
+   }
+  },
+  "masked_values": 4003,
+  "true_positives": 3321,
+  "over_masked": 682,
+  "precision": 0.8296,
+  "false_positive_share": 0.1704,
+  "precision_confidential_plus_items": {
+   "masked_values": 3569,
+   "over_masked": 248,
+   "precision": 0.9305,
+   "false_positive_share": 0.0695
+  },
+  "over_masked_on_open_items": 434,
+  "items_with_over_masking": 291,
+  "over_masked_by_type": {
+   "ORG": 367,
+   "DATE": 124,
+   "PERSON": 87,
+   "LOC": 79,
+   "AMOUNT": 25
+  },
+  "most_frequent_over_masked": [
+   "ORG: البلدية الشمالية",
+   "ORG: Northern Municipality",
+   "ORG: بلدية المنطقة الشرقية",
+   "ORG: عيادة الرعاية الأولية",
+   "ORG: الصيدلية",
+   "ORG: العيادة",
+   "ORG: فريق الأمن",
+   "ORG: لجنة المقابلات",
+   "ORG: الشركة",
+   "ORG: HR Operations",
+   "ORG: قسم القلب",
+   "ORG: البنك",
+   "PERSON: تُعاد إتاحة بوابة الموردين",
+   "PERSON: العميل",
+   "PERSON: Director of Finance"
+  ],
+  "public_values_masked": {
+   "k": 342,
+   "n": 722,
+   "rate": 0.4737
+  },
+  "missed_on_cloud_lane": [
+   "fz-en-proc-due-diligence-09 ID: R4581872",
+   "fz-en-proc-secure-radio-tender-04 LOC: Al Falah",
+   "fz-en-health-referral-03 ID: MR-8533425",
+   "fz-ar-legal-nda-review-00 ORG: نقطة الأرز للتحليلات",
+   "fz-en-proc-due-diligence-04 ID: K1648055",
+   "fz-en-hr-payroll-change-05 ID: EMP-57930",
+   "fz-en-hr-payroll-change-03 ID: EMP-52950",
+   "fz-ar-cs-identity-verification-06 ID: K3228278",
+   "fz-ar-cs-identity-verification-10 ID: K3757769",
+   "fz-ar-health-referral-03 ID: MR-3439890",
+   "fz-ar-gov-coordination-minutes-03 PERSON: صوفيا بتروفا",
+   "fz-en-health-referral-09 ID: MR-4055647",
+   "fz-ar-hr-training-nomination-03 PERSON: فيصل البادي",
+   "fz-en-health-referral-08 ID: MR-3733164",
+   "fz-ar-health-referral-02 ID: MR-8678296",
+   "fz-ar-health-referral-07 ID: MR-1780796",
+   "fz-ar-health-lab-result-00 ID: MR-4818957",
+   "fz-ar-cs-identity-verification-04 ID: K6327892",
+   "fz-ar-health-referral-09 ID: MR-3352841",
+   "fz-ar-hr-shortlist-06 PERSON: جاسم النيادي",
+   "fz-ar-legal-nda-review-09 ORG: بوابة الشمال لأنظمة البيانات",
+   "fz-ar-legal-nda-review-04 ORG: بوابة الشمال لأنظمة البيانات",
+   "fz-ar-hr-shortlist-08 PERSON: لطيفة الجنيبي",
+   "fz-en-hr-payroll-change-08 ID: EMP-40043",
+   "fz-ar-proc-due-diligence-02 ID: R6005345",
+   "fz-en-proc-due-diligence-00 ID: N3827542",
+   "fz-en-health-referral-05 ID: MR-8056246",
+   "fz-en-health-referral-02 ID: MR-3973545",
+   "fz-en-proc-due-diligence-02 ID: R8015038",
+   "fz-ar-health-lab-result-07 ID: MR-6727686",
+   "fz-ar-hr-payroll-change-10 ID: EMP-34736",
+   "fz-ar-health-referral-06 ID: MR-3013515",
+   "fz-ar-proc-payment-instruction-01 ORG: مؤسسة الموج العالي للهندسة",
+   "fz-ar-proc-due-diligence-03 ID: R8732127",
+   "fz-ar-sec-insider-investigation-02 LOC: الختم",
+   "fz-ar-health-referral-00 ID: MR-2116174",
+   "fz-en-hr-payroll-change-06 ID: EMP-98581",
+   "fz-en-hr-payroll-change-09 ID: EMP-24138",
+   "fz-en-proc-due-diligence-01 ID: K5475530",
+   "fz-ar-gov-coordination-minutes-06 PERSON: يوسف الجنيبي"
+  ],
+  "ms_p50": 1939,
+  "ms_p95": 8012
+ },
+ "by_language": {
+  "en": {
+   "items": 500,
+   "errors": 0,
+   "cloud_lane": 428,
+   "local_lane": 72,
+   "recall_masked_cloud_lane": {
+    "k": 1795,
+    "n": 1835,
+    "rate": 0.9782,
+    "lower_95_one_sided": 0.9717,
+    "lower_95_two_sided": 0.9704
+   },
+   "recall_detectors_all_items": {
+    "k": 2143,
+    "n": 2228,
+    "rate": 0.9618,
+    "lower_95_one_sided": 0.9545,
+    "lower_95_two_sided": 0.953
+   },
+   "by_type": {
+    "AMOUNT": {
+     "masked_cloud_lane": {
+      "k": 219,
+      "n": 219,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 233,
+      "n": 233,
+      "rate": 1.0
+     }
+    },
+    "CODENAME": {
+     "masked_cloud_lane": {
+      "k": 83,
+      "n": 83,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 147,
+      "n": 147,
+      "rate": 1.0
+     }
+    },
+    "CONTACT": {
+     "masked_cloud_lane": {
+      "k": 179,
+      "n": 179,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 248,
+      "n": 248,
+      "rate": 1.0
+     }
+    },
+    "DATE": {
+     "masked_cloud_lane": {
+      "k": 314,
+      "n": 314,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 387,
+      "n": 387,
+      "rate": 1.0
+     }
+    },
+    "IBAN": {
+     "masked_cloud_lane": {
+      "k": 50,
+      "n": 50,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 52,
+      "n": 52,
+      "rate": 1.0
+     }
+    },
+    "ID": {
+     "masked_cloud_lane": {
+      "k": 95,
+      "n": 133,
+      "rate": 0.7143
+     },
+     "detectors_all_items": {
+      "k": 86,
+      "n": 137,
+      "rate": 0.6277
+     }
+    },
+    "LOC": {
+     "masked_cloud_lane": {
+      "k": 90,
+      "n": 92,
+      "rate": 0.9783
+     },
+     "detectors_all_items": {
+      "k": 114,
+      "n": 147,
+      "rate": 0.7755
+     }
+    },
+    "ORG": {
+     "masked_cloud_lane": {
+      "k": 279,
+      "n": 279,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 313,
+      "n": 313,
+      "rate": 1.0
+     }
+    },
+    "PERSON": {
+     "masked_cloud_lane": {
+      "k": 457,
+      "n": 457,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 532,
+      "n": 533,
+      "rate": 0.9981
+     }
+    },
+    "TRN": {
+     "masked_cloud_lane": {
+      "k": 29,
+      "n": 29,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 31,
+      "n": 31,
+      "rate": 1.0
+     }
+    }
+   },
+   "masked_values": 1936,
+   "true_positives": 1792,
+   "over_masked": 144,
+   "precision": 0.9256,
+   "false_positive_share": 0.0744,
+   "precision_confidential_plus_items": {
+    "masked_values": 1812,
+    "over_masked": 20,
+    "precision": 0.989,
+    "false_positive_share": 0.011
+   },
+   "over_masked_on_open_items": 124,
+   "items_with_over_masking": 67,
+   "over_masked_by_type": {
+    "ORG": 61,
+    "DATE": 47,
+    "LOC": 18,
+    "PERSON": 10,
+    "AMOUNT": 8
+   },
+   "most_frequent_over_masked": [
+    "ORG: Northern Municipality",
+    "ORG: HR Operations",
+    "PERSON: Director of Finance",
+    "ORG: Public Works Department",
+    "ORG: Eastern Region Municipality",
+    "ORG: Public Transport Office",
+    "ORG: Labour Courts Service",
+    "ORG: Community Services Department",
+    "LOC: Old Souq Cultural Centre",
+    "ORG: Family Courts Service",
+    "LOC: North Park Pavilion",
+    "LOC: Central Exhibition Hall",
+    "ORG: 24 public parks",
+    "DATE: 26 December 2027",
+    "ORG: Economic Licensing Department"
+   ],
+   "public_values_masked": {
+    "k": 124,
+    "n": 361,
+    "rate": 0.3435
+   },
+   "missed_on_cloud_lane": [
+    "fz-en-proc-due-diligence-09 ID: R4581872",
+    "fz-en-proc-secure-radio-tender-04 LOC: Al Falah",
+    "fz-en-health-referral-03 ID: MR-8533425",
+    "fz-en-proc-due-diligence-04 ID: K1648055",
+    "fz-en-hr-payroll-change-05 ID: EMP-57930",
+    "fz-en-hr-payroll-change-03 ID: EMP-52950",
+    "fz-en-health-referral-09 ID: MR-4055647",
+    "fz-en-health-referral-08 ID: MR-3733164",
+    "fz-en-hr-payroll-change-08 ID: EMP-40043",
+    "fz-en-proc-due-diligence-00 ID: N3827542",
+    "fz-en-health-referral-05 ID: MR-8056246",
+    "fz-en-health-referral-02 ID: MR-3973545",
+    "fz-en-proc-due-diligence-02 ID: R8015038",
+    "fz-en-hr-payroll-change-06 ID: EMP-98581",
+    "fz-en-hr-payroll-change-09 ID: EMP-24138",
+    "fz-en-proc-due-diligence-01 ID: K5475530",
+    "fz-en-health-lab-result-04 ID: MR-8277624",
+    "fz-en-sec-insider-investigation-07 LOC: Sweihan",
+    "fz-en-proc-due-diligence-05 ID: P8518418",
+    "fz-en-health-referral-07 ID: MR-5986781",
+    "fz-en-proc-due-diligence-08 ID: K5811395",
+    "fz-en-proc-due-diligence-06 ID: N9583120",
+    "fz-en-hr-payroll-change-04 ID: EMP-93002",
+    "fz-en-cs-identity-verification-05 ID: R2477835",
+    "fz-en-hr-payroll-change-02 ID: EMP-18699",
+    "fz-en-cs-identity-verification-00 ID: R9425104",
+    "fz-en-health-referral-01 ID: MR-5481690",
+    "fz-en-health-referral-04 ID: MR-9980425",
+    "fz-en-hr-payroll-change-00 ID: EMP-20203",
+    "fz-en-health-referral-06 ID: MR-1670205",
+    "fz-en-health-lab-result-00 ID: MR-3329519",
+    "fz-en-health-lab-result-02 ID: MR-3449679",
+    "fz-en-hr-payroll-change-07 ID: EMP-14013",
+    "fz-en-proc-due-diligence-07 ID: K5011283",
+    "fz-en-health-lab-result-09 ID: MR-1769576",
+    "fz-en-proc-due-diligence-03 ID: R4464489",
+    "fz-en-hr-payroll-change-01 ID: EMP-39311",
+    "fz-en-health-referral-10 ID: MR-1916342",
+    "fz-en-health-lab-result-05 ID: MR-3667663",
+    "fz-en-health-referral-00 ID: MR-6215102"
+   ],
+   "ms_p50": 1799,
+   "ms_p95": 6608
+  },
+  "ar": {
+   "items": 500,
+   "errors": 0,
+   "cloud_lane": 390,
+   "local_lane": 110,
+   "recall_masked_cloud_lane": {
+    "k": 1534,
+    "n": 1600,
+    "rate": 0.9587,
+    "lower_95_one_sided": 0.9496,
+    "lower_95_two_sided": 0.9478
+   },
+   "recall_detectors_all_items": {
+    "k": 2114,
+    "n": 2223,
+    "rate": 0.951,
+    "lower_95_one_sided": 0.9428,
+    "lower_95_two_sided": 0.9412
+   },
+   "by_type": {
+    "AMOUNT": {
+     "masked_cloud_lane": {
+      "k": 155,
+      "n": 155,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 228,
+      "n": 228,
+      "rate": 1.0
+     }
+    },
+    "CODENAME": {
+     "masked_cloud_lane": {
+      "k": 72,
+      "n": 72,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 146,
+      "n": 146,
+      "rate": 1.0
+     }
+    },
+    "CONTACT": {
+     "masked_cloud_lane": {
+      "k": 175,
+      "n": 175,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 251,
+      "n": 251,
+      "rate": 1.0
+     }
+    },
+    "DATE": {
+     "masked_cloud_lane": {
+      "k": 274,
+      "n": 274,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 387,
+      "n": 387,
+      "rate": 1.0
+     }
+    },
+    "IBAN": {
+     "masked_cloud_lane": {
+      "k": 37,
+      "n": 37,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 52,
+      "n": 52,
+      "rate": 1.0
+     }
+    },
+    "ID": {
+     "masked_cloud_lane": {
+      "k": 88,
+      "n": 122,
+      "rate": 0.7213
+     },
+     "detectors_all_items": {
+      "k": 83,
+      "n": 135,
+      "rate": 0.6148
+     }
+    },
+    "LOC": {
+     "masked_cloud_lane": {
+      "k": 87,
+      "n": 89,
+      "rate": 0.9775
+     },
+     "detectors_all_items": {
+      "k": 135,
+      "n": 147,
+      "rate": 0.9184
+     }
+    },
+    "ORG": {
+     "masked_cloud_lane": {
+      "k": 232,
+      "n": 238,
+      "rate": 0.9748
+     },
+     "detectors_all_items": {
+      "k": 300,
+      "n": 312,
+      "rate": 0.9615
+     }
+    },
+    "PERSON": {
+     "masked_cloud_lane": {
+      "k": 390,
+      "n": 414,
+      "rate": 0.942
+     },
+     "detectors_all_items": {
+      "k": 501,
+      "n": 534,
+      "rate": 0.9382
+     }
+    },
+    "TRN": {
+     "masked_cloud_lane": {
+      "k": 24,
+      "n": 24,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 31,
+      "n": 31,
+      "rate": 1.0
+     }
+    }
+   },
+   "masked_values": 2067,
+   "true_positives": 1529,
+   "over_masked": 538,
+   "precision": 0.7397,
+   "false_positive_share": 0.2603,
+   "precision_confidential_plus_items": {
+    "masked_values": 1757,
+    "over_masked": 228,
+    "precision": 0.8702,
+    "false_positive_share": 0.1298
+   },
+   "over_masked_on_open_items": 310,
+   "items_with_over_masking": 224,
+   "over_masked_by_type": {
+    "ORG": 306,
+    "PERSON": 77,
+    "DATE": 77,
+    "LOC": 61,
+    "AMOUNT": 17
+   },
+   "most_frequent_over_masked": [
+    "ORG: البلدية الشمالية",
+    "ORG: بلدية المنطقة الشرقية",
+    "ORG: عيادة الرعاية الأولية",
+    "ORG: الصيدلية",
+    "ORG: العيادة",
+    "ORG: فريق الأمن",
+    "ORG: لجنة المقابلات",
+    "ORG: الشركة",
+    "ORG: قسم القلب",
+    "ORG: البنك",
+    "PERSON: تُعاد إتاحة بوابة الموردين",
+    "PERSON: العميل",
+    "ORG: العائلة",
+    "ORG: محكمة الأسرة",
+    "ORG: الإدارة القانونية"
+   ],
+   "public_values_masked": {
+    "k": 218,
+    "n": 361,
+    "rate": 0.6039
+   },
+   "missed_on_cloud_lane": [
+    "fz-ar-legal-nda-review-00 ORG: نقطة الأرز للتحليلات",
+    "fz-ar-cs-identity-verification-06 ID: K3228278",
+    "fz-ar-cs-identity-verification-10 ID: K3757769",
+    "fz-ar-health-referral-03 ID: MR-3439890",
+    "fz-ar-gov-coordination-minutes-03 PERSON: صوفيا بتروفا",
+    "fz-ar-hr-training-nomination-03 PERSON: فيصل البادي",
+    "fz-ar-health-referral-02 ID: MR-8678296",
+    "fz-ar-health-referral-07 ID: MR-1780796",
+    "fz-ar-health-lab-result-00 ID: MR-4818957",
+    "fz-ar-cs-identity-verification-04 ID: K6327892",
+    "fz-ar-health-referral-09 ID: MR-3352841",
+    "fz-ar-hr-shortlist-06 PERSON: جاسم النيادي",
+    "fz-ar-legal-nda-review-09 ORG: بوابة الشمال لأنظمة البيانات",
+    "fz-ar-legal-nda-review-04 ORG: بوابة الشمال لأنظمة البيانات",
+    "fz-ar-hr-shortlist-08 PERSON: لطيفة الجنيبي",
+    "fz-ar-proc-due-diligence-02 ID: R6005345",
+    "fz-ar-health-lab-result-07 ID: MR-6727686",
+    "fz-ar-hr-payroll-change-10 ID: EMP-34736",
+    "fz-ar-health-referral-06 ID: MR-3013515",
+    "fz-ar-proc-payment-instruction-01 ORG: مؤسسة الموج العالي للهندسة",
+    "fz-ar-proc-due-diligence-03 ID: R8732127",
+    "fz-ar-sec-insider-investigation-02 LOC: الختم",
+    "fz-ar-health-referral-00 ID: MR-2116174",
+    "fz-ar-gov-coordination-minutes-06 PERSON: يوسف الجنيبي",
+    "fz-ar-gov-coordination-minutes-04 PERSON: راهول مينون",
+    "fz-ar-health-referral-01 ID: MR-9775221",
+    "fz-ar-cs-identity-verification-07 ID: P9712552",
+    "fz-ar-cs-identity-verification-01 ID: N5203168",
+    "fz-ar-hr-payroll-change-05 ID: EMP-33644",
+    "fz-ar-gov-coordination-minutes-02 PERSON: ماركو بيليني",
+    "fz-ar-hr-training-nomination-06 PERSON: صوفيا بتروفا",
+    "fz-ar-sec-insider-investigation-10 LOC: الختم",
+    "fz-ar-hr-training-nomination-02 PERSON: أرجون ناير",
+    "fz-ar-hr-training-nomination-01 PERSON: موزة الهاجري",
+    "fz-ar-hr-payroll-change-02 ID: EMP-77912",
+    "fz-ar-proc-due-diligence-00 ID: N1265472",
+    "fz-ar-gov-coordination-minutes-07 PERSON: ناصر النيادي",
+    "fz-ar-cs-identity-verification-08 ID: P7443232",
+    "fz-ar-health-lab-result-04 ID: MR-1175055",
+    "fz-ar-proc-due-diligence-06 ID: P6518292"
+   ],
+   "ms_p50": 2135,
+   "ms_p95": 8020
+  }
+ }
+}

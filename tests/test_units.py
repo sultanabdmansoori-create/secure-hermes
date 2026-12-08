@@ -55,6 +55,11 @@ def test_checksums():
         # a one-letter Arabic proclitic written onto the date ("and 29 May 2026")
         ("بين ١ مايو ٢٠٢٦ و٢٩ مايو ٢٠٢٦", ("٢٩ مايو ٢٠٢٦", "DATE")),
         ("ب٢٠٢٦-٠٥-٢٩", ("٢٠٢٦-٠٥-٢٩", "DATE")),
+        # prefixed identifiers the frozen set's span pass found in clear (9 Dec 2026)
+        ("passport number P4829170, born", ("P4829170", "ID")),
+        ("رقم الجواز K3228278، تاريخ", ("K3228278", "ID")),
+        ("MRN MR-8533425 at the clinic", ("MR-8533425", "ID")),
+        ("employee EMP-57930 moves", ("EMP-57930", "ID")),
     ],
 )
 def test_rules_find_values(text, expected):
@@ -74,6 +79,12 @@ def test_base64_smuggled_identifier_is_detected():
 
 def test_plain_text_has_no_rule_hits():
     assert found("The committee met in 2027 to review 3 proposals.") == []
+
+
+def test_public_codes_are_not_identifiers():
+    text = "ISO27001 and ISO 27001, CVE-2026-12345, flight EK201, room B12, Q3 2026, model X5, COVID-19, A4"
+    assert [v for v, t in found(text) if t == "ID"] == []
+    assert found("ref ABCD123456 and MR-1234 and mr-8533425") == []  # four letters, four digits, lower case
 
 
 # Adversarial test of 2026-11-12: values written to slip past the rules (scripts/adversarial.py).
