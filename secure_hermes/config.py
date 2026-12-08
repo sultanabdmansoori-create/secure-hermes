@@ -14,6 +14,8 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
+from .release import startup_release_id
+
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -91,6 +93,12 @@ class Settings:
     device_model_url: str | None = None
     device_model_name: str = "qwen3.5-9b"
     device_timeout_s: float = 120.0
+    # Chat history kept by the front ends, purged after 30 days without activity (NFR7,
+    # secure_hermes.retention): Hermes's session store and Open WebUI's chats. None: not purged.
+    hermes_state_db: Path | None = None
+    hermes_history_ttl_s: int = 30 * 86_400
+    webui_db: Path | None = None
+    webui_chat_ttl_s: int = 30 * 86_400
 
 
 def _offline() -> bool:
@@ -177,7 +185,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         dictionary_dir=config_dir / "dictionaries",
         allowlist_path=config_dir / "allowlist.json",
         db_path=Path(os.environ.get("SH_DB_PATH", REPO_ROOT / "var" / "secure_hermes.db")),
-        release_id=os.environ.get("SH_RELEASE_ID", "dev"),
+        release_id=startup_release_id(),  # SH_RELEASE_ID, verified against its signed manifest
         egress_first_token_s=float(os.environ.get("SH_EGRESS_FIRST_TOKEN_S", "20")),
         admin_keys=admin_keys,
         uploads_dir=Path(os.environ.get("SH_UPLOADS_DIR", REPO_ROOT / "var" / "uploads")),
@@ -186,4 +194,16 @@ def load_settings(env_file: Path | None = None) -> Settings:
         device_model_url=_device_model_url(),
         device_model_name=os.environ.get("SH_DEVICE_MODEL_NAME", "").strip() or "qwen3.5-9b",
         device_timeout_s=float(os.environ.get("SH_DEVICE_TIMEOUT_S", "120")),
+        hermes_state_db=_optional_path("SH_HERMES_STATE_DB", REPO_ROOT / "var" / "hermes-api-home" / "state.db"),
+        hermes_history_ttl_s=int(os.environ.get("SH_HERMES_HISTORY_TTL_S", str(30 * 86_400))),
+        webui_db=_optional_path("SH_WEBUI_DB", REPO_ROOT / "var" / "webui" / "webui.db"),
+        webui_chat_ttl_s=int(os.environ.get("SH_WEBUI_CHAT_TTL_S", str(30 * 86_400))),
     )
+
+
+def _optional_path(name: str, default: Path) -> Path | None:
+    """A file path from the environment, ``default`` when unset, None when set to ``off``."""
+    value = os.environ.get(name, "").strip()
+    if value.lower() == "off":
+        return None
+    return Path(value) if value else default
