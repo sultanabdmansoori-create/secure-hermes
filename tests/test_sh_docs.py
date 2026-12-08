@@ -88,7 +88,9 @@ async def test_a_crashing_parser_blocks_the_file(settings):
     finally:
         parser.close()
     assert e.value.status == 422 and e.value.code == "SH_DOC_PARSER_FAILED"
-    assert "crashed (SIGSEGV)" in e.value.message and "blocked" in e.value.message
+    assert (
+        "crashed (SIG" in e.value.message or "exited with status" in e.value.message
+    ) and "blocked" in e.value.message
     assert e.value.message.startswith("memo.docx:")
 
 

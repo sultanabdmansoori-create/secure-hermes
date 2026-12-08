@@ -21,13 +21,22 @@ from __future__ import annotations
 
 import json
 import os
-import signal
 import socket
 import sys
 import time
 
 # The parsers and their libraries, imported before the job arrives so a warm spare answers at once.
-_PRELOAD = ("PIL.Image", "PIL.PngImagePlugin", "pypdf", "pypdfium2", "docx", "pptx", "openpyxl", "defusedxml")
+_PRELOAD = (
+    "PIL.Image",
+    "PIL.PngImagePlugin",
+    "pypdf",
+    "pypdfium2",
+    "docx",
+    "pptx",
+    "openpyxl",
+    "defusedxml",
+    "secure_hermes.attachments.parse",  # and with it the extractors, converters and image decoding
+)
 _MAX_HEADER = 64 * 1024
 
 
@@ -151,8 +160,10 @@ def _chaos(chaos: dict) -> None:
     """Fault injection for the chaos tests (FR4), honoured only when the parent passed --chaos:
     a crash, a hang, or a parser that tries to write outside its folder (the sandbox refuses)."""
     kind = chaos.get("kind")
-    if kind == "crash":
-        os.kill(os.getpid(), signal.SIGSEGV)
+    if kind == "crash":  # a real invalid memory read, as a parser bug would make (a signal to PID 1 is ignored)
+        import ctypes
+
+        ctypes.string_at(0)
     elif kind == "hang":
         time.sleep(3600)
     elif kind == "escape":

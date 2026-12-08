@@ -90,8 +90,9 @@ class MalwareScanner:
                     await writer.drain()
                 writer.write(struct.pack("!I", 0))
                 await writer.drain()
-            except (BrokenPipeError, ConnectionResetError):
-                pass  # clamd stops reading past StreamMaxLength; its answer says so
+            except (BrokenPipeError, ConnectionResetError) as exc:
+                # clamd closes the stream past its StreamMaxLength (25 MB by default)
+                raise ScannerUnavailable("clamd stopped reading the file (over its StreamMaxLength?)") from exc
             return await _read_reply(reader)
         finally:
             writer.close()

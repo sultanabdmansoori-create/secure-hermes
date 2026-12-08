@@ -254,18 +254,25 @@ class IsolatedParser:
         return result
 
     def _take(self) -> _Worker:
-        """A started worker: a warm spare if one is alive, else a new one. Tops the spares up."""
+        """A started worker: a warm spare if one is alive, else a new one. The spares are topped up
+        in the background, so starting the next one is not on this document's path."""
+        found, dead = None, []
         with self._lock:
-            found = None
             while self._spare_pool and found is None:
                 w = self._spare_pool.popleft()
                 if w.proc.poll() is None:
                     found = w
                 else:
-                    _discard(w)  # it died while waiting (e.g. could not start); the job gets a new one
-            if not self._closed:
-                self._fill()
+                    dead.append(w)  # it died while waiting (e.g. could not start); the job gets another
+        for w in dead:
+            _discard(w)
+        if self.spares and not self._closed:
+            threading.Thread(target=self._refill, name="sh-docs-spares", daemon=True).start()
         return found or self._spawn()
+
+    def _refill(self) -> None:
+        with self._lock:
+            self._fill()
 
     def _fill(self) -> None:
         while not self._closed and len(self._spare_pool) < self.spares:
