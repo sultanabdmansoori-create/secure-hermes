@@ -340,6 +340,7 @@ async def test_metrics_parse_and_move_after_a_turn(client, gateway, fakes):
     assert m['sh_requests_total{decision="MASKED_EGRESS",lane="cloud",level="CONFIDENTIAL"}'] == 1
     assert m['sh_cloud_tokens_total{direction="input"}'] == 100  # FakeEgress: Finished("stop", 100, 20)
     assert m['sh_cloud_tokens_total{direction="output"}'] == 20
+    assert m['sh_cloud_tokens_total{direction="cached_input"}'] == 0  # the fake reports no cache hit
     assert m["sh_cloud_cost_usd_total"] == pytest.approx((100 * 2.0 + 20 * 10.0) / 1e6)
     assert m['sh_request_duration_seconds_count{lane="cloud"}'] == 1
     assert m['sh_request_duration_seconds_bucket{lane="cloud",le="+Inf"}'] == 1

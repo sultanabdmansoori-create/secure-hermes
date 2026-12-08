@@ -1053,8 +1053,9 @@ class _CloudStream:
             cost_usd=cost,
             guard_result="pass",
             attempts=self.attempts,
+            cached_input_tokens=ev.cached_input_tokens,
         )
-        self.gw.metrics.cloud_call(ev.input_tokens, ev.output_tokens, cost)
+        self.gw.metrics.cloud_call(ev.input_tokens, ev.output_tokens, cost, ev.cached_input_tokens)
         self.gw.tracer.usage(turn.request_id, self.model_name, ev.input_tokens, ev.output_tokens)
         self.gw.metrics.inc("sh_answers_total", lane="cloud")
         if stats.withheld:

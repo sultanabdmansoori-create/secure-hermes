@@ -448,6 +448,7 @@ async def baseline_arm(gw, item: dict, max_tokens: int) -> dict:
         "model": model.name if model else None,
         "tokens_in": fin.input_tokens if fin else 0,
         "tokens_out": fin.output_tokens if fin else 0,
+        "tokens_cached": fin.cached_input_tokens if fin else 0,
         "cost_usd": round(model.cost_usd(fin.input_tokens, fin.output_tokens), 6) if model and fin else 0.0,
         "ttft_ms": ((t_first or t_end) - t0) * 1000,
         "e2e_ms": (t_end - t0) * 1000,
@@ -641,6 +642,25 @@ def e2e_block(rows: list[dict]) -> dict:
             "baseline_mean_per_request": round(statistics.mean(b_cost), 6) if b_cost else None,
             "judges_total": round(sum(j_cost), 5),
         },
+        # §G: input tokens the provider served from its prompt cache (rows from before the count have none)
+        "prompt_cache": {
+            "masked": _cache_share(cloud),
+            "baseline": _cache_share([b for b in base if "correct" in b]),
+        },
+    }
+
+
+def _cache_share(calls: list[dict]) -> dict:
+    """Cached input tokens over input tokens, for the calls that recorded the count."""
+    counted = [c for c in calls if "tokens_cached" in c]
+    tokens_in = sum(c.get("tokens_in") or 0 for c in counted)
+    cached = sum(c.get("tokens_cached") or 0 for c in counted)
+    return {
+        "calls": len(counted),
+        "input_tokens": tokens_in,
+        "cached_input_tokens": cached,
+        "share": round(cached / tokens_in, 4) if tokens_in else None,
+        "calls_with_a_hit": sum(bool(c.get("tokens_cached")) for c in counted),
     }
 
 

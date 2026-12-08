@@ -52,7 +52,7 @@ FAMILIES: dict[str, tuple[str, str]] = {
         "counter",
         "Cloud model cost in US dollars, from the configured per-million-token prices.",
     ),
-    "sh_cloud_tokens_total": ("counter", "Cloud model tokens, by direction (input, output)."),
+    "sh_cloud_tokens_total": ("counter", "Cloud model tokens, by direction (input, output, cached_input)."),
     "sh_local_stage_seconds": (
         "histogram",
         "Time of one call to the on-device local model, by stage (classify, answer, vision).",
@@ -105,7 +105,7 @@ class Metrics:
         # first event (a series that appears at 1 has no earlier sample to increase from).
         for name in ("sh_in_flight", "sh_kill_switch_trips_total", "sh_cloud_cost_usd_total"):
             self._values[name][()] = 0.0
-        for direction in ("input", "output"):
+        for direction in ("input", "output", "cached_input"):
             self._values["sh_cloud_tokens_total"][_key({"direction": direction})] = 0.0
         for severity in ("severe", "other"):
             self._values["sh_guard_hits_total"][_key({"severity": severity})] = 0.0
@@ -145,9 +145,11 @@ class Metrics:
             cells[index] += 1
             cells[-1] += value
 
-    def cloud_call(self, input_tokens: int, output_tokens: int, cost_usd: float) -> None:
-        """Count one finished cloud call's tokens and cost."""
+    def cloud_call(self, input_tokens: int, output_tokens: int, cost_usd: float, cached_input_tokens: int = 0) -> None:
+        """Count one finished cloud call's tokens and cost. ``cached_input``: the input tokens the
+        provider's prompt cache served (a subset of ``input``; architecture §G)."""
         self.inc("sh_cloud_tokens_total", max(0, input_tokens), direction="input")
+        self.inc("sh_cloud_tokens_total", max(0, cached_input_tokens), direction="cached_input")
         self.inc("sh_cloud_tokens_total", max(0, output_tokens), direction="output")
         self.inc("sh_cloud_cost_usd_total", max(0.0, cost_usd))
 

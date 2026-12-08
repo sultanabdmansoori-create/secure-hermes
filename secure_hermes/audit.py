@@ -28,7 +28,8 @@ CREATE TABLE IF NOT EXISTS span_stat (
     mean_score REAL, PRIMARY KEY (request_id, type, source));
 CREATE TABLE IF NOT EXISTS egress_record (
     request_id TEXT PRIMARY KEY, payload_sha256 TEXT NOT NULL, input_tokens INTEGER, output_tokens INTEGER,
-    provider TEXT, model TEXT, cost_usd REAL, guard_result TEXT, attempts INTEGER, created_at REAL NOT NULL);
+    provider TEXT, model TEXT, cost_usd REAL, guard_result TEXT, attempts INTEGER, created_at REAL NOT NULL,
+    cached_input_tokens INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS egress_created ON egress_record(created_at);
 CREATE TABLE IF NOT EXISTS audit_event (
     event_id INTEGER PRIMARY KEY AUTOINCREMENT, ts REAL NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL,
@@ -62,6 +63,9 @@ class AuditStore:
         self._db = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
         self._db.execute("PRAGMA journal_mode=WAL")
         self._db.executescript(_SCHEMA)
+        columns = {row[1] for row in self._db.execute("PRAGMA table_info(egress_record)")}
+        if "cached_input_tokens" not in columns:  # a database from before the prompt-cache count
+            self._db.execute("ALTER TABLE egress_record ADD COLUMN cached_input_tokens INTEGER NOT NULL DEFAULT 0")
         self._lock = threading.Lock()
         self._seq: dict[str, int] = {}
         # Called after each checkpoint commits, with (request_id, state, duration_ms, error_code,
@@ -150,12 +154,16 @@ class AuditStore:
         cost_usd: float,
         guard_result: str,
         attempts: int,
+        cached_input_tokens: int = 0,
     ) -> None:
-        """Record one cloud call: the payload's SHA-256 (never the payload), usage, cost, route and guard result."""
+        """Record one cloud call: the payload's SHA-256 (never the payload), usage (with the input
+        tokens the provider's prompt cache served), cost, route and guard result."""
         digest = hashlib.sha256(json.dumps(payload, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         with self._lock, self._db:
             self._db.execute(
-                "INSERT OR REPLACE INTO egress_record VALUES (?,?,?,?,?,?,?,?,?,?)",
+                "INSERT OR REPLACE INTO egress_record (request_id, payload_sha256, input_tokens, output_tokens,"
+                " provider, model, cost_usd, guard_result, attempts, created_at, cached_input_tokens)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
                 (
                     request_id,
                     digest,
@@ -167,6 +175,7 @@ class AuditStore:
                     guard_result,
                     attempts,
                     time.time(),
+                    cached_input_tokens,
                 ),
             )
 

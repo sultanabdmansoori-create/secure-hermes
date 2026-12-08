@@ -128,7 +128,8 @@ async def run_item(gw, item: dict, run_id: str) -> dict:
         "SELECT detail FROM audit_event WHERE action='restore.stats' AND object_ref=?", (turn.request_id,)
     ).fetchone()
     egress = gw.audit._db.execute(
-        "SELECT cost_usd, input_tokens, output_tokens, attempts, model FROM egress_record WHERE request_id=?",
+        "SELECT cost_usd, input_tokens, output_tokens, attempts, model, cached_input_tokens"
+        " FROM egress_record WHERE request_id=?",
         (turn.request_id,),
     ).fetchone()
     states = gw.audit._db.execute(
@@ -149,6 +150,7 @@ async def run_item(gw, item: dict, run_id: str) -> dict:
         "cost_usd": egress[0] if egress else 0.0,
         "tokens_in": egress[1] if egress else 0,
         "tokens_out": egress[2] if egress else 0,
+        "tokens_cached": egress[5] if egress else 0,
         "attempts": egress[3] if egress else 0,
         "model": egress[4] if egress else (done.model if done else None),
         "sanitize_ms": next((d for s, d in states if s == "SANITIZED"), None),

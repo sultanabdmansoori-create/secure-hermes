@@ -228,6 +228,45 @@ async def test_content_filter_is_not_reported_as_truncation():
 
 
 @respx.mock
+async def test_prompt_cache_hits_are_counted():
+    """§G: the input tokens Foundry served from its prompt cache come back with the usage."""
+    usage = {"input_tokens": 2400, "output_tokens": 40, "input_tokens_details": {"cached_tokens": 2048}}
+    respx.post(RESPONSES).mock(
+        return_value=httpx.Response(
+            200,
+            content=sse(
+                {"type": "response.output_text.delta", "delta": "Done."},
+                {"type": "response.completed", "response": {"usage": usage}},
+            ),
+        )
+    )
+    events = [e async for e in make_egress().stream([{"role": "user", "content": "hi"}], None, 100)]
+    assert events[-1] == Finished("stop", 2400, 40, 2048)
+
+
+def test_egress_records_cached_tokens_and_migrates_an_old_database(tmp_path):
+    import sqlite3
+
+    from secure_hermes.audit import AuditStore
+
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(path)
+    old.execute(
+        "CREATE TABLE egress_record (request_id TEXT PRIMARY KEY, payload_sha256 TEXT NOT NULL,"
+        " input_tokens INTEGER, output_tokens INTEGER, provider TEXT, model TEXT, cost_usd REAL,"
+        " guard_result TEXT, attempts INTEGER, created_at REAL NOT NULL)"
+    )
+    old.execute("INSERT INTO egress_record VALUES ('r0','x',1,1,'p','m',0.0,'pass',1,0)")
+    old.commit()
+    old.close()
+    audit = AuditStore(path)
+    kw = {"provider": "azure-foundry", "model": "m", "output_tokens": 5, "cost_usd": 0.0, "guard_result": "pass"}
+    audit.egress("r1", {"messages": []}, input_tokens=2400, cached_input_tokens=2048, attempts=1, **kw)
+    rows = dict(audit._db.execute("SELECT request_id, cached_input_tokens FROM egress_record").fetchall())
+    assert rows == {"r0": 0, "r1": 2048}
+
+
+@respx.mock
 async def test_tool_choice_is_sent_with_the_tools():
     route = respx.post(RESPONSES).mock(
         return_value=httpx.Response(200, content=sse({"type": "response.completed", "response": {"usage": {}}}))

@@ -62,6 +62,7 @@ class Finished:
     finish_reason: str
     input_tokens: int
     output_tokens: int
+    cached_input_tokens: int = 0  # input tokens the provider served from its prompt cache (§G)
 
 
 @dataclass
@@ -276,7 +277,8 @@ class CloudEgress:
             await resp.aclose()
         for _, c in sorted(calls.items()):
             yield ToolCall(c["id"], c["name"], c["arguments"] or "{}")
-        yield Finished(finish, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)))
+        cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
+        yield Finished(finish, int(usage.get("prompt_tokens", 0)), int(usage.get("completion_tokens", 0)), int(cached))
 
 
 # ---------------------------------------------------------------- format conversion
@@ -369,7 +371,8 @@ def _responses_finished(kind: str, data: dict, saw_tool: bool) -> Finished:
         # refusal reached the user three times.
         why = (data.get("response", {}).get("incomplete_details") or {}).get("reason")
         reason = "content_filter" if why == "content_filter" else "length"
-    return Finished(reason, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)))
+    cached = (usage.get("input_tokens_details") or {}).get("cached_tokens") or 0
+    return Finished(reason, int(usage.get("input_tokens", 0)), int(usage.get("output_tokens", 0)), int(cached))
 
 
 def _responses_tool(tool: dict) -> dict:
