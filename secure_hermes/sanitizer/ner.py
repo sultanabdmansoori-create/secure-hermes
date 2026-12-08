@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from typing import Any
 
 from .spans import Span
 
@@ -29,7 +30,7 @@ class GlinerDetector:
     def __init__(self, model_id: str, threshold: float = 0.4):
         self.model_id = model_id
         self.threshold = threshold
-        self._model = None
+        self._model: Any = None  # a GLiNER model once loaded (the package has no type information)
         self._lock = threading.Lock()
 
     def load(self) -> None:

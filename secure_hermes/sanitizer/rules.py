@@ -9,6 +9,7 @@ still masks the value at a lower score, because the filter favours recall.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 
 from ..textnorm import digits_only, find_base64, fold, without_invisible
 from .spans import Span
@@ -56,7 +57,7 @@ def iban_valid(iban: str) -> bool:
 
 
 # (type, pattern, validator or None)
-_RULES: list[tuple[str, re.Pattern[str], object]] = [
+_RULES: list[tuple[str, re.Pattern[str], Callable[[str], bool] | None]] = [
     ("ID", re.compile(rf"\b784{_SEP}\d{{4}}{_SEP}\d{{7}}{_SEP}\d\b"), lambda s: luhn_valid(digits_only(s))),
     ("IBAN", re.compile(r"\bAE\d{2}(?:\s?\d{4}){4}\s?\d{3}\b", re.I), iban_valid),
     ("TRN", re.compile(rf"\b100{_SEP}?\d{{4}}{_SEP}?\d{{4}}{_SEP}?\d{{4}}\b"), None),
@@ -156,11 +157,12 @@ _AR_DIGITS = {
     for w in words.split()
 }
 _AR_LETTER = "\u0621-\u064a\u0660-\u0669"
-_EN_WORD = "|".join(sorted(_EN_DIGITS, key=len, reverse=True))
-_AR_WORD = "|".join(sorted(_AR_DIGITS, key=len, reverse=True))
+# The digit words as regex alternations. Not named _AR_WORD: that name is the Arabic word pattern below.
+_EN_DIGIT_WORD = "|".join(sorted(_EN_DIGITS, key=len, reverse=True))
+_AR_DIGIT_WORD = "|".join(sorted(_AR_DIGITS, key=len, reverse=True))
 _SPELLED_TOKEN = re.compile(
-    rf"(?P<rep>(?:double|triple)\s+)?(?<![A-Za-z])(?P<en>{_EN_WORD})(?![A-Za-z])"
-    rf"|(?<![{_AR_LETTER}])(?:و)?(?P<ar>{_AR_WORD})(?![{_AR_LETTER}])"
+    rf"(?P<rep>(?:double|triple)\s+)?(?<![A-Za-z])(?P<en>{_EN_DIGIT_WORD})(?![A-Za-z])"
+    rf"|(?<![{_AR_LETTER}])(?:و)?(?P<ar>{_AR_DIGIT_WORD})(?![{_AR_LETTER}])"
     r"|(?<![\w])(?P<num>\d{1,7})(?![\w])",
     re.I,
 )
@@ -250,7 +252,7 @@ def detect_money_cells(text: str) -> list[Span]:
         delim = "\t" if "\t" in line else "|" if line.count("|") >= 2 else "," if "," in line else None
         header = [c for _, _, c in _cells(line, start, delim)] if delim else []
         money = {j for j, c in enumerate(header) if _is_money_header(c) and not _BARE_CELL.fullmatch(c)}
-        if not money:
+        if not money or delim is None:  # no delimiter, no header: money is empty then
             i += 1
             continue
         j = i + 1

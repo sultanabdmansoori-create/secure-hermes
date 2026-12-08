@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
+.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format typecheck coverage check sast audit-deps sbom run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -47,17 +47,36 @@ test:             ## offline tests (fakes for Core42/Foundry; no network, no mod
 test-live:        ## tests that call the real Core42 + Azure Foundry endpoints and load GLiNER
 	$(PY) -m pytest -m live -v
 
-lint:             ## ruff lint and format check (rules and exceptions in pyproject.toml)
+lint:             ## ruff lint and format check (rules and exceptions in pyproject.toml), and actionlint on the CI workflow
 	$(PY) -m ruff check secure_hermes tests scripts
 	$(PY) -m ruff format --check secure_hermes tests scripts
+	$(dir $(PY))actionlint .github/workflows/*.yml
 
 format:           ## apply ruff's formatter
 	$(PY) -m ruff format secure_hermes tests scripts
 
+typecheck:        ## mypy on the package (settings, and the modules not yet checked, in pyproject.toml)
+	$(PY) -m mypy
+
 coverage:         ## offline tests with line coverage of the secure_hermes package
 	$(PY) -m pytest --cov --cov-report=term
 
-check: lint test  ## what CI runs: lint, then the offline tests
+check: lint typecheck test  ## lint, types, then the offline tests (CI also runs sast, audit-deps, sbom and gitleaks)
+
+sast:             ## Semgrep's Python rules on the package and scripts; fails on any finding (own venv .venv-sast: Semgrep pins mcp 1.x)
+	uv venv --allow-existing --python 3.12 .venv-sast
+	VIRTUAL_ENV=.venv-sast uv pip install -r requirements-semgrep.lock
+	mkdir -p var/supply-chain
+	.venv-sast/bin/semgrep scan --config p/python --metrics off --disable-version-check --error \
+	  --json-output var/supply-chain/semgrep.json secure_hermes scripts
+
+audit-deps:       ## CVE scan of both lock files (pip-audit against OSV); fails on a critical one; report in var/supply-chain
+	$(PY) scripts/audit_deps.py --json var/supply-chain/audit.json requirements-runtime.lock requirements.lock
+
+sbom:             ## CycloneDX SBOM of what the container installs (requirements-runtime.lock) in var/supply-chain
+	mkdir -p var/supply-chain
+	$(PY) -m cyclonedx_py requirements requirements-runtime.lock --pyproject pyproject.toml \
+	  --output-reproducible --output-format JSON --output-file var/supply-chain/sbom-runtime.cdx.json
 
 run:              ## start only the gateway on 127.0.0.1:8787
 	$(PY) -m secure_hermes.app

@@ -16,7 +16,7 @@ import json
 import logging
 import random
 import time
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
 from dataclasses import dataclass
 
 import httpx
@@ -179,7 +179,7 @@ class CloudEgress:
 
     async def _stream_once(
         self, model: CloudModel, messages, tools, max_tokens, tool_choice=None
-    ) -> AsyncIterator[Event]:
+    ) -> AsyncGenerator[Event, None]:
         if model.transport == "responses":
             async for ev in self._responses(model, messages, tools, max_tokens, tool_choice):
                 yield ev

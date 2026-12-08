@@ -9,7 +9,7 @@ dependencies = [
     "uvicorn==0.54.0",
     "httpx==0.28.1",
     "pydantic==2.14.1",
-    "cryptography==48.0.1",
+    "cryptography==50.0.2",
     "python-dotenv==1.2.4",
     # sh-docs: attachments of every type (ADR-17)
     "pillow==13.0.0",
@@ -55,6 +55,14 @@ dev = [
     "python-bidi==0.6.12",
     "ruff==0.17.4",
     "pytest-cov==7.1.0",
+    # The CI gate (architecture §J, G1): types, contract schema, CVE scan, SBOM, workflow lint.
+    # Semgrep pins mcp 1.x, which the gateway cannot share, so it has its own lock
+    # (requirements-semgrep.lock, `make sast`).
+    "mypy==2.4.1",
+    "jsonschema==4.26.0",
+    "pip-audit==2.10.1",
+    "cyclonedx-bom==9.0.2",
+    "actionlint-py==1.7.12.25",
 ]
 
 [project.scripts]
@@ -114,6 +122,38 @@ ignore = [
 # Cyclomatic complexity per function, for the package. The functions between 12 and 15 are flat
 # readers with one branch per part of a file format (PDF pages, DOCX parts, PPTX shapes).
 max-complexity = 15
+
+[tool.mypy]
+# `make typecheck` and CI (architecture §J). Annotated functions are checked; the bodies of
+# unannotated ones are not (mypy's default).
+python_version = "3.12"
+files = ["secure_hermes"]
+warn_unused_ignores = true
+warn_redundant_casts = true
+warn_unused_configs = true
+
+[[tool.mypy.overrides]]
+# Libraries without type information (no py.typed, no stubs installed).
+module = [
+    "gliner", "faster_whisper", "pytesseract", "pypdfium2", "pyarrow", "pyarrow.*", "olefile",
+    "openpyxl", "openpyxl.*", "reportlab", "reportlab.*", "defusedxml", "defusedxml.*",
+]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Modules with type errors that are not fixed yet. Each is a typing gap, not a known bug:
+# gateway (Optionals the control flow rules out, an unannotated list, a loosely typed handler
+# table), sanitizer.pipeline (an Optional the echo regions' layout rules out), portal.app (sort
+# keys typed as object, an UploadFile|str form field) and webui.pipe_secure_hermes (sort keys, an
+# unannotated variable, and Open WebUI imports that exist only in Open WebUI's environment).
+# Remove an entry once its module passes.
+module = [
+    "secure_hermes.gateway",
+    "secure_hermes.sanitizer.pipeline",
+    "secure_hermes.portal.app",
+    "secure_hermes.webui.pipe_secure_hermes",
+]
+ignore_errors = true
 
 [tool.coverage.run]
 source = ["secure_hermes"]

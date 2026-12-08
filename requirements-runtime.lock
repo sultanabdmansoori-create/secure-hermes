@@ -44,7 +44,7 @@ click==8.5.1
     #   -c requirements.lock
     #   huggingface-hub
     #   uvicorn
-cryptography==48.0.1
+cryptography==50.0.2
     # via
     #   -c requirements.lock
     #   secure-hermes (pyproject.toml)
@@ -69,7 +69,7 @@ faster-whisper==1.2.1
     # via
     #   -c requirements.lock
     #   secure-hermes (pyproject.toml)
-filelock==4.2.9
+filelock==4.3.3
     # via
     #   -c requirements.lock
     #   huggingface-hub
