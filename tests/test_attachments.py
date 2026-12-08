@@ -407,7 +407,12 @@ async def test_audio_and_video_are_transcribed_locally(service, tmp_path):
     )
     vid = await service.ingest("clip.mp4", mp4.read_bytes())
     assert vid.kind == "video" and "falcon" in vid.text.lower() and vid.images_read >= 1
-    assert os.environ.get("HF_HUB_OFFLINE") == "1"  # transcription ran offline
+    if service.runtime.parser.isolated:  # transcription ran offline: in the worker (no network at all) ...
+        from secure_hermes.attachments.isolation import _scrubbed_env
+
+        assert _scrubbed_env(str(tmp_path))["HF_HUB_OFFLINE"] == "1"
+    else:  # ... or in this process
+        assert os.environ.get("HF_HUB_OFFLINE") == "1"
 
 
 async def test_files_over_the_limit_are_refused_not_dropped(gateway_docs, client):

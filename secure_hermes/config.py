@@ -91,6 +91,14 @@ class Settings:
     device_model_url: str | None = None
     device_model_name: str = "qwen3.5-9b"
     device_timeout_s: float = 120.0
+    # sh-docs: SH_DOC_ISOLATION=off parses attachments in the gateway process instead of an isolated
+    # worker (secure_hermes.attachments.isolation); SH_DOC_PARSE_TIMEOUT_S caps one document;
+    # SH_CLAMD_URL (unix:///path or tcp://host:port) scans every upload with ClamAV first, failing
+    # closed; SH_DOC_JOBS_DB is the asynchronous upload queue (default: next to the audit DB).
+    doc_isolation: bool = True
+    doc_parse_timeout_s: float = 120.0
+    clamd_url: str | None = None
+    doc_jobs_path: Path | None = None
 
 
 def _offline() -> bool:
@@ -186,4 +194,8 @@ def load_settings(env_file: Path | None = None) -> Settings:
         device_model_url=_device_model_url(),
         device_model_name=os.environ.get("SH_DEVICE_MODEL_NAME", "").strip() or "qwen3.5-9b",
         device_timeout_s=float(os.environ.get("SH_DEVICE_TIMEOUT_S", "120")),
+        doc_isolation=os.environ.get("SH_DOC_ISOLATION", "on").strip().lower() not in {"0", "off", "false", "no"},
+        doc_parse_timeout_s=float(os.environ.get("SH_DOC_PARSE_TIMEOUT_S", "120")),
+        clamd_url=os.environ.get("SH_CLAMD_URL", "").strip() or None,
+        doc_jobs_path=Path(os.environ["SH_DOC_JOBS_DB"]) if os.environ.get("SH_DOC_JOBS_DB") else None,
     )

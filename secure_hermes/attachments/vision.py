@@ -82,10 +82,14 @@ class ImageText:
     latency_ms: float = 0.0
 
 
-def normalise_image(data: bytes, max_side: int = 2000) -> bytes:
-    """Decode, apply EXIF orientation, drop all metadata (EXIF can hold GPS), downscale, re-encode as PNG."""
+def normalise_image(data: bytes, max_side: int = 2000, formats: tuple[str, ...] | None = None) -> bytes:
+    """Decode, apply EXIF orientation, drop all metadata (EXIF can hold GPS), downscale, re-encode as PNG.
+
+    ``formats`` limits the decoders Pillow may use: the gateway process, which gets pictures only
+    as PNG from the isolated parse worker, decodes PNG and nothing else.
+    """
     try:
-        with Image.open(io.BytesIO(data)) as im:
+        with Image.open(io.BytesIO(data), formats=formats) as im:
             im.seek(0)  # first frame of GIF/TIFF
             im = ImageOps.exif_transpose(im).convert("RGB")
             im.thumbnail((max_side, max_side))
@@ -118,6 +122,14 @@ class ImageReader:
         self._cache: OrderedDict[str, ImageText] = OrderedDict()
         self._cache_size = cache_size
         self._sem = asyncio.Semaphore(max_parallel)
+        self._formats: tuple[str, ...] | None = None  # any decoder, until bound to the parse worker
+        self._ocr_runner: Callable[[bytes, str], str] | None = None
+
+    def use_isolated_parsing(self, ocr_runner: Callable[[bytes, str], str]) -> None:
+        """Pictures now arrive as PNG from the isolated parse worker: decode PNG only here, and run
+        the OCR fallback (Tesseract) in the worker too, through ``ocr_runner(png, langs)``."""
+        self._formats = ("PNG",)
+        self._ocr_runner = ocr_runner
 
     async def aclose(self) -> None:
         """Nothing to close: the HTTP client belongs to the local model."""
@@ -128,7 +140,7 @@ class ImageReader:
         if key in self._cache:
             self._cache.move_to_end(key)
             return self._cache[key]
-        png = normalise_image(data)
+        png = normalise_image(data, formats=self._formats)
         async with self._sem:
             t0 = time.perf_counter()
             try:
@@ -181,11 +193,18 @@ class ImageReader:
         )
 
     def _ocr(self, png: bytes) -> str:
-        try:
-            import pytesseract
+        if self._ocr_runner is not None:
+            return self._ocr_runner(png, self._ocr_langs)
+        return ocr_png(png, self._ocr_langs)
 
-            with Image.open(io.BytesIO(png)) as im:
-                return pytesseract.image_to_string(im, lang=self._ocr_langs)
-        except Exception as exc:  # noqa: BLE001 - missing binary or language data
-            log.warning("OCR unavailable: %s", exc)
-            return ""
+
+def ocr_png(png: bytes, langs: str) -> str:
+    """Tesseract OCR of one PNG, or "" when Tesseract or its language data is missing."""
+    try:
+        import pytesseract
+
+        with Image.open(io.BytesIO(png), formats=["PNG"]) as im:
+            return pytesseract.image_to_string(im, lang=langs)
+    except Exception as exc:  # noqa: BLE001 - missing binary or language data
+        log.warning("OCR unavailable: %s", type(exc).__name__)
+        return ""
