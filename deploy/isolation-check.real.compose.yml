@@ -1,0 +1,17 @@
+# The network-rule check with the real gateway image in its seat (scripts/check_isolation.sh --real;
+# make isolation-check ARGS=--real). Laid over docker-compose.yml, which is otherwise unchanged:
+#   * the proxy publishes on 127.0.0.1:18787, so a native gateway on :8787 can keep running;
+#   * the gateway reaches the on-device model on the host through the proxy (plain HTTP, the one
+#     allowed), with Core42 kept as its local lane so the check does not wait on a busy laptop GPU.
+# Needs the built image (docker compose build sh-gateway).
+services:
+  sh-gateway:
+    environment:
+      SH_DEVICE_MODEL_URL: http://host.docker.internal:8089/v1
+      SH_LOCAL_LANE: core42
+    restart: "no"
+
+  egress-proxy:
+    ports: !override
+      - "127.0.0.1:18787:8787"
+    restart: "no"

@@ -157,3 +157,32 @@ def test_compose_gives_the_gateway_no_route_but_the_proxy():
     assert gw["environment"]["HTTPS_PROXY"] == gw["environment"]["HTTP_PROXY"] == "http://egress-proxy:3128"
     assert "env_file" not in px and not any("KEY" in k for k in px["environment"])  # host names only
     assert "8787=sh-gateway:8787" in px["command"]
+
+
+def test_the_isolation_check_overrides_leave_the_network_rule_alone():
+    """make isolation-check lays these over docker-compose.yml: they may swap what sits in the gateway's
+    seat and move the proxy's published port, never give the seat a network, a port or a way round
+    the proxy."""
+    import yaml
+
+    from secure_hermes.config import REPO_ROOT
+
+    class Loader(yaml.SafeLoader):
+        pass
+
+    for tag in ("!reset", "!override"):
+        Loader.add_constructor(
+            tag,
+            lambda loader, node: (
+                loader.construct_sequence(node)
+                if isinstance(node, yaml.SequenceNode)
+                else loader.construct_scalar(node)
+            ),
+        )
+    for name in ("isolation-check.compose.yml", "isolation-check.real.compose.yml"):
+        doc = yaml.load((REPO_ROOT / "deploy" / name).read_text(), Loader=Loader)
+        gw, px = doc["services"]["sh-gateway"], doc["services"]["egress-proxy"]
+        assert "networks" not in gw and "ports" not in gw and "networks" not in px, name
+        assert not any(k.endswith("_PROXY") for k in (gw.get("environment") or {})), name
+        assert px["ports"] == ["127.0.0.1:18787:8787"], name  # loopback only, beside a native gateway on :8787
+        assert "networks" not in doc, name

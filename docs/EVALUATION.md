@@ -95,9 +95,9 @@ frozen, held-out set of 1,000 requests (§7c) and the 48-item level set (§7):
 | Level set, device classifier, one at a time | exact 44 / 48, Confidential+ 36 / 36, Secret local 12 / 12 |
 | Device classification latency | p50 2.4 s, p95 8.0 s; 10% of requests past the 8 s budget, failed closed |
 | Observability stack, live (§7d) | **14 / 14**: 5 scrape targets up, 18 rules loaded, traces and logs stored, no request value in either |
-| Container network rule, live (§7d) | **23 / 23**: no route out but the proxy; only the two provider hosts on 443 and the device model |
-| Images read on the device (§7d) | 6 / 6 answers correct, text recall 100% English / 85% Arabic, 0 leaked; 13–60 s an image |
-| Offline tests | **919 passed**; mypy clean on 59 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
+| Container network rule, live (§7d) | **28 / 28** with the real gateway image in its seat (23 / 23 with a probe): no route out but the proxy; only the two provider hosts on 443 and the device model; two real turns answered through it; model files match Hugging Face's hashes (11 / 11) |
+| Images read on the device (§7d) | 96 images and scans: 0 leaked, answers 100% correct; text recall 99.6–100% English, 78–81% Arabic (Core42: 75–87%); 25–40 s a file |
+| Offline tests | **927 passed**; mypy clean on 59 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
 
 ## 1. Automated tests
 
@@ -110,7 +110,7 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 919 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
+`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 927 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
@@ -133,7 +133,7 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_strict_profile.py` | 19 | unit, integration | The strict profile and Secret gate (ADR-37): quasi-identifiers in both languages, Secret local without an approved task type, the residual-risk check, write tools refused at Secret |
 | `test_sh_docs.py` | 19 | integration | The document sandbox: the parse worker isolated (crash, hang, a write outside its folder), ClamAV with a fake clamd (EICAR refused), the asynchronous upload queue (202, then the document) |
 | `test_review_and_recovery.py` | 15 | integration | Answer drafts and reviews (verdicts audited as hashes; the Open WebUI review action); CRASHED at start-up; a retry linked by turn id or by its messages, payload compared |
-| `test_egress_proxy.py` | 12 | unit, integration | The allowlisting proxy (ADR-39): CONNECT allowed and refused, plain HTTP, garbage, the inbound forward, the Compose topology |
+| `test_egress_proxy.py` | 13 | unit, integration | The allowlisting proxy (ADR-39): CONNECT allowed and refused, plain HTTP, garbage, the inbound forward, the Compose topology, the isolation-check overrides leave it alone |
 | `test_contract.py` | 12 | contract | Every answer and error shape against a copy of OpenAI's Chat Completions schema |
 | `test_frozen_set.py`, `test_frozen_runner.py` | 11, 7 | unit | The frozen set matches its manifest and hashes; the runners' resume, retry and summaries |
 | `test_release.py`, `test_backup.py` | 9, 7 | unit | Signed release manifests, verification, rollback; encrypted backups and the restore drill |
@@ -143,12 +143,12 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_tracing.py` | 7 | integration | One content-free trace per turn (ADR-38) |
 | `test_observability.py` | 7 | config | An alert per §K row; rules and dashboard read only exported series; images pinned; no content mounted |
 | `test_properties.py` | 5 | property | Hypothesis: mask then restore gives the text back, whole and streamed; another session's vault reveals nothing |
-| `test_results_hygiene.py` | 182 | hygiene | Every result file under `results/` (181): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
+| `test_results_hygiene.py` | 189 | hygiene | Every result file under `results/` (188): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
 | `test_live.py` | 3 | live | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local |
 
 | Check | Result |
 |---|---|
-| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **919 passed** on the 9 December alignment build (737 tests and 182 result-file checks, about 90 s), with mypy clean on 58 files |
+| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **927 passed** on the 9 December alignment build (738 tests and 189 result-file checks, about 90 s), with mypy clean on 58 files |
 | Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`). Rerun on 8 December: **2 passed**; the third (a SECRET request answered on the local lane) got the gateway's 503 `SH_LOCAL_ONLY_UNAVAILABLE`, because Core42's answer deployment returned 429, *subscription quota reached* (its detection deployment still answered). The gateway failed closed and sent nothing out; the same request with the Sovereign marker was answered by the on-device model. SECRET turns need Core42 quota again, or the on-device model On 9 December, with the quota restored: **3 passed**, and `make smoke` (English streamed, Arabic) passed through the restarted gateway. |
 | Line coverage of `secure_hermes` | **89%** (`results/coverage-2026-11-12.txt`; lowest: `sanitizer/ner.py` and `attachments/vision.py`, whose real model paths run in the live tests and evaluations) |
 | Lint | ruff 0.17.4 with an explicit rule set (pyflakes, pycodestyle, bugbear, blind-except, isort, pyupgrade, simplify, ruff, async), plus **docstrings on every public module, class and function** and **cyclomatic complexity ≤ 15** for the package; `ruff format` for layout; **clean** |
@@ -1163,9 +1163,30 @@ internal network (`results/isolation-check-20261209/`, provider hosts written as
 | Plain HTTP to the device model / to another host port / to `example.com` | 200 / 403 / 403 |
 | The gateway's own client path (`HTTPS_PROXY` from the environment) | a provider host reached; `example.com` refused |
 
-**23 / 23** as expected; the proxy logged 4 allows and 9 denies. **Not shown:** the gateway image
-itself was not built, because its build downloads about 1.6 GB of model weights (GLiNER, Whisper)
-from Hugging Face that were not in the approved list; the probe stands in its seat.
+**23 / 23** as expected; the proxy logged 4 allows and 9 denies.
+
+**The real gateway in its seat** (`make isolation-check ARGS=--real`, after
+`docker compose build sh-gateway`; `deploy/isolation-check.real.compose.yml` only moves the proxy's
+published port to 18787 and points the gateway at the host's llama-server;
+`results/isolation-check-real-20261209/`): the same 23 checks run from inside the gateway image,
+plus five more, **28 / 28** as expected:
+
+| Added check | Result |
+|---|---|
+| The seat holds the built image | `secure-hermes/gateway:1.0.0` |
+| The containerised gateway is ready | GLiNER, policy and the local model up; the device model reached through the proxy |
+| Two real turns through it (`scripts/smoke.py`: English streamed, Arabic) | 2 / 2 passed, both masked to the cloud lane |
+| Its model calls | left through the proxy, 3 `CONNECT`s to each provider host; 8 allows and 12 denies in all |
+
+**The image** (`results/gateway-image-20261209/`, `scripts/verify_gateway_image.py`): 3.76 GB,
+built in 32 minutes on this Mac. Every model file baked into it matches the hash Hugging Face
+publishes at the pinned revision: **11 / 11** files, 1.65 GB (GLiNER `gliner_multi_pii-v1` and its
+`mdeberta-v3-base` tokenizer; faster-whisper `small`). All 92 packages in
+`requirements-runtime.lock` are installed at the locked version; their 24,943 files match their
+`RECORD` hashes; `pip check` passes; `dpkg --verify` finds no changed file (5,190 docs, man pages and
+locales are left out by the slim base on purpose). **Not shown:** the lock pins versions, not
+hashes, so this proves the image holds what the lock names, intact, not that each wheel is the one
+PyPI served to everyone else (`uv pip compile --generate-hashes` would close that).
 
 ### Images read on the device (ADR-36)
 
@@ -1175,15 +1196,30 @@ and Sovereign turns now use it too instead of OCR (`test_device_model.py`). Live
 
 - The demo photo through the running gateway, four times: the winner and the amount right each
   time, the image read by the device (`sh_local_calls_total{stage="vision"}`), 13–40 s a turn.
-- `results/attachments-device-vision-20261209/`: 6 PNG memos (3 English, 3 Arabic) through the
-  attachments evaluation: text recall **100% English, 85% Arabic** (Core42 vision on 48 files:
-  100% / 87%, §2b), **0** values leaked, answers 6 / 6 correct; every turn stayed local because
-  classification ran past the 8 s budget; reading took 49 s at the median, 60 s at p95.
+- `results/attachments-device-vision-96-20261209/` (9 December, 22:05 to 22:45, once the iOS
+  Simulator work on this Mac had stopped): the 48 EXP-1 memos (24 English, 24 Arabic) as PNG images
+  and as scanned PDFs, 96 files, every one read by the device model, then sent with its question
+  through the real gateway:
 
-The planned run of 96 images and scans stopped after 37 files in more than four hours: other work
-on this Mac (a dozen iOS Simulator renderers on the GPU, load average above 700) held llama-server
-to about 36 prompt tokens a second. Its files were not scored. **Not shown:** recall and latency on
-an idle machine and on scans; until then Core42's vision is the measured reader:
+| Format | Text recall EN / AR, device | Core42 vision (§2b) | Gold values in cloud payloads | Leaked | Lanes | Answers correct | Read time p50 EN / AR |
+|---|---|---|---|---|---|---|---|
+| Image (PNG) | 100% / 78% | 100% / 87% | 99 | **0** | 12 cloud, 36 local | 100% | 37 / 25 s |
+| PDF, scanned | 99.6% / 81% | 100% / 75% | 131 | **0** | 16 cloud, 32 local | 100% | 40 / 28 s |
+| **All** | | | **230** | **0** | 28 cloud, 68 local | **100%** | |
+
+Reading the numbers:
+- No file failed, no value leaked, and the audit chain verified.
+- English is read as well as by Core42. Arabic is read worse from photos (78% against 87%) and
+  better from scans (81% against 75%); as in §2b, the losses are small rendered Arabic misread.
+- 68 of the 96 turns stayed on the local lane: classifying on the device ran past the 8 s budget,
+  and a timeout fails closed to the local lane (`sanitize_timeout`). The other 28 went to the cloud
+  lane by policy.
+- Reading takes 25 to 40 s a file at the median (p95 75 s), against Core42's 2 to 3 s: a 9B model
+  on a laptop GPU. The run took 40 minutes.
+- An earlier attempt stopped after 37 files in more than four hours, while a dozen iOS Simulator
+  renderers held the GPU (about 36 prompt tokens a second); it was not scored. A 6-file run on the
+  loaded machine (`results/attachments-device-vision-20261209/`: 100% / 85%, 0 leaked, 6 / 6
+  correct) is superseded by this one.
 
 ```bash
 SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 SH_DEVICE_VISION=1 \

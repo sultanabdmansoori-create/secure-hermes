@@ -160,7 +160,7 @@ load:             ## NFR4 load test: 20 sessions, 1 req/s, 30 minutes (needs a r
 obs-verify:       ## ADR-38 live: targets up, rules loaded, traces and logs stored, no request value in them (after obs-up + traffic)
 	$(PY) scripts/obs_verify.py $(ARGS)
 
-isolation-check:  ## ADR-39 live: docker-compose.yml's networks, the real egress proxy, a probe in the gateway's seat (Python base image only)
+isolation-check:  ## ADR-39 live: docker-compose.yml's networks, the real egress proxy, a probe in the gateway's seat; ARGS=--real for the built gateway image
 	scripts/check_isolation.sh $(ARGS)
 
 docker:           ## build and start the containerised gateway

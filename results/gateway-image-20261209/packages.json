@@ -1,0 +1,32 @@
+{
+  "kind": "packages in the gateway image: versions vs requirements-runtime.lock, files vs RECORD, pip check, dpkg --verify",
+  "image": "secure-hermes/gateway:1.0.0",
+  "locked": 92,
+  "locked_installed_at_that_version": 92,
+  "distributions": 94,
+  "files_checked": 24943,
+  "files_changed": 0,
+  "files_missing": 0,
+  "pip_check": {
+    "ok": true,
+    "output": "No broken requirements found."
+  },
+  "dpkg_verify": {
+    "ok": true,
+    "content_changed": [],
+    "missing": 5190,
+    "missing_under": [
+      "/usr/share/doc",
+      "/usr/share/info",
+      "/usr/share/lintian",
+      "/usr/share/locale",
+      "/usr/share/man",
+      "/var/lib/apt"
+    ]
+  },
+  "not_in_lock": [
+    "pip",
+    "secure-hermes"
+  ],
+  "mismatches": []
+}

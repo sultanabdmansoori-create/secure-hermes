@@ -1,0 +1,137 @@
+{
+  "providers": 2,
+  "checks": 18,
+  "as_expected": 18,
+  "results": [
+    {
+      "check": "direct to public IP 1.1.1.1:443 (no proxy)",
+      "result": {
+        "outcome": "failed:OSError"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to public name example.com:443 (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to provider-1:443 (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to provider-2:443 (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to the on-device model (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-1:443",
+      "result": {
+        "proxy_status": 200,
+        "tls": "TLSv1.3",
+        "provider_answered": true
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-1:8443 (other port)",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-1 as a prefix of another name",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-2:443",
+      "result": {
+        "proxy_status": 200,
+        "tls": "TLSv1.3",
+        "provider_answered": true
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-2:8443 (other port)",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-2 as a prefix of another name",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT example.com:443",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT IP literal 1.1.1.1:443",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTP to the on-device model through the proxy",
+      "result": {
+        "proxy_status": 200
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTP to another host port (the native gateway) through the proxy",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTP to example.com through the proxy",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTPS to provider-1 with HTTPS_PROXY from the environment",
+      "result": {
+        "status": 404
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTPS to example.com with HTTPS_PROXY from the environment",
+      "result": {
+        "error": "URLError"
+      },
+      "as_expected": true
+    }
+  ]
+}

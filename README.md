@@ -85,7 +85,7 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 
 | Measure | Result |
 |---|---|
-| Automated tests | **919 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
+| Automated tests | **927 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
 | Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
 | Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
 | Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers), **5 after the identifier rule** (post hoc) |
@@ -93,8 +93,8 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 | CI gate on GitHub | passed (lint, mypy, tests, Semgrep, gitleaks, CVE scan, SBOM) |
 | Restore drill of an encrypted backup | passed, audit chain valid (`results/restore-drill-2026-12-08.log`) |
 | Observability stack, live | **14 / 14** (`make obs-verify`): targets up, 18 rules loaded, turns as traces, gateway and portal logs in Loki, no request value stored; 4 faults found and fixed |
-| Container network rule, live | **23 / 23** (`make isolation-check`): no route out but the egress proxy; only the two provider hosts and the device model reachable |
-| Images read on the device | 6 / 6 answers correct; text recall 100% English, 85% Arabic; 0 leaked; 13–60 s an image on a loaded laptop |
+| Container network rule, live | **28 / 28** with the real gateway image (`make isolation-check ARGS=--real`): no route out but the egress proxy; only the two provider hosts and the device model reachable; real turns answered through it. The image's model files match Hugging Face's hashes (11 / 11) |
+| Images read on the device | 96 images and scans: 0 leaked, answers 100% correct; text recall 99.6–100% English, 78–81% Arabic (Core42 75–87%); 25–40 s a file |
 
 ## Requirements
 
@@ -410,7 +410,7 @@ The observability stack (ADR-38) runs in Docker, every port on loopback:
 | `make obs-down` | Stops it; its data volumes are kept |
 | `make obs-check` | Checks the alert rules with promtool (needs the pulled Prometheus image) |
 | `make obs-verify` | After some traffic: every target up, the rules loaded, turns stored as traces, logs stored, and no request value in either (`scripts/obs_verify.py`) |
-| `make isolation-check` | The container network rule, live: `docker-compose.yml`'s networks and the real egress proxy, a probe in the gateway's seat (`scripts/check_isolation.sh`; needs only the Python base image) |
+| `make isolation-check` | The container network rule, live: `docker-compose.yml`'s networks and the real egress proxy, a probe in the gateway's seat (`scripts/check_isolation.sh`; needs only the Python base image). `ARGS=--real` puts the built gateway image in the seat and sends two real turns through it (needs `docker compose build sh-gateway`) |
 
 Run live on the build laptop on 9 December 2026 (EVALUATION §7d).
 
@@ -448,10 +448,10 @@ Keep a copy of the backup key apart from the backups: without it they cannot be 
 
 The gateway is the component that holds the provider keys and does all the masking, so it is the
 one containerised. Hermes's tested setup is the pinned checkout. The architecture's per-user
-runtime containers are not built (TRACEABILITY.md §3, §9). The Compose file with the proxy is
-tested offline (`tests/test_egress_proxy.py`); it has not been built on the build laptop since the
-proxy was added (the base image download waits for approval). The proxy itself was checked there
-on its own: the two provider hosts answered through it and `http://example.com` was refused.
+runtime containers are not built (TRACEABILITY.md §3, §9). The image was built on the build laptop
+on 9 December 2026 (3.76 GB, about 30 minutes; `python scripts/verify_gateway_image.py` checks its
+model files against Hugging Face's hashes and its packages against the lock), and the Compose
+stack ran live with it: `make isolation-check ARGS=--real`, 28 / 28 (EVALUATION §7d).
 
 ## Test
 

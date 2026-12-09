@@ -32,7 +32,7 @@ and change in the defence.
 
 **How generated code was validated.**
 
-- **Tests are written with the code, and regression tests are shown to fail first.** 919 offline
+- **Tests are written with the code, and regression tests are shown to fail first.** 927 offline
   tests and 3 live tests on the 9 December build (EVALUATION §1), including Hypothesis property
   tests of masking and restoration and contract tests against OpenAI's Chat Completions schema. The regression tests for ADR-26, ADR-27 and ADR-32 were run
   against the code with the fix removed and failed there; the classifier-client tests failed
@@ -129,6 +129,7 @@ otherwise** (details in EVALUATION.md):
 71. Gateway and portal logs never reached Loki after the first minutes: on Docker Desktop the collector's view of the bind-mounted log files stayed stale for hours (27,937 bytes inside against 29,756 on the host), with a file and with a directory mount. The two processes now send their log records over OTLP (`logship.py`), and the collector mounts nothing from `var/` (found by counting lines in the live Loki).
 72. Grafana's port: another program on the laptop listens on `*:3000`, and Docker still bound `127.0.0.1:3000`, which takes that program's loopback traffic for as long as it runs (about three minutes here). `SH_GRAFANA_PORT` sets the port and `make obs-up` refuses a taken 3000 (found when Grafana answered on the wrong port).
 73. With a vision projector on the device, Sovereign turns still read images by OCR: the gateway gave the device lane a reader with no model, written when the device had no vision. They now use the device's vision; a test covers it (found while loading the projector).
+74. The gateway image check first compared each model file with the name of its blob in the Hugging Face cache, taking the name for the SHA-256. Files stored with Xet are named by their Xet hash, so the three weight files read as failing. The check now hashes the content and compares it with the hash Hugging Face publishes at the pinned revision: 11 / 11 match (found on its first run against the built image, before any result was reported).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit, and macOS `say` hanging while the files-in/out runner built its test
