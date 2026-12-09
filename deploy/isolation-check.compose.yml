@@ -1,0 +1,32 @@
+# Live check of the container network rule (ADR-39) without building the gateway image.
+# Laid over docker-compose.yml, so the two networks are exactly the deployment's: `app` internal (no
+# route out), `egress` outside, and the egress proxy the only container on both. Two changes:
+#   * sh-gateway runs scripts/isolation_probe.py on the pinned Python base image (no keys, no .env);
+#   * egress-proxy runs secure_hermes/egress_proxy.py from the source on the same image, and
+#     publishes on 127.0.0.1:18787, so a native gateway on :8787 can keep running.
+#
+#   scripts/check_isolation.sh   (make isolation-check)
+x-base: &base python:3.12.16-slim@sha256:b18b261e1b4974b4f321451ad5251ded85abb22c2b8b262da527dda1d031ab30
+
+services:
+  sh-gateway:
+    build: !reset null
+    image: *base
+    env_file: !reset []
+    environment:
+      # The endpoint URLs only, so the probe knows the provider hosts; never the keys.
+      CORE42_ENDPOINT: ${CORE42_ENDPOINT:?set CORE42_ENDPOINT in .env}
+      AZURE_FOUNDRY_ENDPOINT: ${AZURE_FOUNDRY_ENDPOINT:?set AZURE_FOUNDRY_ENDPOINT in .env}
+    command: ["python", "-I", "/probe/isolation_probe.py", "--serve"]
+    volumes: !override
+      - ./scripts/isolation_probe.py:/probe/isolation_probe.py:ro
+    restart: "no"
+
+  egress-proxy:
+    image: *base
+    command: ["python", "-I", "/src/egress_proxy.py", "--port", "3128", "--forward", "8787=sh-gateway:8787"]
+    volumes:
+      - ./secure_hermes/egress_proxy.py:/src/egress_proxy.py:ro
+    ports: !override
+      - "127.0.0.1:18787:8787"
+    restart: "no"

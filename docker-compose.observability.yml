@@ -4,7 +4,7 @@
 #
 #   docker compose -f docker-compose.observability.yml up -d     (make obs-up)
 #   then start the gateway with SH_OTEL_ENDPOINT=http://127.0.0.1:4318  (scripts/up.sh does this
-#   when the collector answers) and open Grafana on http://127.0.0.1:3000
+#   when the collector answers) and open Grafana on http://127.0.0.1:3000 (or SH_GRAFANA_PORT)
 #
 # On the laptop the gateway, portal and Open WebUI run natively; the containers reach them through
 # host.docker.internal. Nothing here receives message text: metrics and spans are content-free, and
@@ -25,12 +25,12 @@ services:
     command: ["--config=/etc/otelcol/config.yaml"]
     volumes:
       - ./deploy/observability/otel-collector.yaml:/etc/otelcol/config.yaml:ro
-      # Only the two content-free logs (ADR-34). Not the rest of var/: it holds uploads and the
-      # users' files. Not Hermes's or Open WebUI's logs: they are not checked to be content-free.
-      - ./var/gateway.log:/var/log/secure-hermes/gateway.log:ro
-      - ./var/portal.log:/var/log/secure-hermes/portal.log:ro
+      # Nothing from var/ (uploads, the users' files): the gateway and the portal send their
+      # content-free log records over OTLP, like the traces (secure_hermes/logship.py). Tailing
+      # bind-mounted log files was tried: on Docker Desktop the collector kept a stale view of the
+      # files for hours, so new lines never reached Loki (seen live, 9 Dec).
     ports:
-      - "127.0.0.1:4318:4318"                     # OTLP/HTTP from the gateway (SH_OTEL_ENDPOINT)
+      - "127.0.0.1:4318:4318"                     # OTLP/HTTP traces and logs from the gateway and portal (SH_OTEL_ENDPOINT)
     depends_on: [tempo, loki]
 
   tempo:
@@ -100,7 +100,7 @@ services:
       - grafana-data:/var/lib/grafana
     tmpfs: [/tmp]
     ports:
-      - "127.0.0.1:3000:3000"
+      - "127.0.0.1:${SH_GRAFANA_PORT:-3000}:3000"   # SH_GRAFANA_PORT when 3000 is taken on the host
     depends_on: [prometheus, tempo, loki]
 
 secrets:

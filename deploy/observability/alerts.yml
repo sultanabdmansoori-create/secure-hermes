@@ -100,7 +100,11 @@ groups:
           response: Review routing and effort
 
       - alert: ShAvailabilityBelowSlo
-        expr: avg_over_time(probe_success{job="blackbox"}[30d]) < 0.99
+        # Only once a day of probes exists (2,880 at 30 s): on a fresh stack one missed probe during a
+        # restart read as 83% "over 30 days" (seen live, 9 Dec). Short outages are the fast burn's job.
+        expr: >
+          avg_over_time(probe_success{job="blackbox"}[30d]) < 0.99
+          and count_over_time(probe_success{job="blackbox"}[30d]) >= 2880
         labels: {severity: warning, k_row: availability}
         annotations:
           summary: "{{ $labels.instance }} availability below 99% over 30 days"

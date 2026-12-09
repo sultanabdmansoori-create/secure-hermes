@@ -85,14 +85,16 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 
 | Measure | Result |
 |---|---|
-| Automated tests | **909 offline** passed (3 live tests deselected); ruff clean; mypy clean on 58 files (four modules exempt in `pyproject.toml`) |
+| Automated tests | **919 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
 | Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
 | Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
 | Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers), **5 after the identifier rule** (post hoc) |
 | On-device classifier latency | p50 2.4 s, p95 8.0 s per request on the laptop; 10% of requests ran past the 8 s budget and failed closed |
 | CI gate on GitHub | passed (lint, mypy, tests, Semgrep, gitleaks, CVE scan, SBOM) |
 | Restore drill of an encrypted backup | passed, audit chain valid (`results/restore-drill-2026-12-08.log`) |
-| Not run live on this host | the observability stack and the Compose network isolation (built and tested offline; the images are not pulled) |
+| Observability stack, live | **14 / 14** (`make obs-verify`): targets up, 18 rules loaded, turns as traces, gateway and portal logs in Loki, no request value stored; 4 faults found and fixed |
+| Container network rule, live | **23 / 23** (`make isolation-check`): no route out but the egress proxy; only the two provider hosts and the device model reachable |
+| Images read on the device | 6 / 6 answers correct; text recall 100% English, 85% Arabic; 0 leaked; 13–60 s an image on a loaded laptop |
 
 ## Requirements
 
@@ -204,9 +206,11 @@ Optional settings, in the environment or `.env` (the defaults suit `make up`):
 | `SH_LOCAL_LANE` | `auto` | Which model classifies, finds residual spans and answers local-only turns: `auto` (the device model when `SH_DEVICE_MODEL_URL` is set, else Core42), `device` (refuses to start without a device URL) or `core42` (ADR-36) |
 | `SH_DEVICE_ASSESS_TIMEOUT_S` | `20` | Seconds for one classification on the device model |
 | `SH_DEVICE_PARALLEL` | `3` | Requests llama-server serves at once (`scripts/device_model.sh`); answers may hold all but one, so classification never waits |
-| `SH_DEVICE_VISION` | off | `1`: the device model reads images too. Needs llama-server started with a vision projector (`--mmproj`), which `scripts/device_model.sh` does not load; not run on this host |
+| `SH_DEVICE_VISION` | off | `1`: the device model reads images too (Sovereign turns' included). Needs llama-server started with a vision projector; `make up` sets it when the running server reports one |
+| `SH_DEVICE_MMPROJ` | `models/Qwen3.5-9B-mmproj-F16.gguf` | The vision projector `scripts/device_model.sh` loads (`--mmproj`) when the file is present |
+| `SH_GRAFANA_PORT` | 3000 | Grafana's loopback port for `make obs-up`; it refuses to start on a taken 3000 |
 | `SH_POLICY_SIGNERS`, `SH_POLICY_MIN_SIGNERS` | unset, `2` | Two-person rule (ADR-37): an OpenSSH allowed-signers file naming the data owners (a relative path is read from `config/`); `policy.json` is then used only with at least that many valid signatures (2 or more) in `config/policy.sigs/` |
-| `SH_OTEL_ENDPOINT` | unset | OTLP/HTTP base URL of an OpenTelemetry Collector (`http://127.0.0.1:4318`); one content-free trace per turn (ADR-38). `OTEL_EXPORTER_OTLP_ENDPOINT` also works; `make up` sets it when a collector answers on :4318 |
+| `SH_OTEL_ENDPOINT` | unset | OTLP/HTTP base URL of an OpenTelemetry Collector (`http://127.0.0.1:4318`); one content-free trace per turn, and the process's log records (ADR-38). `OTEL_EXPORTER_OTLP_ENDPOINT` also works; `make up` sets it for the gateway and the portal when a collector answers on :4318 |
 | `SH_PROXY_ALLOW`, `SH_PROXY_ALLOW_HTTP` | unset; in Compose the host's llama-server | Egress proxy only (ADR-39): extra `host[:port]` names it may `CONNECT` to besides the Core42 and Foundry hosts, and the hosts it may reach over plain HTTP |
 | `SH_DOC_ISOLATION` | on | `off` parses attachments in the gateway process instead of a sandboxed worker (`/readyz` shows `documents.isolation`) |
 | `SH_DOC_PARSE_TIMEOUT_S` | `120` | Seconds one document may take in the worker; then the file is blocked |
@@ -376,12 +380,15 @@ per request and three requests at once (`--parallel 3`), and `scripts/device_mod
 it. The gateway uses it when `SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1` is set (`make up` sets
 it; optionally `SH_DEVICE_MODEL_NAME`, default `qwen3.5-9b`). It is then the **local lane**
 (ADR-36): it classifies every turn, finds residual spans and answers local-only turns (Secret,
-fail-closed, kill switch), so no turn's text goes to Core42; Core42 only reads images. Set
+fail-closed, kill switch), so no turn's text goes to Core42; Core42 only reads images, and not even
+those once the vision projector is in `models/` (below). Set
 `SH_LOCAL_LANE=core42` to keep Core42 as the local lane. **Sovereign** turns are classified by
 rules, dictionaries and GLiNER only and answered on this machine; `/readyz` shows
 `"device_model"`. Without the device model, Core42 is the local lane and answers Sovereign turns,
-as before. Not yet covered: images are still read by Core42 (unless `SH_DEVICE_VISION=1` with a
-vision projector), and Hermes's auxiliary calls (titles, compression) carry no Sovereign marker.
+as before. With `models/Qwen3.5-9B-mmproj-F16.gguf` (918 MB, from `unsloth/Qwen3.5-9B-GGUF` on
+Hugging Face) present, `scripts/device_model.sh` loads it and `make up` sets `SH_DEVICE_VISION=1`:
+images, Sovereign turns' included, are read on this machine (EVALUATION §7d). Not yet covered:
+Hermes's auxiliary calls (titles, compression) carry no Sovereign marker.
 
 ### Monitoring and audit export
 
@@ -399,12 +406,13 @@ The observability stack (ADR-38) runs in Docker, every port on loopback:
 
 | Command | What it does |
 |---|---|
-| `make obs-up` | Starts the OpenTelemetry Collector, Prometheus with one alert rule per §K row, Alertmanager, blackbox probes, Grafana (SLO dashboard, http://127.0.0.1:3000; its admin password is made once in `var/grafana_admin_password`), Tempo and Loki (`scripts/obs_up.sh`). `make up` then sends one content-free trace per turn to the collector |
+| `make obs-up` | Starts the OpenTelemetry Collector, Prometheus with one alert rule per §K row, Alertmanager, blackbox probes, Grafana (SLO dashboard, http://127.0.0.1:3000, or `SH_GRAFANA_PORT` when 3000 is taken; its admin password is made once in `var/grafana_admin_password`), Tempo and Loki (`scripts/obs_up.sh`). `make up` then sends one content-free trace per turn, and the gateway's and portal's log records, to the collector |
 | `make obs-down` | Stops it; its data volumes are kept |
 | `make obs-check` | Checks the alert rules with promtool (needs the pulled Prometheus image) |
+| `make obs-verify` | After some traffic: every target up, the rules loaded, turns stored as traces, logs stored, and no request value in either (`scripts/obs_verify.py`) |
+| `make isolation-check` | The container network rule, live: `docker-compose.yml`'s networks and the real egress proxy, a probe in the gateway's seat (`scripts/check_isolation.sh`; needs only the Python base image) |
 
-Built and tested offline (`tests/test_observability.py`, `tests/test_tracing.py`); the images have
-not been pulled on the build laptop, so the stack has not run live there.
+Run live on the build laptop on 9 December 2026 (EVALUATION §7d).
 
 ### Policy signatures (two-person rule)
 

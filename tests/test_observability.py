@@ -118,10 +118,22 @@ def test_compose_pins_images_binds_loopback_and_mounts_no_content():
         for vol in svc.get("volumes", []):
             src = vol.split(":", 1)[0]
             assert src != "./var" and not src.startswith(("./var/uploads", "./var/workspace", "./var/dev.db")), vol
-            if src.startswith("./var/"):
-                assert src in {"./var/gateway.log", "./var/portal.log"}, vol
+            assert not src.startswith("./var"), vol  # logs arrive over OTLP; nothing from var/ is mounted
         assert svc.get("read_only") is True and svc.get("cap_drop") == ["ALL"], name
     assert "GF_SECURITY_ADMIN_PASSWORD__FILE" in compose["services"]["grafana"]["environment"]
+
+
+def test_logs_arrive_over_otlp_and_metric_names_match_the_rules():
+    """The collector reads no log file (Docker Desktop kept stale views of bind-mounted files): the
+    gateway and portal send log records over OTLP, and up.sh gives the portal the endpoint too.
+    Its own metrics are exported without unit suffixes, the names the alert rules use."""
+    config = yaml.safe_load((REPO_ROOT / "deploy/observability/otel-collector.yaml").read_text())
+    assert "filelog" not in config["receivers"]
+    assert config["service"]["pipelines"]["logs"]["receivers"] == ["otlp"]
+    reader = config["service"]["telemetry"]["metrics"]["readers"][0]["pull"]["exporter"]["prometheus"]
+    assert reader.get("without_units") is True
+    up = (REPO_ROOT / "scripts" / "up.sh").read_text()
+    assert re.search(r'SH_OTEL_ENDPOINT="\$OTEL" nohup \.venv/bin/secure-hermes-portal', up)
 
 
 def test_prometheus_scrapes_the_gateway_and_probes_every_front_door():

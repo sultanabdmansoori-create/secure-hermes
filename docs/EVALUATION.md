@@ -94,7 +94,10 @@ frozen, held-out set of 1,000 requests (§7c) and the 48-item level set (§7):
 | NFR2: utility, masked vs unmasked (frozen set) | answers correct 96.9% vs 96.2% (ratio 1.007); LLM judges 0.976 and 0.975 |
 | Level set, device classifier, one at a time | exact 44 / 48, Confidential+ 36 / 36, Secret local 12 / 12 |
 | Device classification latency | p50 2.4 s, p95 8.0 s; 10% of requests past the 8 s budget, failed closed |
-| Offline tests | **909 passed**; mypy clean on 58 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
+| Observability stack, live (§7d) | **14 / 14**: 5 scrape targets up, 18 rules loaded, traces and logs stored, no request value in either |
+| Container network rule, live (§7d) | **23 / 23**: no route out but the proxy; only the two provider hosts on 443 and the device model |
+| Images read on the device (§7d) | 6 / 6 answers correct, text recall 100% English / 85% Arabic, 0 leaked; 13–60 s an image |
+| Offline tests | **919 passed**; mypy clean on 59 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
 
 ## 1. Automated tests
 
@@ -107,7 +110,7 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 909 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
+`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 919 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
@@ -117,7 +120,7 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_gateway.py` | 62 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
 | `test_attachments.py` | 57 | unit, integration | Every extractor, labels, limits (size, pages, file count), refused and encrypted files, zip and XML bombs, EXIF removal, LibreOffice and media conversion, the document endpoint, the MCP reader through the gateway with its runtime key (ADR-29) |
 | `test_portal.py` | 40 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
-| `test_device_model.py` | 27 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness |
+| `test_device_model.py` | 28 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness |
 | `test_admission.py` | 16 | unit, integration | Admission (ADR-34): 33 concurrent streams with no wait give one `SH_BUSY`; a request over the cap waits for a slot; the wait is bounded; per-principal rate limit; every exit path frees its slot; policy reload; `/metrics`; the audit export and `siem_export.py` |
 | `test_webui.py` | 20 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
 | `test_webui_setup.py` | 6 | unit | `scripts/webui_setup.py`: the three functions (pipe, Sovereign filter, review action) installed and active, the pipe pointed at the portal, no file injection, idempotent, a wrong admin password explained without the secret; Open WebUI settings switch off every route around the gateway |
@@ -135,16 +138,17 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_frozen_set.py`, `test_frozen_runner.py` | 11, 7 | unit | The frozen set matches its manifest and hashes; the runners' resume, retry and summaries |
 | `test_release.py`, `test_backup.py` | 9, 7 | unit | Signed release manifests, verification, rollback; encrypted backups and the restore drill |
 | `test_policy_signatures.py` | 9 | unit | Two-person signed policy (ADR-37) with `ssh-keygen -Y` |
+| `test_logship.py` | 3 | unit | Log records to the collector over OTLP (ADR-38): off without an endpoint; records carry the service and component; the exporter's own records are not shipped; stop detaches |
 | `test_local_lane.py` | 8 | unit, integration | The device as the local lane (ADR-36) |
 | `test_tracing.py` | 7 | integration | One content-free trace per turn (ADR-38) |
-| `test_observability.py` | 6 | config | An alert per §K row; rules and dashboard read only exported series; images pinned; no content mounted |
+| `test_observability.py` | 7 | config | An alert per §K row; rules and dashboard read only exported series; images pinned; no content mounted |
 | `test_properties.py` | 5 | property | Hypothesis: mask then restore gives the text back, whole and streamed; another session's vault reveals nothing |
-| `test_results_hygiene.py` | 177 | hygiene | Every result file under `results/` (176): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
+| `test_results_hygiene.py` | 182 | hygiene | Every result file under `results/` (181): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
 | `test_live.py` | 3 | live | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local |
 
 | Check | Result |
 |---|---|
-| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **909 passed** on the 9 December alignment build (732 tests and 177 result-file checks, about 90 s), with mypy clean on 58 files |
+| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **919 passed** on the 9 December alignment build (737 tests and 182 result-file checks, about 90 s), with mypy clean on 58 files |
 | Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`). Rerun on 8 December: **2 passed**; the third (a SECRET request answered on the local lane) got the gateway's 503 `SH_LOCAL_ONLY_UNAVAILABLE`, because Core42's answer deployment returned 429, *subscription quota reached* (its detection deployment still answered). The gateway failed closed and sent nothing out; the same request with the Sovereign marker was answered by the on-device model. SECRET turns need Core42 quota again, or the on-device model On 9 December, with the quota restored: **3 passed**, and `make smoke` (English streamed, Arabic) passed through the restarted gateway. |
 | Line coverage of `secure_hermes` | **89%** (`results/coverage-2026-11-12.txt`; lowest: `sanitizer/ner.py` and `attachments/vision.py`, whose real model paths run in the live tests and evaluations) |
 | Lint | ruff 0.17.4 with an explicit rule set (pyflakes, pycodestyle, bugbear, blind-except, isort, pyupgrade, simplify, ruff, async), plus **docstrings on every public module, class and function** and **cyclomatic complexity ≤ 15** for the package; `ruff format` for layout; **clean** |
@@ -1095,6 +1099,95 @@ recorded per call: `sh_cloud_tokens_total{direction="cached_input"}`).
 
 ```bash
 SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 make eval-frozen ARGS="--concurrency 3 --judges --out results/frozen-e2e-20261209"
+```
+
+
+## 7d. Live runs on this host: observability, network isolation, device vision (9 December 2026)
+
+The three parts of the 8–9 December build that had been tested only offline, run on this Mac after
+the downloads were approved: seven pinned observability images (about 500 MB), the pinned Python
+base image (44 MB) and the Qwen3.5-9B vision projector (`mmproj-F16.gguf`, 918 MB, SHA-256 checked
+against Hugging Face's).
+
+### Observability stack (ADR-38)
+
+`make obs-up`, the whole stack (`make up`) started against it, live traffic (`make smoke`, the demo
+photo), then `make obs-verify` (`scripts/obs_verify.py`; `results/observability-live-20261209/`):
+
+| Check | Result |
+|---|---|
+| Scrape targets | 5 / 5 up: the gateway, the collector, three blackbox probes |
+| Front-door probes (gateway, portal, Open WebUI) | 3 / 3 succeed |
+| Alert rules | 18 / 18 loaded (`promtool check rules` and `check config` pass; `amtool check-config` and the collector's `validate` pass); Alertmanager attached |
+| Grafana | the SLO dashboard and the Prometheus, Tempo and Loki data sources provisioned |
+| Traces | every turn one trace rooted at `turn` (6 in the last half hour); span names and attribute keys all on the allowlist |
+| Logs | 701 lines from the gateway and the portal in Loki, over OTLP |
+| Content | none of 7 values sent in the requests (names, amounts, in English and Arabic) in any stored trace or log line |
+
+Running it found four faults that the offline tests could not, all fixed:
+
+1. **The 30-day availability alert fired on a fresh stack.** One missed probe while the gateway
+   restarted (it loads GLiNER for about 20 s) made "30-day" availability 83% after three minutes.
+   The rule now needs a day of probes (2,880) before it can fire; short outages are the fast-burn
+   rule's job.
+2. **The trace-export alert could never fire.** Collector 0.130 names its counters with the unit
+   (`otelcol_exporter_send_failed_spans_{spans}_total`); the rule asked for the plain name. The
+   collector now exports plain names (`without_units: true`; `test_observability.py`).
+3. **Log tailing lost every new line.** The collector tailed `var/gateway.log` and `var/portal.log`
+   through bind mounts; on Docker Desktop its view of the files stayed stale for hours (27,937
+   bytes inside against 29,756 on the host), also with a directory mount. The gateway and the
+   portal now send their log records over OTLP, like the traces (`secure_hermes/logship.py`,
+   `test_logship.py`); the collector mounts nothing from `var/`.
+4. **Grafana took another program's port.** Something else on this Mac listens on `*:3000`; Docker
+   still bound `127.0.0.1:3000`, which takes that program's loopback traffic. `SH_GRAFANA_PORT`
+   sets the port, and `make obs-up` refuses to start on a taken 3000. (It ran on 3000 for about
+   three minutes before this was noticed.)
+
+**Not shown:** an alert delivered to a person: the receivers are empty until there is an on-call
+rota; and weeks of data for the 30-day SLO.
+
+### Container network rule (ADR-39)
+
+`make isolation-check` (`scripts/check_isolation.sh`): `docker-compose.yml` with
+`deploy/isolation-check.compose.yml` laid over it, so the networks are the deployment's own (`app`
+internal, `egress` outside, the proxy the only container on both) and the proxy is the real
+`egress_proxy.py`; a probe (`scripts/isolation_probe.py`) sits in the gateway's place on the
+internal network (`results/isolation-check-20261209/`, provider hosts written as provider-1/2):
+
+| From the gateway's seat | Result |
+|---|---|
+| Topology | `app` network internal; gateway on one network, proxy on two; the gateway publishes no port; the host reaches it only through the proxy's forward (HTTP 200) |
+| Direct, no proxy: a public IP, a public name, both provider hosts, the device model | all fail (no route; no DNS) |
+| `CONNECT` to each provider host on 443 | allowed; TLS 1.3 end to end; the provider answered |
+| `CONNECT` to a provider host on another port, to a provider name with a suffix, to `example.com`, to an IP literal | 403 |
+| Plain HTTP to the device model / to another host port / to `example.com` | 200 / 403 / 403 |
+| The gateway's own client path (`HTTPS_PROXY` from the environment) | a provider host reached; `example.com` refused |
+
+**23 / 23** as expected; the proxy logged 4 allows and 9 denies. **Not shown:** the gateway image
+itself was not built, because its build downloads about 1.6 GB of model weights (GLiNER, Whisper)
+from Hugging Face that were not in the approved list; the probe stands in its seat.
+
+### Images read on the device (ADR-36)
+
+With the projector loaded (`scripts/device_model.sh` loads it when the file is present; `make up`
+then sets `SH_DEVICE_VISION=1` when llama-server reports vision), images are read on this machine,
+and Sovereign turns now use it too instead of OCR (`test_device_model.py`). Live:
+
+- The demo photo through the running gateway, four times: the winner and the amount right each
+  time, the image read by the device (`sh_local_calls_total{stage="vision"}`), 13–40 s a turn.
+- `results/attachments-device-vision-20261209/`: 6 PNG memos (3 English, 3 Arabic) through the
+  attachments evaluation: text recall **100% English, 85% Arabic** (Core42 vision on 48 files:
+  100% / 87%, §2b), **0** values leaked, answers 6 / 6 correct; every turn stayed local because
+  classification ran past the 8 s budget; reading took 49 s at the median, 60 s at p95.
+
+The planned run of 96 images and scans stopped after 37 files in more than four hours: other work
+on this Mac (a dozen iOS Simulator renderers on the GPU, load average above 700) held llama-server
+to about 36 prompt tokens a second. Its files were not scored. **Not shown:** recall and latency on
+an idle machine and on scans; until then Core42's vision is the measured reader:
+
+```bash
+SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 SH_DEVICE_VISION=1 \
+  .venv/bin/python scripts/evaluate_attachments.py --formats png,scan.pdf --per-lang 24 --concurrency 2
 ```
 
 ## 8. Interpretation and limits of these numbers

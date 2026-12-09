@@ -1,0 +1,142 @@
+{
+  "kind": "observability live check (ADR-38)",
+  "window_hours": 0.5,
+  "checks": 14,
+  "as_expected": 14,
+  "results": [
+    {
+      "check": "every scrape target is up",
+      "result": {
+        "blackbox": 3,
+        "otel-collector": 1,
+        "sh-gateway": 1
+      },
+      "as_expected": true
+    },
+    {
+      "check": "the three front doors' probes succeed (ports)",
+      "result": {
+        "8787": "1",
+        "8080": "1",
+        "8090": "1"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "the gateway's series are stored",
+      "result": {
+        "sh_requests_total": 2,
+        "sh_local_calls_total": 2,
+        "sh_request_duration_seconds_count": 1
+      },
+      "as_expected": true
+    },
+    {
+      "check": "the §K alert rules are loaded",
+      "result": {
+        "loaded": 18,
+        "in alerts.yml": 18
+      },
+      "as_expected": true
+    },
+    {
+      "check": "alerts firing now (informational)",
+      "result": [],
+      "as_expected": true
+    },
+    {
+      "check": "Prometheus sends alerts to Alertmanager",
+      "result": 1,
+      "as_expected": true
+    },
+    {
+      "check": "Alertmanager is ready",
+      "result": "OK",
+      "as_expected": true
+    },
+    {
+      "check": "the SLO dashboard is provisioned",
+      "result": [
+        "Secure Hermes · SLOs and §K alerts"
+      ],
+      "as_expected": true
+    },
+    {
+      "check": "Prometheus, Tempo and Loki data sources",
+      "result": [
+        "loki",
+        "prometheus",
+        "tempo"
+      ],
+      "as_expected": true
+    },
+    {
+      "check": "turns arrive as traces",
+      "result": {
+        "traces": 6,
+        "rooted at turn": 6
+      },
+      "as_expected": true
+    },
+    {
+      "check": "span names are on the allowlist",
+      "result": [
+        "ATTACHMENTS_READ",
+        "EGRESS_CHECKED",
+        "RECEIVED",
+        "SANITIZED",
+        "STREAMING",
+        "local.classify",
+        "local.vision",
+        "model_call",
+        "turn"
+      ],
+      "as_expected": true
+    },
+    {
+      "check": "span attribute keys are on the allowlist",
+      "result": [
+        "gen_ai.request.model",
+        "gen_ai.usage.cache_read_tokens",
+        "gen_ai.usage.input_tokens",
+        "gen_ai.usage.output_tokens",
+        "sh.decision",
+        "sh.duration_ms",
+        "sh.level",
+        "sh.level_source",
+        "sh.model_id",
+        "sh.outcome",
+        "sh.policy_version",
+        "sh.profile",
+        "sh.reason",
+        "sh.release_id",
+        "sh.request_id",
+        "sh.stage",
+        "sh.state",
+        "sh.tool_calls",
+        "sh.tool_iteration",
+        "sh.turn_calls"
+      ],
+      "as_expected": true
+    },
+    {
+      "check": "the gateway's and portal's logs arrive in Loki over OTLP",
+      "result": {
+        "lines": 701,
+        "components": [
+          "gateway",
+          "portal"
+        ]
+      },
+      "as_expected": true
+    },
+    {
+      "check": "no request value in any stored trace or log line",
+      "result": {
+        "values_checked": 7,
+        "found": 0
+      },
+      "as_expected": true
+    }
+  ]
+}

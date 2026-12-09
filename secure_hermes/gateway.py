@@ -197,13 +197,16 @@ class Gateway:
         self.settings = settings
         self.documents = documents
         # The on-device model (SH_DEVICE_MODEL_URL, ADR-33): it answers Sovereign turns, which then
-        # make no call off this machine. Their attachments are read without the vision model,
-        # which is off the machine too (local OCR instead).
+        # make no call off this machine. Their images are read by the device model when it has a
+        # vision projector (SH_DEVICE_VISION=1), otherwise by local OCR: never by Core42's vision model.
         self.device = device
+        device_reader = (
+            ImageReader(device.vision_complete, device.model_name)
+            if device is not None and settings.device_vision
+            else ImageReader(_no_vision, "none")
+        )
         self._device_documents = (
-            DocumentService(
-                documents.policy, ImageReader(_no_vision, "none"), documents.transcriber, runtime=documents.runtime
-            )
+            DocumentService(documents.policy, device_reader, documents.transcriber, runtime=documents.runtime)
             if documents is not None and device is not None
             else None
         )
@@ -391,7 +394,8 @@ class Gateway:
 
     async def _read_attachments(self, request_id: str, messages, on_device: bool = False):
         """Images and files sent inside the messages become text here, before anything else (ADR-17).
-        On the device lane (ADR-33) images are read by local OCR, not by the off-device vision model."""
+        On the device lane (ADR-33) images are read on the device (its vision projector, or local OCR),
+        never by the off-device vision model."""
         if self.documents is None or not _has_attachments(messages):
             return messages
         service = self._device_documents if on_device and self._device_documents is not None else self.documents
@@ -792,8 +796,8 @@ class Gateway:
 
 
 async def _no_vision(deployment: str, body: dict, timeout_s: float) -> dict:
-    """The image reader's model call on the device lane: there is no vision model on the device,
-    so the reader falls back to local OCR (ADR-33)."""
+    """The image reader's model call on the device lane when the device model has no vision projector:
+    the reader falls back to local OCR (ADR-33)."""
     raise RuntimeError("no vision model on the device lane")
 
 

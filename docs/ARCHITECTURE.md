@@ -57,7 +57,7 @@ flowchart LR
         end
     end
     subgraph C42["Core42 UAE: local-lane stand-in (ADR-6)"]
-        L1["gpt-4o · receives plaintext<br/>image transcription (vision)<br/>level + residual spans + log-probs<br/>(Core42 lane only)"]
+        L1["gpt-4o · receives plaintext<br/>image transcription (vision, without the device projector)<br/>level + residual spans + log-probs<br/>(Core42 lane only)"]
         L2["gpt-5.1<br/>local-only answers<br/>(Core42 lane only)"]
     end
     subgraph AZ["Azure AI Foundry: cloud lane"]

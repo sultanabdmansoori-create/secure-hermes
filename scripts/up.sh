@@ -45,6 +45,20 @@ elif ! command -v "${LLAMA_SERVER:-llama-server}" >/dev/null || [ ! -f "$DEVICE_
 else
   scripts/device_model.sh start
   DEVICE_URL="http://127.0.0.1:${SH_DEVICE_PORT:-8089}/v1"
+  # Images are read on the device when its vision projector is loaded; otherwise by Core42.
+  if [ -z "${SH_DEVICE_VISION:-}" ] && scripts/device_model.sh vision; then
+    export SH_DEVICE_VISION=1
+    echo "  the device model reads images (vision projector loaded)"
+  fi
+fi
+
+# One content-free trace per turn, and the gateway's and portal's log records, go to the
+# OpenTelemetry Collector when the observability stack (make obs-up) is running (ADR-38).
+OTEL="${SH_OTEL_ENDPOINT:-$(env_get SH_OTEL_ENDPOINT)}"
+if [ -z "$OTEL" ] && curl -s -o /dev/null -m 2 -X POST -H 'Content-Type: application/json' -d '{}' \
+    http://127.0.0.1:4318/v1/traces 2>/dev/null; then
+  OTEL=http://127.0.0.1:4318
+  echo "traces and logs go to the OpenTelemetry Collector on :4318"
 fi
 
 # 1. Gateway
@@ -52,13 +66,6 @@ if curl -sf http://127.0.0.1:8787/healthz >/dev/null 2>&1; then
   echo "gateway already running on :8787 (reused)"
 else
   echo "starting gateway on :8787 (loading GLiNER takes ~20 s)"
-  # One content-free trace per turn when the observability stack (make obs-up) is running (ADR-38).
-  OTEL="${SH_OTEL_ENDPOINT:-$(env_get SH_OTEL_ENDPOINT)}"
-  if [ -z "$OTEL" ] && curl -s -o /dev/null -m 2 -X POST -H 'Content-Type: application/json' -d '{}' \
-      http://127.0.0.1:4318/v1/traces 2>/dev/null; then
-    OTEL=http://127.0.0.1:4318
-    echo "  traces go to the OpenTelemetry Collector on :4318"
-  fi
   SH_DB_PATH=var/dev.db SH_DEVICE_MODEL_URL="${DEVICE_URL:-$(env_get SH_DEVICE_MODEL_URL)}" \
     SH_DEVICE_PARALLEL="${SH_DEVICE_PARALLEL:-3}" SH_OTEL_ENDPOINT="$OTEL" \
     nohup .venv/bin/secure-hermes > var/gateway.log 2>&1 &
@@ -106,7 +113,7 @@ if curl -s -o /dev/null --max-time 2 http://127.0.0.1:8080/ 2>/dev/null; then
   echo "  note: another server also listens on :8080; open http://127.0.0.1:8080 (not localhost) for the portal"
 fi
 echo "starting portal on :8080"
-SH_PORTAL_SESSION="$SESSION" nohup .venv/bin/secure-hermes-portal > var/portal.log 2>&1 &
+SH_PORTAL_SESSION="$SESSION" SH_OTEL_ENDPOINT="$OTEL" nohup .venv/bin/secure-hermes-portal > var/portal.log 2>&1 &
 echo $! > var/run/portal.pid
 wait_for http://127.0.0.1:8080/api/health portal 30 '"hermes"'
 

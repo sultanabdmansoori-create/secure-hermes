@@ -731,7 +731,11 @@ def main() -> None:  # pragma: no cover - CLI entry point
     """Run the portal with uvicorn on 127.0.0.1:SH_PORTAL_PORT (8080 by default)."""
     import uvicorn
 
+    from ..config import _otel_endpoint
+    from ..logship import ship_logs
+
     logging.basicConfig(level="INFO", format="%(asctime)s %(levelname)s %(name)s %(message)s")
+    ship_logs(_otel_endpoint(), "portal")  # content-free log records to the collector (ADR-38)
     uvicorn.run(create_portal_app(), host="127.0.0.1", port=int(os.environ.get("SH_PORTAL_PORT", "8080")))
 
 

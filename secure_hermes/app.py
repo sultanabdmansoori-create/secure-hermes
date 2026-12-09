@@ -809,9 +809,14 @@ def main() -> None:  # pragma: no cover - CLI entry point
 
     import uvicorn
 
+    from .config import _otel_endpoint
+    from .logship import ship_logs
+
     logging.basicConfig(
         level=os.environ.get("SH_LOG_LEVEL", "INFO"), format="%(asctime)s %(levelname)s %(name)s %(message)s"
     )
+    # Content-free log records to the collector, beside the file (ADR-38).
+    ship_logs(_otel_endpoint(), "gateway", os.environ.get("SH_RELEASE_ID") or "dev")
     uvicorn.run(create_app(), host=os.environ.get("SH_HOST", "127.0.0.1"), port=int(os.environ.get("SH_PORT", "8787")))
 
 

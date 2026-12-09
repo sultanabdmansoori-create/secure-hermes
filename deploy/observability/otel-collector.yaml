@@ -1,5 +1,6 @@
 # OpenTelemetry Collector (ADR-38): receives the gateway's per-turn traces over OTLP/HTTP and sends
-# them to Tempo; tails the gateway's and portal's content-free logs into Loki. The gateway's spans carry an attribute
+# them to Tempo; receives the gateway's and portal's content-free log records over OTLP/HTTP
+# (secure_hermes/logship.py) and sends them to Loki. The gateway's spans carry an attribute
 # allowlist (secure_hermes/tracing.py); the attributes processor below deletes anything else as a
 # second line of defence, so no text reaches storage even from a misbehaving client.
 receivers:
@@ -7,12 +8,6 @@ receivers:
     protocols:
       http:
         endpoint: 0.0.0.0:4318
-  filelog:
-    include:
-      - /var/log/secure-hermes/gateway.log
-      - /var/log/secure-hermes/portal.log
-    start_at: end
-    include_file_name: true
 
 processors:
   memory_limiter:
@@ -48,13 +43,15 @@ service:
       readers:
         - pull:
             exporter:
-              prometheus: {host: 0.0.0.0, port: 8888}
+              # Plain names (otelcol_exporter_send_failed_spans_total), which the alert rules use;
+              # by default 0.130 adds the unit: otelcol_exporter_send_failed_spans_{spans}_total.
+              prometheus: {host: 0.0.0.0, port: 8888, without_units: true}
   pipelines:
     traces:
       receivers: [otlp]
       processors: [memory_limiter, filter/allowlist, transform/allowlist, batch]
       exporters: [otlp/tempo]
     logs:
-      receivers: [filelog]
+      receivers: [otlp]
       processors: [memory_limiter, batch]
       exporters: [otlphttp/loki]

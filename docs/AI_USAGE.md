@@ -32,7 +32,7 @@ and change in the defence.
 
 **How generated code was validated.**
 
-- **Tests are written with the code, and regression tests are shown to fail first.** 909 offline
+- **Tests are written with the code, and regression tests are shown to fail first.** 919 offline
   tests and 3 live tests on the 9 December build (EVALUATION §1), including Hypothesis property
   tests of masking and restoration and contract tests against OpenAI's Chat Completions schema. The regression tests for ADR-26, ADR-27 and ADR-32 were run
   against the code with the fix removed and failed there; the classifier-client tests failed
@@ -50,7 +50,7 @@ and change in the defence.
   every push.
 - **Static checks:** `ruff` with an explicit rule set (pyproject.toml), including docstrings on
   every public definition and a complexity limit, passes on the package, tests and scripts. Since
-  9 December CI also runs mypy (clean on 58 files; four older modules are still exempt in
+  9 December CI also runs mypy (clean on 59 files; four older modules are still exempt in
   pyproject.toml), Semgrep, gitleaks, a CVE scan of both lock files and a CycloneDX SBOM.
 
 **Defects found in generated code, each fixed with a regression test unless the item says
@@ -124,6 +124,11 @@ otherwise** (details in EVALUATION.md):
 66. In the frozen set's 20-item dry run, the classifier (Core42 `gpt-4o`) raised 4 of the 6 Open items to Confidential, three of them through the low-confidence rule (ADR-25) (`results/frozen-dryrun-20261208/levels/summary.json`). This is not fixed. An over-raised Open turn is masked although it needed no masking, which costs utility and latency, not privacy; The full level pass on the device classifier (9 Dec, EVALUATION §7c) confirms it: 132 of 248 Open requests were raised, 124 of them by ADR-25, whose threshold was calibrated on gpt-4o. The same pass found 21 of 145 Secret requests rated Confidential or Sensitive (19 from two templates), which would leave masked instead of staying local. Neither is fixed: the set is held out, and recalibration needs a development set (found by the frozen set's dry run and its full level pass).
 67. The frozen set's span pass found 72 identifiers left in clear on the cloud lane: medical record numbers ("MR-8533425"), staff numbers ("EMP-57930") and passport-style numbers ("K1648055"). No rule covered them, and GLiNER and the local model caught only some (ID recall 71.8% against 100% for every type with a rule). A rule now masks prefixed identifiers, with ISO, IEC, RFC and CVE numbers excluded (`sanitizer/rules.py`; `test_rules_find_values`, `test_public_codes_are_not_identifiers` in `tests/test_units.py`). It was found on the held-out set, so the set no longer measures it independently (found by the frozen set's span pass).
 68. The frozen set's end-to-end pass (held out) found 73 gold values in cloud payloads: the 68 identifiers of item 67, four Abu Dhabi localities that the strict profile's gazetteer does not list ("Al Falah", "Sweihan", "الختم" twice) and one Arabic company name of the form "<brand> لل<sector>" ("نقطة الأرز للتحليلات") that ADR-24's rule missed; and 14 Arabic names of which one part left. After item 67's rule, a post-hoc re-run of the 86 affected requests leaked 5 values. **Open:** the localities, the company name and the partial names are not fixed; listing the five leaked values would only fit the test set, so the fix needs a full gazetteer of UAE localities and a development set (found by the frozen set's end-to-end pass).
+69. The 30-day availability alert fired three minutes after the observability stack first started: one probe missed during a gateway restart counted as 17% downtime "over 30 days". It now needs a day of probes before it can fire (found by running the stack live, EVALUATION §7d).
+70. The trace-export alert could never fire: the rule asked for `otelcol_exporter_send_failed_spans_total`, but collector 0.130 exports `otelcol_exporter_send_failed_spans_{spans}_total`. The collector now exports names without the unit, and a test checks the setting (found by querying the live Prometheus).
+71. Gateway and portal logs never reached Loki after the first minutes: on Docker Desktop the collector's view of the bind-mounted log files stayed stale for hours (27,937 bytes inside against 29,756 on the host), with a file and with a directory mount. The two processes now send their log records over OTLP (`logship.py`), and the collector mounts nothing from `var/` (found by counting lines in the live Loki).
+72. Grafana's port: another program on the laptop listens on `*:3000`, and Docker still bound `127.0.0.1:3000`, which takes that program's loopback traffic for as long as it runs (about three minutes here). `SH_GRAFANA_PORT` sets the port and `make obs-up` refuses a taken 3000 (found when Grafana answered on the wrong port).
+73. With a vision projector on the device, Sovereign turns still read images by OCR: the gateway gave the device lane a reader with no model, written when the device had no vision. They now use the device's vision; a test covers it (found while loading the projector).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit, and macOS `say` hanging while the files-in/out runner built its test

@@ -122,8 +122,8 @@ the architecture promised:
 | 35 | **Files of every kind without code execution**: a local `make_file` tool renders Word, PDF (via LibreOffice), Excel (computed formulas, allowlisted functions), PowerPoint and HTML from content written with placeholders; Anthropic's document skills (pinned) plus a secure-files skill | The user asked for PDF, XLSX, HTML and PPTX outputs and Anthropic's skills; the skills run scripts, and a terminal could send restored values anywhere (§K) | Generated layouts (no charts or images in files); the skills' scripts do not run |
 | 36 | **Local lane on the device**: with the on-device model configured, Qwen3.5-9B (4-bit, llama.cpp) classifies, finds residual spans and answers local-only turns; Core42 only reads images | The architecture's local model is Qwen3.5-9B on owned hardware; with Core42 the text of every Confidential+ turn left the machine to be classified | Apple silicon and 4 bits instead of an L40S at FP8; images still go to Core42 |
 | 37 | **Strict profile, Secret residual-risk gate, write tools up to Sensitive, two-person signed policy** | ADR-5, §F and §K items the matrix listed as missing | Quasi-identifiers become tokens rather than months or regions; signatures are opt-in and none are shipped |
-| 38 | **One OpenTelemetry trace per turn** and an observability stack with an alert rule for each §K row | §F tracing and §K monitoring were absent | Built and tested offline; the stack has not run live on this host |
-| 39 | **Allowlisting egress proxy**; in Compose the gateway sits on an internal network with no route out | FR5 and §K were enforced by configuration only | Confines the gateway container, not Hermes on the host; the Compose stack has not been built here |
+| 38 | **One OpenTelemetry trace per turn** and an observability stack with an alert rule for each §K row | §F tracing and §K monitoring were absent | Run live on this host (14 / 14, EVALUATION §7d); alert receivers empty until there is an on-call rota |
+| 39 | **Allowlisting egress proxy**; in Compose the gateway sits on an internal network with no route out | FR5 and §K were enforced by configuration only | Confines the gateway container, not Hermes on the host; checked live with a probe in the gateway's seat (23 / 23), the gateway image not built here |
 
 The input cap per model call was raised from the architecture's 8,000 tokens to 24,000 with
 attachments (ADR-17): Hermes's own prompt and tools take about 2,000 tokens per call, and a
@@ -140,7 +140,7 @@ later. DECISIONS.md lists every parameter with its reason.
 | Network confinement of Hermes, and a managed Hermes config | A user who edits Hermes's config could bypass the gateway on this laptop | All model and auxiliary calls pinned; provider keys unset in Hermes's environment; in Compose the gateway reaches only the provider hosts through the egress proxy (ADR-39) |
 | gVisor for attachment parsing; a clamd running on this host | A sandbox escape in a parser is contained by the OS sandbox only; no malware scan unless clamd is configured | Parsing in a separate worker with no keys, no network and no writes outside its folder (`sandbox-exec` here); ClamAV scan before parsing when configured, failing closed; size, page, member, depth and entity limits; executables refused; macros never run |
 | SSO (Keycloak/OIDC), per-user Hermes runtimes | Open WebUI's local accounts; users share one Hermes runtime | Per-user gateway sessions and folders (ADR-32); keys never reach the browser |
-| A live observability stack | No paging yet: the stack has not run on this host | Prometheus metrics, one trace per turn, an alert rule for each §K row, an SLO dashboard (ADR-38, tested offline); a SIEM export of the audit chain (ADR-34) |
+| Alert delivery | No paging yet: Alertmanager has no receiver | The stack runs live: Prometheus metrics, one trace per turn, logs in Loki, an alert rule for each §K row, an SLO dashboard (ADR-38, EVALUATION §7d); a SIEM export of the audit chain (ADR-34) |
 | Canary, MLflow and automatic G2–G8 gates | Quality gates are run by hand | Signed release manifests with rollback; the CI gate (G1); evaluation scripts and committed results |
 | Blind human reviewers and native-speaker review of the frozen set | Utility is scored automatically; the set is author-labelled | The frozen 1,000-request set with an unmasked baseline per item, and optional LLM judges labelled as a proxy |
 | WAL archiving and an off-host backup copy | Recovery point is the last nightly backup, on the same disk | Encrypted nightly backups and a restore drill that passed with the audit chain valid |
@@ -154,10 +154,10 @@ TRACEABILITY.md.
 
 | Area | What was built | How it was tested | What remains |
 |---|---|---|---|
-| Local model (ADR-36) | Qwen3.5-9B on this machine (llama.cpp, 4-bit) is the local lane when configured: classification, residual spans, local-only answers; one of three slots kept for classification | `test_local_lane.py`; the level set re-run with the device classifier (EVALUATION.md) | vLLM, FP8 and the L40S; images still read by Core42 (device vision not run) |
+| Local model (ADR-36) | Qwen3.5-9B on this machine (llama.cpp, 4-bit) is the local lane when configured: classification, residual spans, local-only answers; one of three slots kept for classification | `test_local_lane.py`; the level set re-run with the device classifier (EVALUATION.md) | vLLM, FP8 and the L40S; device vision measured on 6 images only (EVALUATION §7d) |
 | Profiles and policy (ADR-37) | Strict profile masks leftover quasi-identifiers; Secret residual-risk gate; write tools stop at Sensitive; two-person signed policy; Arabic dates after a proclitic | `test_strict_profile.py`, `test_policy_signatures.py`, `test_units.py` | No Secret task type is approved; signatures are opt-in and none are shipped |
-| Tracing and observability (ADR-38) | One content-free trace per turn; collector, Prometheus with an alert per §K row, Alertmanager, Grafana, Tempo, Loki | `test_tracing.py`, `test_observability.py` | Not run live on this host (images not pulled); alert receivers empty |
-| Network egress (ADR-39) | Allowlisting forward proxy; the gateway on an internal network in Compose | `test_egress_proxy.py`; the proxy checked live against both providers and a site it must refuse | Hermes runs on the host, outside it; the Compose stack not built here |
+| Tracing and observability (ADR-38) | One content-free trace per turn; collector, Prometheus with an alert per §K row, Alertmanager, Grafana, Tempo, Loki | `test_tracing.py`, `test_observability.py`, `test_logship.py`; run live, 14 / 14 (EVALUATION §7d) | Alert receivers empty |
+| Network egress (ADR-39) | Allowlisting forward proxy; the gateway on an internal network in Compose | `test_egress_proxy.py`; the Compose networks and proxy run live, 23 / 23 (EVALUATION §7d) | Hermes runs on the host, outside it; the gateway image not built here |
 | Attachments (sh-docs) | Parsing in a separate sandboxed worker per document; ClamAV scan first, failing closed; an asynchronous upload queue (I2) | `test_sh_docs.py` (crash, hang, write outside the folder, EICAR with a fake clamd, 202 then the document) | gVisor, PostgreSQL, MinIO, Docling, PaddleOCR; no clamd has run here; clamd's default stream cap is below the upload limit |
 | Human approval (§F) | Answers in Open WebUI are drafts until their user approves them or asks for a local answer; verdicts audited as hashes | `test_review_and_recovery.py`, `test_webui_setup.py` | The classic page shows answers without a draft |
 | Crash recovery (§F) | Unfinished requests end as CRASHED at start-up; a client's retry of the same call (same turn id, or without one the same messages) is linked and its payload compared | `test_review_and_recovery.py` | Nothing resumes part-way: a crashed stream is answered again from the start |
@@ -167,9 +167,9 @@ TRACEABILITY.md.
 | Frozen set (§J, NFR1, NFR2) | 1,000 held-out requests in English and Arabic from a fixed seed, with runners for levels, spans and end to end | `test_frozen_set.py`, `test_frozen_runner.py`; all 1,000 run (EVALUATION §7c): Confidential+ recall 752 / 752; utility ratio 1.007; 73 values leaked held-out, 5 after the identifier rule | NFR1 not met (localities, an Arabic company name, partial Arabic names); 21 Secret requests rated lower; blind human and native-speaker review |
 | CI gate (§J, G1) | mypy, property tests, OpenAI-schema contract tests, Semgrep, gitleaks, a CVE scan of both locks and an SBOM, besides ruff and the tests | A local run of the gate (`results/ci-gate-2026-12-09.log`); the gate passed on GitHub on the pushed branch | mypy exempts four modules; no image signing (cosign) or image scan (Trivy); gitleaks reads the tree, not the history |
 
-The full offline suite passes: **909 tests** (the 3 live tests deselected). ruff is clean, and
-mypy is clean on 58 files (four modules exempt in `pyproject.toml`). The defects this work found
-are items 60 to 68 in AI_USAGE.md. Measured results of this build are in EVALUATION.md.
+The full offline suite passes: **919 tests** (the 3 live tests deselected). ruff is clean, and
+mypy is clean on 59 files (four modules exempt in `pyproject.toml`). The defects this work found
+are items 60 to 73 in AI_USAGE.md. Measured results of this build are in EVALUATION.md.
 
 # 3. System architecture
 
@@ -322,7 +322,7 @@ own settings, refuses cross-origin POSTs, and sends a Content-Security-Policy (A
 | Static | ruff: pyflakes, pycodestyle, bugbear, blind-except, import order, pyupgrade, simplify, async, ruff rules, docstrings on every public definition, complexity ≤ 15; `ruff format` | clean |
 | Property and contract (8–9 Dec) | Hypothesis: mask then restore gives the text back, whole, streamed and through the outbound payload; another session's vault never reveals a value; a value keeps its token. Every answer and error shape checked against OpenAI's Chat Completions schema (`test_properties`, `test_contract`) | pass |
 | CI gate (8–9 Dec) | mypy, Semgrep, gitleaks, a CVE scan of both locks and an SBOM, besides ruff and the tests (section 2.4) | ruff clean; mypy clean on 58 files (four modules exempt) |
-| Whole offline suite (8–9 Dec) | Everything above plus the alignment work's tests (section 2.4) | **909** passed |
+| Whole offline suite (8–9 Dec) | Everything above plus the alignment work's tests (section 2.4) | **919** passed |
 | Coverage | Line coverage of `secure_hermes` by the offline suite | **89%** |
 | Reproducibility | `make clean-room`: a clean copy, `make setup`, `make check` | pass |
 | End to end | Stress test through portal → Hermes → gateway; files in and out; real Hermes CLI; browser | section 5.2 |
@@ -388,7 +388,7 @@ These phrases come from the test templates, so they were not added to the allowl
 
 ## 5.3 Failures found, and what changed
 
-The evaluations and reviews found real defects, each fixed with a regression test (68 findings
+The evaluations and reviews found real defects, each fixed with a regression test (73 findings
 are listed in AI_USAGE.md, a few of them not code defects; details in EVALUATION.md). The ones that
 changed the design:
 

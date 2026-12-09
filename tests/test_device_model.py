@@ -62,6 +62,13 @@ class FakeDevice:
         self.answer_text = "Aisha Al Suwaidi approved it."
         self.answer_tool_calls = None
         self.calls: list[dict] = []
+        self.vision_calls = 0
+
+    async def vision_complete(self, deployment, body, timeout_s):
+        """The device's own image reading (a vision projector loaded, SH_DEVICE_VISION=1)."""
+        self.vision_calls += 1
+        content = json.dumps({"text_in_image": "DEVICE VISION TEXT", "description": "x", "elements": {}})
+        return {"choices": [{"finish_reason": "stop", "message": {"content": content}}]}
 
     async def answer(self, messages, tools, max_tokens, timeout_s=None):
         self.calls.append({"messages": messages, "tools": tools, "max_tokens": max_tokens})
@@ -260,6 +267,41 @@ async def test_sovereign_images_are_read_by_local_ocr_not_the_vision_model(dclie
     assert r.status_code == 200, r.text
     assert vision.calls == 0 and nothing_left(fakes, vision)
     assert "OCR TEXT FROM THE SCAN" in json.dumps(device.calls[0]["messages"])
+
+
+async def test_with_a_vision_projector_sovereign_images_are_read_on_the_device(
+    settings, fakes, device, vision, monkeypatch
+):
+    monkeypatch.setattr(ImageReader, "_ocr", lambda self, png: "OCR TEXT FROM THE SCAN")
+    ner, local, egress = fakes
+    settings = dataclasses.replace(settings, device_vision=True)
+    policy = Policy(settings.policy_path)
+    dictionary, allowlist = Dictionary(settings.dictionary_dir), Allowlist(settings.allowlist_path)
+    gw = Gateway(
+        settings,
+        policy,
+        Sanitizer(policy, dictionary, allowlist, ner, local),
+        EgressGuard(policy, dictionary, allowlist, ner),
+        egress,
+        local,
+        VaultStore(),
+        AuditStore(settings.db_path),
+        DocumentService(policy, ImageReader(vision, "vision-dep")),
+        device,
+    )
+    app = create_app(gw)
+    image = {"type": "image_url", "image_url": {"url": "data:image/png;base64," + base64.b64encode(F.png()).decode()}}
+    body = sovereign("x")
+    body["messages"][1]["content"] = [{"type": "text", "text": "What does this say?"}, image]
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gw") as c,
+    ):
+        r = await c.post("/v1/chat/completions", json=body, headers=headers("img2"))
+    assert r.status_code == 200, r.text
+    assert device.vision_calls == 1 and vision.calls == 0 and nothing_left(fakes, vision)
+    sent = json.dumps(device.calls[0]["messages"])
+    assert "DEVICE VISION TEXT" in sent and "OCR TEXT FROM THE SCAN" not in sent
 
 
 async def test_device_tool_calls_are_authorised_like_any_local_answer(dclient, device):
