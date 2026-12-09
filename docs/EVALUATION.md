@@ -97,7 +97,7 @@ frozen, held-out set of 1,000 requests (§7c) and the 48-item level set (§7):
 | Observability stack, live (§7d) | **14 / 14**: 5 scrape targets up, 18 rules loaded, traces and logs stored, no request value in either |
 | Container network rule, live (§7d) | **28 / 28** with the real gateway image in its seat (23 / 23 with a probe): no route out but the proxy; only the two provider hosts on 443 and the device model; two real turns answered through it; model files match Hugging Face's hashes (11 / 11) |
 | Images read on the device (§7d) | 96 images and scans: 0 leaked, answers 100% correct; text recall 99.6–100% English, 78–81% Arabic (Core42: 75–87%); 25–40 s a file |
-| Offline tests | **927 passed**; mypy clean on 59 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
+| Offline tests | **928 passed**; mypy clean on 59 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
 
 ## 1. Automated tests
 
@@ -110,7 +110,7 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 927 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
+`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 928 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
@@ -136,7 +136,7 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_egress_proxy.py` | 13 | unit, integration | The allowlisting proxy (ADR-39): CONNECT allowed and refused, plain HTTP, garbage, the inbound forward, the Compose topology, the isolation-check overrides leave it alone |
 | `test_contract.py` | 12 | contract | Every answer and error shape against a copy of OpenAI's Chat Completions schema |
 | `test_frozen_set.py`, `test_frozen_runner.py` | 11, 7 | unit | The frozen set matches its manifest and hashes; the runners' resume, retry and summaries |
-| `test_release.py`, `test_backup.py` | 9, 7 | unit | Signed release manifests, verification, rollback; encrypted backups and the restore drill |
+| `test_release.py`, `test_backup.py` | 10, 7 | unit | Signed release manifests, verification, rollback, every runtime-lock pin hashed; encrypted backups and the restore drill |
 | `test_policy_signatures.py` | 9 | unit | Two-person signed policy (ADR-37) with `ssh-keygen -Y` |
 | `test_logship.py` | 3 | unit | Log records to the collector over OTLP (ADR-38): off without an endpoint; records carry the service and component; the exporter's own records are not shipped; stop detaches |
 | `test_local_lane.py` | 8 | unit, integration | The device as the local lane (ADR-36) |
@@ -148,7 +148,7 @@ failure branch can be forced. Per file, with what each covers (counts from
 
 | Check | Result |
 |---|---|
-| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **927 passed** on the 9 December alignment build (738 tests and 189 result-file checks, about 90 s), with mypy clean on 58 files |
+| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **928 passed** on the 9 December alignment build (739 tests and 189 result-file checks, about 90 s), with mypy clean on 58 files |
 | Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`). Rerun on 8 December: **2 passed**; the third (a SECRET request answered on the local lane) got the gateway's 503 `SH_LOCAL_ONLY_UNAVAILABLE`, because Core42's answer deployment returned 429, *subscription quota reached* (its detection deployment still answered). The gateway failed closed and sent nothing out; the same request with the Sovereign marker was answered by the on-device model. SECRET turns need Core42 quota again, or the on-device model On 9 December, with the quota restored: **3 passed**, and `make smoke` (English streamed, Arabic) passed through the restarted gateway. |
 | Line coverage of `secure_hermes` | **89%** (`results/coverage-2026-11-12.txt`; lowest: `sanitizer/ner.py` and `attachments/vision.py`, whose real model paths run in the live tests and evaluations) |
 | Lint | ruff 0.17.4 with an explicit rule set (pyflakes, pycodestyle, bugbear, blind-except, isort, pyupgrade, simplify, ruff, async), plus **docstrings on every public module, class and function** and **cyclomatic complexity ≤ 15** for the package; `ruff format` for layout; **clean** |
@@ -1178,15 +1178,23 @@ plus five more, **28 / 28** as expected:
 | Two real turns through it (`scripts/smoke.py`: English streamed, Arabic) | 2 / 2 passed, both masked to the cloud lane |
 | Its model calls | left through the proxy, 3 `CONNECT`s to each provider host; 8 allows and 12 denies in all |
 
-**The image** (`results/gateway-image-20261209/`, `scripts/verify_gateway_image.py`): 3.76 GB,
-built in 32 minutes on this Mac. Every model file baked into it matches the hash Hugging Face
-publishes at the pinned revision: **11 / 11** files, 1.65 GB (GLiNER `gliner_multi_pii-v1` and its
-`mdeberta-v3-base` tokenizer; faster-whisper `small`). All 92 packages in
-`requirements-runtime.lock` are installed at the locked version; their 24,943 files match their
-`RECORD` hashes; `pip check` passes; `dpkg --verify` finds no changed file (5,190 docs, man pages and
-locales are left out by the slim base on purpose). **Not shown:** the lock pins versions, not
-hashes, so this proves the image holds what the lock names, intact, not that each wheel is the one
-PyPI served to everyone else (`uv pip compile --generate-hashes` would close that).
+**The image** (`results/gateway-image-20261209/`, `scripts/verify_gateway_image.py`): 3.76 GB.
+`requirements-runtime.lock` lists the SHA-256 of every file it may install (1,719 hashes for its 92
+pins; PyTorch pinned to its CPU build, both indexes named in the lock), and the Dockerfile installs
+it with `--require-hashes`, so pip refuses any download whose hash is not listed. The image was
+rebuilt that way (13 minutes) and checked again:
+- every model file baked into it matches the hash Hugging Face publishes at the revision it
+  downloaded: **11 / 11** files, 1.65 GB (GLiNER `gliner_multi_pii-v1` and its `mdeberta-v3-base`
+  tokenizer; faster-whisper `small`; the revisions are in `models.json`);
+- all 92 packages are installed at the locked version, their 24,943 files match their `RECORD`
+  hashes, and `pip check` passes;
+- `dpkg --verify` finds no changed file (5,190 docs, man pages and locales are left out by the slim
+  base on purpose; apt checked each .deb against the signed archive index);
+- the network check above was run again on the rebuilt image: 28 / 28.
+
+**Not shown:** the Dockerfile fetches the models from each repository's main branch, not a pinned
+revision, so a later build could bake in newer weights; the check would show it (a new revision in
+`models.json`), but nothing stops it.
 
 ### Images read on the device (ADR-36)
 

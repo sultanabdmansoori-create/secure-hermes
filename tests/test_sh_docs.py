@@ -123,10 +123,10 @@ async def test_a_parser_that_writes_outside_its_folder_is_refused_and_the_file_b
 
 async def test_a_worker_parses_like_the_gateway_did(settings, worker_parser):
     svc = _service(settings, worker_parser)
-    isolated = await svc.ingest("pack.zip", F.zip_of({"m.docx": F.docx(), "setup.exe": F.EXE, "t.csv": F.CSV}))
-    in_process = await _service(settings).ingest(
-        "pack.zip", F.zip_of({"m.docx": F.docx(), "setup.exe": F.EXE, "t.csv": F.CSV})
-    )
+    # One archive for both: built twice, a second tick between them changes its timestamps and size.
+    pack = F.zip_of({"m.docx": F.docx(), "setup.exe": F.EXE, "t.csv": F.CSV})
+    isolated = await svc.ingest("pack.zip", pack)
+    in_process = await _service(settings).ingest("pack.zip", pack)
     assert isolated.text == in_process.text and isolated.summary() == in_process.summary()
     assert isolated.parts == ["m.docx", "t.csv"] and svc.reader.calls >= 1  # pictures still read here
 

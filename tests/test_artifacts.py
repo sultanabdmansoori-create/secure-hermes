@@ -7,6 +7,7 @@ import io
 import json
 import os
 import re
+import subprocess
 import time
 import zipfile
 
@@ -197,8 +198,11 @@ def test_without_libreoffice_a_pdf_is_still_made_and_arabic_is_flagged(monkeypat
 
 def _fake_soffice(tmp_path, monkeypatch, body: str):
     script = tmp_path / "soffice"
-    script.write_text("#!/bin/sh\n" + body)
+    script.write_text('#!/bin/sh\n[ -n "$SH_FAKE_SOFFICE_WARM" ] && exit 0\n' + body)
     script.chmod(0o755)
+    # macOS checks a newly written executable the first time it runs (0.4 to 1.2 s measured on the
+    # build laptop), which can use up a 1 s conversion timeout before the script starts: run it once.
+    subprocess.run([str(script)], env={**os.environ, "SH_FAKE_SOFFICE_WARM": "1"}, check=True, timeout=30)
     monkeypatch.setenv("SH_SOFFICE", str(script))
     monkeypatch.setattr(R, "PROFILE_DIR", tmp_path / "profile")
 

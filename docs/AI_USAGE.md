@@ -32,7 +32,7 @@ and change in the defence.
 
 **How generated code was validated.**
 
-- **Tests are written with the code, and regression tests are shown to fail first.** 927 offline
+- **Tests are written with the code, and regression tests are shown to fail first.** 928 offline
   tests and 3 live tests on the 9 December build (EVALUATION §1), including Hypothesis property
   tests of masking and restoration and contract tests against OpenAI's Chat Completions schema. The regression tests for ADR-26, ADR-27 and ADR-32 were run
   against the code with the fix removed and failed there; the classifier-client tests failed
@@ -130,6 +130,7 @@ otherwise** (details in EVALUATION.md):
 72. Grafana's port: another program on the laptop listens on `*:3000`, and Docker still bound `127.0.0.1:3000`, which takes that program's loopback traffic for as long as it runs (about three minutes here). `SH_GRAFANA_PORT` sets the port and `make obs-up` refuses a taken 3000 (found when Grafana answered on the wrong port).
 73. With a vision projector on the device, Sovereign turns still read images by OCR: the gateway gave the device lane a reader with no model, written when the device had no vision. They now use the device's vision; a test covers it (found while loading the projector).
 74. The gateway image check first compared each model file with the name of its blob in the Hugging Face cache, taking the name for the SHA-256. Files stored with Xet are named by their Xet hash, so the three weight files read as failing. The check now hashes the content and compares it with the hash Hugging Face publishes at the pinned revision: 11 / 11 match (found on its first run against the built image, before any result was reported).
+75. Two flaky tests. A LibreOffice timeout test failed in 3 of 5 runs of the full suite: macOS checks a newly written executable the first time it runs (0.4 to 1.2 s measured), which used up the test's 1 s timeout before its fake LibreOffice started, so the file it reads was never written. A test-side race, not a product defect: the fake script now runs once before the timed call. A second race in the same runs: the sandboxed-parser test built the same zip twice, and a second tick between the builds changed its timestamps and so its size (36,975 against 36,983 bytes); it now builds the zip once. After both fixes, three full runs passed (found by the full suite after the lock change).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit, and macOS `say` hanging while the files-in/out runner built its test

@@ -167,9 +167,9 @@ TRACEABILITY.md.
 | Frozen set (§J, NFR1, NFR2) | 1,000 held-out requests in English and Arabic from a fixed seed, with runners for levels, spans and end to end | `test_frozen_set.py`, `test_frozen_runner.py`; all 1,000 run (EVALUATION §7c): Confidential+ recall 752 / 752; utility ratio 1.007; 73 values leaked held-out, 5 after the identifier rule | NFR1 not met (localities, an Arabic company name, partial Arabic names); 21 Secret requests rated lower; blind human and native-speaker review |
 | CI gate (§J, G1) | mypy, property tests, OpenAI-schema contract tests, Semgrep, gitleaks, a CVE scan of both locks and an SBOM, besides ruff and the tests | A local run of the gate (`results/ci-gate-2026-12-09.log`); the gate passed on GitHub on the pushed branch | mypy exempts four modules; no image signing (cosign) or image scan (Trivy); gitleaks reads the tree, not the history |
 
-The full offline suite passes: **927 tests** (the 3 live tests deselected). ruff is clean, and
+The full offline suite passes: **928 tests** (the 3 live tests deselected). ruff is clean, and
 mypy is clean on 59 files (four modules exempt in `pyproject.toml`). The defects this work found
-are items 60 to 74 in AI_USAGE.md. Measured results of this build are in EVALUATION.md.
+are items 60 to 75 in AI_USAGE.md. Measured results of this build are in EVALUATION.md.
 
 # 3. System architecture
 
@@ -322,7 +322,7 @@ own settings, refuses cross-origin POSTs, and sends a Content-Security-Policy (A
 | Static | ruff: pyflakes, pycodestyle, bugbear, blind-except, import order, pyupgrade, simplify, async, ruff rules, docstrings on every public definition, complexity ≤ 15; `ruff format` | clean |
 | Property and contract (8–9 Dec) | Hypothesis: mask then restore gives the text back, whole, streamed and through the outbound payload; another session's vault never reveals a value; a value keeps its token. Every answer and error shape checked against OpenAI's Chat Completions schema (`test_properties`, `test_contract`) | pass |
 | CI gate (8–9 Dec) | mypy, Semgrep, gitleaks, a CVE scan of both locks and an SBOM, besides ruff and the tests (section 2.4) | ruff clean; mypy clean on 58 files (four modules exempt) |
-| Whole offline suite (8–9 Dec) | Everything above plus the alignment work's tests (section 2.4) | **927** passed |
+| Whole offline suite (8–9 Dec) | Everything above plus the alignment work's tests (section 2.4) | **928** passed |
 | Coverage | Line coverage of `secure_hermes` by the offline suite | **89%** |
 | Reproducibility | `make clean-room`: a clean copy, `make setup`, `make check` | pass |
 | End to end | Stress test through portal → Hermes → gateway; files in and out; real Hermes CLI; browser | section 5.2 |
@@ -388,7 +388,7 @@ These phrases come from the test templates, so they were not added to the allowl
 
 ## 5.3 Failures found, and what changed
 
-The evaluations and reviews found real defects, each fixed with a regression test (74 findings
+The evaluations and reviews found real defects, each fixed with a regression test (75 findings
 are listed in AI_USAGE.md, a few of them not code defects; details in EVALUATION.md). The ones that
 changed the design:
 

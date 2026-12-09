@@ -11,8 +11,8 @@ their Xet hash, not their SHA-256.
 Packages. Inside the image: every installed Python distribution's version against
 requirements-runtime.lock, every installed file against the hash in the distribution's own RECORD,
 ``pip check``, and ``dpkg --verify`` for the Debian packages (apt itself checked each .deb against
-the signed archive index when it installed them). The lock pins versions, not hashes, so this shows
-the image holds what the lock names, intact, not that each wheel is the one PyPI served to others.
+the signed archive index when it installed them). The lock also lists every file's SHA-256 and the
+Dockerfile installs it with --require-hashes, so pip refused any download not listed there.
 
 Writes public metadata only (repositories, revisions, names, versions, sizes, hashes) to
 ``--out``/models.json and packages.json.
@@ -110,13 +110,12 @@ def check_packages(image: str) -> dict:
     for name, version in sorted(lock.items()):
         d = installed.get(name)
         got = d["version"] if d else None
-        # A local label from the PyTorch index (2.x+cpu) is the same release as the pin.
         pinned.append(
             {
                 "name": name,
                 "locked": version,
                 "installed": got,
-                "matches_lock": got is not None and got.split("+")[0] == version,
+                "matches_lock": got == version,
             }
         )
     pip_check = run("python", "-m", "pip", "check")
@@ -127,7 +126,7 @@ def check_packages(image: str) -> dict:
     missing = [line for line in lines if line.startswith("missing")]
     changed = [line for line in lines if not line.startswith("missing") and line[2:3] == "5"]
     return {
-        "kind": "packages in the gateway image: versions vs requirements-runtime.lock, files vs RECORD, pip check, dpkg --verify",
+        "kind": "packages in the gateway image: versions vs requirements-runtime.lock (installed with --require-hashes), files vs RECORD, pip check, dpkg --verify",
         "image": image,
         "locked": len(lock),
         "locked_installed_at_that_version": sum(p["matches_lock"] for p in pinned),

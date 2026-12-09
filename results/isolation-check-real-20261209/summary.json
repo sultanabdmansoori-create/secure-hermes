@@ -7,7 +7,7 @@
   ],
   "proxy_decisions": {
     "allow": 8,
-    "deny": 12
+    "deny": 11
   },
   "checks": 28,
   "as_expected": 28,

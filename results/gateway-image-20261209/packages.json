@@ -1,5 +1,5 @@
 {
-  "kind": "packages in the gateway image: versions vs requirements-runtime.lock, files vs RECORD, pip check, dpkg --verify",
+  "kind": "packages in the gateway image: versions vs requirements-runtime.lock (installed with --require-hashes), files vs RECORD, pip check, dpkg --verify",
   "image": "secure-hermes/gateway:1.0.0",
   "locked": 92,
   "locked_installed_at_that_version": 92,

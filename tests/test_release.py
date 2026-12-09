@@ -259,3 +259,22 @@ def test_hashes_at_commit_reads_git_objects(layout):
     found = hashes_at_commit(layout.root, commit, ["no/such/file", "pyproject.toml", "config/models.json"])
     assert found["no/such/file"] is None
     assert found["pyproject.toml"] == hashlib.sha256(FILES["pyproject.toml"].encode()).hexdigest()
+
+
+def test_the_runtime_lock_hashes_every_file_the_image_may_install():
+    """The gateway image installs requirements-runtime.lock with --require-hashes: every pin carries
+    the SHA-256 of its files, PyTorch is its CPU build, and the PyTorch index is named in the lock."""
+    import re
+
+    from secure_hermes.config import REPO_ROOT
+
+    lock = (REPO_ROOT / "requirements-runtime.lock").read_text(encoding="utf-8")
+    entries = re.split(r"\n(?=[A-Za-z0-9])", lock)
+    pins = [e for e in entries if re.match(r"[A-Za-z0-9_.\-]+==", e)]
+    assert len(pins) > 50
+    unhashed = [e.split()[0] for e in pins if "--hash=sha256:" not in e]
+    assert not unhashed, f"pins without a hash: {unhashed}"
+    assert re.search(r"^torch==[0-9.]+\+cpu \\$", lock, re.M), "the image installs PyTorch's CPU build"
+    assert "\n--extra-index-url https://download.pytorch.org/whl/cpu\n" in lock
+    dockerfile = (REPO_ROOT / "Dockerfile").read_text(encoding="utf-8")
+    assert re.search(r"pip install [^\n]*--require-hashes -r requirements-runtime\.lock", dockerfile)

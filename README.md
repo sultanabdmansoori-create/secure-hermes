@@ -85,7 +85,7 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 
 | Measure | Result |
 |---|---|
-| Automated tests | **927 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
+| Automated tests | **928 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
 | Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
 | Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
 | Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers), **5 after the identifier rule** (post hoc) |
@@ -449,9 +449,10 @@ Keep a copy of the backup key apart from the backups: without it they cannot be 
 The gateway is the component that holds the provider keys and does all the masking, so it is the
 one containerised. Hermes's tested setup is the pinned checkout. The architecture's per-user
 runtime containers are not built (TRACEABILITY.md §3, §9). The image was built on the build laptop
-on 9 December 2026 (3.76 GB, about 30 minutes; `python scripts/verify_gateway_image.py` checks its
-model files against Hugging Face's hashes and its packages against the lock), and the Compose
-stack ran live with it: `make isolation-check ARGS=--real`, 28 / 28 (EVALUATION §7d).
+on 9 December 2026 (3.76 GB; pip installs `requirements-runtime.lock` with `--require-hashes`, so
+every package file must match the SHA-256 in the lock; `python scripts/verify_gateway_image.py`
+checks the model files against Hugging Face's hashes and the packages against the lock), and the
+Compose stack ran live with it: `make isolation-check ARGS=--real`, 28 / 28 (EVALUATION §7d).
 
 ## Test
 

@@ -14,9 +14,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
 
 WORKDIR /app
 # Dependencies first, so a code change does not reinstall PyTorch. The runtime lock has the same
-# pinned versions as requirements.lock without the test and lint tools (pytest, ruff, reportlab).
+# pinned versions as requirements.lock without the test and lint tools (pytest, ruff, reportlab),
+# PyTorch's CPU build, the two indexes, and the SHA-256 of every file it may install: pip refuses
+# any download whose hash is not listed.
 COPY requirements-runtime.lock ./
-RUN pip install --timeout 120 --retries 5 --extra-index-url https://download.pytorch.org/whl/cpu -r requirements-runtime.lock
+RUN pip install --timeout 120 --retries 5 --require-hashes -r requirements-runtime.lock
 
 # Pre-fetch the NER model into the image, then forbid network model loads at runtime.
 RUN python -c "from gliner import GLiNER; GLiNER.from_pretrained('urchade/gliner_multi_pii-v1')" \
