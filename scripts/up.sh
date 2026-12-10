@@ -6,7 +6,7 @@
 #   scripts/up.sh        (or: make up)      then open http://127.0.0.1:8090 (or the classic page on :8080)
 #   SH_OFFLINE=1 scripts/up.sh (or: make up-offline)   simulated models, no provider keys
 #   SH_NO_WEBUI=1 scripts/up.sh                         without Open WebUI
-#   SH_NO_DEVICE=1 scripts/up.sh                        without the on-device model (Sovereign uses Core42)
+#   SH_NO_DEVICE=1 scripts/up.sh                        without the on-device model (Sovereign uses the local lane)
 #   scripts/down.sh      (or: make down)
 #
 # Open WebUI runs from its own environment (.venv-webui, `make webui-install`) with its data in
@@ -34,21 +34,22 @@ wait_for() {  # url, name, seconds[, text the answer must contain: another serve
 }
 is_portal() { curl -sf http://127.0.0.1:8080/api/health 2>/dev/null | grep -q '"hermes"'; }
 
-# 0. On-device model (Qwen3.5-9B, the architecture's local model), when it can run here: it is the
-#    local lane (classification, local-only answers, ADR-36) and answers Sovereign turns (ADR-33)
+# 0. On-device model (Qwen3.5-9B, the architecture's local model), when it can run here: it answers
+#    Sovereign turns, so nothing of theirs leaves the machine (ADR-33). The local lane itself is
+#    Core42, in-country and about 1 s a call (ADR-40); SH_LOCAL_LANE=device makes the device the lane.
 DEVICE_URL=""
 DEVICE_FILE="${SH_DEVICE_MODEL_FILE:-models/Qwen3.5-9B-Q4_K_M.gguf}"
 if [ "${SH_NO_DEVICE:-}" = "1" ]; then
-  echo "on-device model skipped (SH_NO_DEVICE=1): the local lane is Core42 (ADR-6)"
+  echo "on-device model skipped (SH_NO_DEVICE=1): Sovereign turns use the local lane (ADR-40)"
 elif ! command -v "${LLAMA_SERVER:-llama-server}" >/dev/null || [ ! -f "$DEVICE_FILE" ]; then
-  echo "on-device model not available (llama-server or $DEVICE_FILE missing): the local lane is Core42 (ADR-6)"
+  echo "on-device model not available (llama-server or $DEVICE_FILE missing): Sovereign turns use the local lane (ADR-40)"
 else
   scripts/device_model.sh start
   DEVICE_URL="http://127.0.0.1:${SH_DEVICE_PORT:-8089}/v1"
-  # Images are read on the device when its vision projector is loaded; otherwise by Core42.
+  # Sovereign turns' images are read on the device when its vision projector is loaded.
   if [ -z "${SH_DEVICE_VISION:-}" ] && scripts/device_model.sh vision; then
     export SH_DEVICE_VISION=1
-    echo "  the device model reads images (vision projector loaded)"
+    echo "  the device model reads Sovereign turns' images (vision projector loaded)"
   fi
 fi
 
@@ -150,5 +151,6 @@ fi
 echo
 [ -n "$WEBUI" ] && echo "Secure Hermes is up:  $WEBUI   (sign in as $(env_get SH_WEBUI_ADMIN_EMAIL); password in .env)"
 echo "Classic page:         http://127.0.0.1:8080"
+echo "Local model:          ${SH_LOCAL_LANE:-core42} (classification, images, local-only answers; ADR-40)"
 [ -n "$DEVICE_URL" ] && echo "On-device model:      $DEVICE_URL (Sovereign turns stay on this machine)"
 echo "Stop with:            scripts/down.sh   (or make down)"

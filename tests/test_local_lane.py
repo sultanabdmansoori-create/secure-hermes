@@ -267,10 +267,14 @@ def online_env(monkeypatch, tmp_path):
     return monkeypatch
 
 
-def test_the_lane_follows_the_device_model_unless_told_otherwise(online_env):
+def test_the_lane_is_core42_unless_the_device_is_asked_for(online_env):
     assert load_settings().local_lane == "core42"  # no device model configured
     online_env.setenv("SH_DEVICE_MODEL_URL", URL)
-    assert load_settings().local_lane == "device"  # auto: the architecture's model when it is here
+    assert load_settings().local_lane == "core42"  # ADR-40: the device then answers Sovereign turns only
+    online_env.setenv("SH_LOCAL_LANE", "auto")
+    assert load_settings().local_lane == "device"  # auto: the device model when it is here
+    online_env.setenv("SH_LOCAL_LANE", "device")
+    assert load_settings().local_lane == "device"
     online_env.setenv("SH_LOCAL_LANE", "core42")
     assert load_settings().local_lane == "core42"
     online_env.setenv("SH_LOCAL_LANE", "gpu")
@@ -283,6 +287,7 @@ def test_the_lane_follows_the_device_model_unless_told_otherwise(online_env):
 
 
 def test_the_composition_root_wires_the_device_lane(online_env):
+    online_env.setenv("SH_LOCAL_LANE", "device")
     online_env.setenv("SH_DEVICE_MODEL_URL", URL)
     online_env.setenv("SH_DEVICE_PARALLEL", "3")
     online_env.setenv("SH_DEVICE_ASSESS_TIMEOUT_S", "12")
@@ -300,3 +305,33 @@ def test_the_composition_root_wires_the_device_lane(online_env):
     online_env.setenv("SH_LOCAL_LANE", "core42")
     gw = build_gateway(load_settings())
     assert type(gw.local) is LocalModel and isinstance(gw.device, DeviceModel)  # Sovereign still on the device
+    # ADR-40: with Core42 as the lane, ordinary images go to Core42; Sovereign ones stay on the device.
+    assert gw.documents.reader.deployment == load_settings().local_vision_deployment
+    assert isinstance(gw.documents.reader._complete.__self__, LocalModel)
+    assert gw._device_documents is not None
+    assert gw._device_documents.reader._complete == gw.device.vision_complete
+
+
+def test_local_answers_go_where_models_json_says(online_env, tmp_path):
+    """config/models.json local.answer_provider (ADR-40): the repo's config sends local answers to
+    Foundry's gpt-5.6-sol; "core42" keeps them on Core42; anything else stops the gateway starting."""
+    import json
+    import shutil
+
+    from secure_hermes.config import REPO_ROOT
+
+    settings = load_settings()
+    assert settings.local_answer_provider == "foundry" and settings.local_answer_deployment == "gpt-5.6-sol"
+    gw = build_gateway(settings)
+    assert gw.local._answer_ep == settings.cloud and gw.local.detect_deployment == "gpt-4o"
+    config = tmp_path / "config"
+    shutil.copytree(REPO_ROOT / "config", config)
+    doc = json.loads((config / "models.json").read_text())
+    doc["local"]["answer_provider"] = "core42"
+    (config / "models.json").write_text(json.dumps(doc))
+    online_env.setenv("SH_CONFIG_DIR", str(config))
+    assert build_gateway(load_settings()).local._answer_ep is None
+    doc["local"]["answer_provider"] = "elsewhere"
+    (config / "models.json").write_text(json.dumps(doc))
+    with pytest.raises(ConfigError, match="answer_provider"):
+        load_settings()

@@ -23,7 +23,7 @@ from secure_hermes.device_model import DeviceModel, strip_thinking
 from secure_hermes.gateway import Gateway
 from secure_hermes.guard import EgressGuard
 from secure_hermes.levels import Level
-from secure_hermes.local_model import LocalModelInvalid, LocalModelUnavailable
+from secure_hermes.local_model import LocalModelFiltered, LocalModelInvalid, LocalModelUnavailable
 from secure_hermes.policy import Policy
 from secure_hermes.sanitizer.dictionary import Allowlist, Dictionary
 from secure_hermes.sanitizer.pipeline import Sanitizer, has_local_only_marker, without_local_only_marker
@@ -222,6 +222,35 @@ async def test_other_local_turns_still_use_the_local_lane_model(dclient, fakes, 
     assert len(local.answer_calls) == 1 and device.calls == [] and egress.calls == []
     receipt = (await dclient.get("/admin/sessions/sec1/requests", headers=headers())).json()["requests"][0]
     assert receipt["model"] == "local:fake-local"
+
+
+async def test_a_filtered_local_answer_is_answered_on_the_device(dclient, fakes, device):
+    """ADR-40: when the provider's content filter rejects a Secret turn's local answer, the
+    on-device model answers it; nothing goes to the cloud lane."""
+    _, local, egress = fakes
+    local.answer_error = LocalModelFiltered("local model content filter rejected the prompt")
+    r = await dclient.post(
+        "/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers("flt1")
+    )
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
+    assert r.json()["choices"][0]["message"]["content"] == device.answer_text
+    assert len(local.answer_calls) == 1 and len(device.calls) == 1 and egress.calls == []
+    receipt = (await dclient.get("/admin/sessions/flt1/requests", headers=headers())).json()["requests"][0]
+    assert receipt["model"] == "local:device:qwen3.5-9b"
+
+
+async def test_other_local_failures_do_not_move_to_the_device(dclient, fakes, device):
+    """Only a content-filter rejection moves a local answer to the device; an outage or invalid
+    output fails closed as before, and a device failure after a filter fails closed too."""
+    _, local, egress = fakes
+    for error in (LocalModelUnavailable("down"), LocalModelInvalid("no choices")):
+        local.answer_error = error
+        r = await dclient.post("/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers())
+        assert r.status_code == 503 and r.json()["error"]["code"] == "SH_LOCAL_ONLY_UNAVAILABLE"
+    assert device.calls == []
+    local.answer_error, device.down = LocalModelFiltered("filtered"), True
+    r = await dclient.post("/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers())
+    assert r.status_code == 503 and len(device.calls) == 1 and egress.calls == []
 
 
 async def test_after_a_sovereign_turn_the_next_turn_is_classified_on_the_whole_conversation(dclient, fakes):

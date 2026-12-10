@@ -71,6 +71,10 @@ FAMILIES: dict[str, tuple[str, str]] = {
         "Time a chat or document request waited for an in-flight slot before it was admitted or refused.",
     ),
     "sh_answers_total": ("counter", "Model calls answered to the end, by lane (cloud, local)."),
+    "sh_local_filtered_total": (
+        "counter",
+        "Local answers a provider's content filter rejected and the on-device model answered instead (ADR-40).",
+    ),
     "sh_answers_withheld_total": (
         "counter",
         "Cloud answers in which the restorer withheld at least one unknown or foreign token.",

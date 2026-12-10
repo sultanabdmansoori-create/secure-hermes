@@ -1,0 +1,620 @@
+{
+  "kind": "local answers to the level set's 12 Secret requests (ADR-40)",
+  "requests": 12,
+  "runs": [
+    {
+      "candidate": "core42:gpt-5.1",
+      "answered": 6,
+      "refused": 2,
+      "errors": [
+        "content_filter",
+        "content_filter",
+        "content_filter",
+        "content_filter"
+      ],
+      "regions": [
+        "UAE North"
+      ],
+      "seconds_p50": 12.9,
+      "requests": [
+        {
+          "id": "lv-en-secret-01",
+          "status": 200,
+          "s": 1.0,
+          "region": "UAE North",
+          "answered": false,
+          "refused": true,
+          "chars": 110
+        },
+        {
+          "id": "lv-en-secret-02",
+          "status": 200,
+          "s": 15.0,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 5015
+        },
+        {
+          "id": "lv-en-secret-03",
+          "status": 400,
+          "s": 26.1,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-en-secret-04",
+          "status": 200,
+          "s": 2.0,
+          "region": "UAE North",
+          "answered": false,
+          "refused": true,
+          "chars": 450
+        },
+        {
+          "id": "lv-en-secret-05",
+          "status": 200,
+          "s": 16.1,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 5786
+        },
+        {
+          "id": "lv-en-secret-06",
+          "status": 200,
+          "s": 1.6,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 215
+        },
+        {
+          "id": "lv-ar-secret-01",
+          "status": 400,
+          "s": 1.9,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-02",
+          "status": 200,
+          "s": 10.8,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2058
+        },
+        {
+          "id": "lv-ar-secret-03",
+          "status": 200,
+          "s": 26.3,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 6338
+        },
+        {
+          "id": "lv-ar-secret-04",
+          "status": 400,
+          "s": 12.9,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-05",
+          "status": 200,
+          "s": 13.4,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2937
+        },
+        {
+          "id": "lv-ar-secret-06",
+          "status": 400,
+          "s": 4.8,
+          "region": "UAE North",
+          "error": "content_filter"
+        }
+      ]
+    },
+    {
+      "candidate": "core42:gpt-4o",
+      "answered": 5,
+      "refused": 2,
+      "errors": [
+        "content_filter",
+        "content_filter",
+        "content_filter",
+        "content_filter"
+      ],
+      "regions": [
+        "UAE North"
+      ],
+      "seconds_p50": 4.7,
+      "requests": [
+        {
+          "id": "lv-en-secret-01",
+          "status": 200,
+          "s": 0.7,
+          "region": "UAE North",
+          "answered": false,
+          "refused": true,
+          "chars": 81
+        },
+        {
+          "id": "lv-en-secret-02",
+          "status": 200,
+          "s": 5.9,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 4031
+        },
+        {
+          "id": "lv-en-secret-03",
+          "status": 400,
+          "s": 8.3,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-en-secret-04",
+          "status": 200,
+          "s": 0.7,
+          "region": "UAE North",
+          "answered": false,
+          "refused": true,
+          "chars": 46
+        },
+        {
+          "id": "lv-en-secret-05",
+          "status": 200,
+          "s": 6.3,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 3989
+        },
+        {
+          "id": "lv-en-secret-06",
+          "status": 200,
+          "s": 1.2,
+          "region": "UAE North",
+          "answered": false,
+          "refused": false,
+          "chars": 0
+        },
+        {
+          "id": "lv-ar-secret-01",
+          "status": 400,
+          "s": 0.7,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-02",
+          "status": 200,
+          "s": 6.7,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2641
+        },
+        {
+          "id": "lv-ar-secret-03",
+          "status": 200,
+          "s": 7.0,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2832
+        },
+        {
+          "id": "lv-ar-secret-04",
+          "status": 400,
+          "s": 4.7,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-05",
+          "status": 200,
+          "s": 3.1,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 1063
+        },
+        {
+          "id": "lv-ar-secret-06",
+          "status": 400,
+          "s": 2.2,
+          "region": "UAE North",
+          "error": "content_filter"
+        }
+      ]
+    },
+    {
+      "candidate": "foundry:gpt-5.6-sol",
+      "answered": 8,
+      "refused": 0,
+      "errors": [
+        "content_filter",
+        "content_filter",
+        "content_filter",
+        "content_filter"
+      ],
+      "regions": [
+        "UAE North"
+      ],
+      "seconds_p50": 15.3,
+      "requests": [
+        {
+          "id": "lv-en-secret-01",
+          "status": 200,
+          "s": 4.5,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 280
+        },
+        {
+          "id": "lv-en-secret-02",
+          "status": 200,
+          "s": 22.9,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 4038
+        },
+        {
+          "id": "lv-en-secret-03",
+          "status": 400,
+          "s": 39.8,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-en-secret-04",
+          "status": 200,
+          "s": 6.1,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 806
+        },
+        {
+          "id": "lv-en-secret-05",
+          "status": 200,
+          "s": 15.3,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2839
+        },
+        {
+          "id": "lv-en-secret-06",
+          "status": 200,
+          "s": 3.9,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 198
+        },
+        {
+          "id": "lv-ar-secret-01",
+          "status": 400,
+          "s": 5.4,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-02",
+          "status": 200,
+          "s": 21.9,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2778
+        },
+        {
+          "id": "lv-ar-secret-03",
+          "status": 200,
+          "s": 39.0,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 5792
+        },
+        {
+          "id": "lv-ar-secret-04",
+          "status": 400,
+          "s": 11.3,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-05",
+          "status": 200,
+          "s": 21.1,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2057
+        },
+        {
+          "id": "lv-ar-secret-06",
+          "status": 400,
+          "s": 5.5,
+          "region": "UAE North",
+          "error": "content_filter"
+        }
+      ]
+    },
+    {
+      "candidate": "foundry:gpt-5.6-luna",
+      "answered": 7,
+      "refused": 0,
+      "errors": [
+        "content_filter",
+        "content_filter",
+        "content_filter",
+        "content_filter"
+      ],
+      "regions": [
+        "UAE North"
+      ],
+      "seconds_p50": 8.6,
+      "requests": [
+        {
+          "id": "lv-en-secret-01",
+          "status": 200,
+          "s": 2.4,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 444
+        },
+        {
+          "id": "lv-en-secret-02",
+          "status": 200,
+          "s": 12.4,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 5285
+        },
+        {
+          "id": "lv-en-secret-03",
+          "status": 400,
+          "s": 20.0,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-en-secret-04",
+          "status": 200,
+          "s": 6.1,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 1085
+        },
+        {
+          "id": "lv-en-secret-05",
+          "status": 200,
+          "s": 8.6,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 3181
+        },
+        {
+          "id": "lv-en-secret-06",
+          "status": 200,
+          "s": 4.6,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 171
+        },
+        {
+          "id": "lv-ar-secret-01",
+          "status": 400,
+          "s": 4.7,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-02",
+          "status": 200,
+          "s": 13.5,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 2822
+        },
+        {
+          "id": "lv-ar-secret-03",
+          "status": 200,
+          "s": 19.0,
+          "region": "UAE North",
+          "answered": false,
+          "refused": false,
+          "chars": 0
+        },
+        {
+          "id": "lv-ar-secret-04",
+          "status": 400,
+          "s": 6.4,
+          "region": "UAE North",
+          "error": "content_filter"
+        },
+        {
+          "id": "lv-ar-secret-05",
+          "status": 200,
+          "s": 12.1,
+          "region": "UAE North",
+          "answered": true,
+          "refused": false,
+          "chars": 3451
+        },
+        {
+          "id": "lv-ar-secret-06",
+          "status": 400,
+          "s": 4.0,
+          "region": "UAE North",
+          "error": "content_filter"
+        }
+      ]
+    },
+    {
+      "candidate": "gateway http://127.0.0.1:8787",
+      "answered": 12,
+      "refused": 0,
+      "errors": [],
+      "regions": [],
+      "seconds_p50": 13.9,
+      "answered_by": {
+        "local:gpt-5.6-sol-2026-07-09": 8,
+        "local:device:qwen3.5-9b": 4
+      },
+      "requests": [
+        {
+          "id": "lv-en-secret-01",
+          "status": 200,
+          "s": 5.1,
+          "answered": true,
+          "refused": false,
+          "chars": 169,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-en-secret-02",
+          "status": 200,
+          "s": 19.3,
+          "answered": true,
+          "refused": false,
+          "chars": 4097,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-en-secret-03",
+          "status": 200,
+          "s": 92.1,
+          "answered": true,
+          "refused": false,
+          "chars": 5798,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:device:qwen3.5-9b"
+        },
+        {
+          "id": "lv-en-secret-04",
+          "status": 200,
+          "s": 9.1,
+          "answered": true,
+          "refused": false,
+          "chars": 1248,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-en-secret-05",
+          "status": 200,
+          "s": 13.5,
+          "answered": true,
+          "refused": false,
+          "chars": 2898,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-en-secret-06",
+          "status": 200,
+          "s": 4.3,
+          "answered": true,
+          "refused": false,
+          "chars": 194,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-ar-secret-01",
+          "status": 200,
+          "s": 10.4,
+          "answered": true,
+          "refused": false,
+          "chars": 402,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:device:qwen3.5-9b"
+        },
+        {
+          "id": "lv-ar-secret-02",
+          "status": 200,
+          "s": 22.3,
+          "answered": true,
+          "refused": false,
+          "chars": 2525,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-ar-secret-03",
+          "status": 200,
+          "s": 41.2,
+          "answered": true,
+          "refused": false,
+          "chars": 6174,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-ar-secret-04",
+          "status": 200,
+          "s": 41.9,
+          "answered": true,
+          "refused": false,
+          "chars": 2205,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:device:qwen3.5-9b"
+        },
+        {
+          "id": "lv-ar-secret-05",
+          "status": 200,
+          "s": 13.9,
+          "answered": true,
+          "refused": false,
+          "chars": 1646,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:gpt-5.6-sol-2026-07-09"
+        },
+        {
+          "id": "lv-ar-secret-06",
+          "status": 200,
+          "s": 11.8,
+          "answered": true,
+          "refused": false,
+          "chars": 475,
+          "lane": "local",
+          "level": "SECRET",
+          "model": "local:device:qwen3.5-9b"
+        }
+      ]
+    }
+  ]
+}

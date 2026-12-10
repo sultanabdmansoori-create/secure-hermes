@@ -99,7 +99,7 @@ the architecture promised:
 
 | ADR | Change | Why | Cost |
 |---|---|---|---|
-| 6 | Local lane = **Core42** `gpt-4o` (classify, spans, vision) and `gpt-5.1` (local answers), instead of Qwen3.5-9B on vLLM | No GPU host. Core42 runs in the UAE and supports strict JSON schema with log-probs (probed live) | **Plaintext of masked and local-only turns goes to a third party.** Synthetic data only. Swap path: one client file |
+| 6 | Local lane = **Core42** `gpt-4o` (classify, spans, vision) and `gpt-5.1` (local answers; Foundry `gpt-5.6-sol` since ADR-40), instead of Qwen3.5-9B on vLLM | No GPU host. Core42 runs in the UAE and supports strict JSON schema with log-probs (probed live) | **Plaintext of masked and local-only turns goes to a third party.** Synthetic data only. Swap path: one client file |
 | 7 | Cloud lane = **Azure Foundry** GPT-6.1 Sol (Responses API), GPT-5.6 Sol fallback, instead of Claude Sonnet 5.5 + OpenAI | Claude is not deployed on the Foundry resource; GPT-6.1 Sol is the architecture's second provider at the same price; Foundry rejects tools for GPT-6.x on Chat Completions (probed), hence the Responses API | One vendor, one resource: no provider diversity |
 | 8 | One process instead of 12 services; SQLite for PostgreSQL; in-memory vault for Valkey + OpenBao | Course scope; the brief favours a reliable simple system. Each service is one module with the same contract | No process isolation (except attachment parsing, in a sandboxed worker since 8 December) or mTLS; single host |
 | 9, 10 | Python policy over versioned JSON instead of OPA; own detector union instead of Presidio | Same deterministic semantics with fewer moving parts | No OPA bundle (two-person signatures since ADR-37); OpenMed-PII-Arabic not integrated |
@@ -124,6 +124,7 @@ the architecture promised:
 | 37 | **Strict profile, Secret residual-risk gate, write tools up to Sensitive, two-person signed policy** | ADR-5, §F and §K items the matrix listed as missing | Quasi-identifiers become tokens rather than months or regions; signatures are opt-in and none are shipped |
 | 38 | **One OpenTelemetry trace per turn** and an observability stack with an alert rule for each §K row | §F tracing and §K monitoring were absent | Run live on this host (14 / 14, EVALUATION §7d); alert receivers empty until there is an on-call rota |
 | 39 | **Allowlisting egress proxy**; in Compose the gateway sits on an internal network with no route out | FR5 and §K were enforced by configuration only | Confines the gateway container, not Hermes on the host; run live with the built gateway image (28 / 28, EVALUATION §7d) |
+| 40 | **Core42 is the local lane again; local answers on Foundry `gpt-5.6-sol` (UAE North); filtered answers on the device** | The device as the lane was too slow on a laptop (classification past its budget on 68 of 96 image turns, 25–40 s an image); Core42 `gpt-5.1` answered 6 of the 12 Secret level-set requests, `gpt-5.6-sol` 8, and the 4 every content filter rejects are answered on the device (EVALUATION §7e) | Local-only plaintext now reaches the Foundry resource too (UAE North), which also serves the cloud lane; the 4 filtered requests need the device |
 
 The input cap per model call was raised from the architecture's 8,000 tokens to 24,000 with
 attachments (ADR-17): Hermes's own prompt and tools take about 2,000 tokens per call, and a
@@ -167,7 +168,7 @@ TRACEABILITY.md.
 | Frozen set (§J, NFR1, NFR2) | 1,000 held-out requests in English and Arabic from a fixed seed, with runners for levels, spans and end to end | `test_frozen_set.py`, `test_frozen_runner.py`; all 1,000 run (EVALUATION §7c): Confidential+ recall 752 / 752; utility ratio 1.007; 73 values leaked held-out, 5 after the identifier rule | NFR1 not met (localities, an Arabic company name, partial Arabic names); 21 Secret requests rated lower; blind human and native-speaker review |
 | CI gate (§J, G1) | mypy, property tests, OpenAI-schema contract tests, Semgrep, gitleaks, a CVE scan of both locks and an SBOM, besides ruff and the tests | A local run of the gate (`results/ci-gate-2026-12-09.log`); the gate passed on GitHub on the pushed branch | mypy exempts four modules; no image signing (cosign) or image scan (Trivy); gitleaks reads the tree, not the history |
 
-The full offline suite passes: **928 tests** (the 3 live tests deselected). ruff is clean, and
+The full offline suite passes: **935 tests** (the 3 live tests deselected). ruff is clean, and
 mypy is clean on 59 files (four modules exempt in `pyproject.toml`). The defects this work found
 are items 60 to 75 in AI_USAGE.md. Measured results of this build are in EVALUATION.md.
 
@@ -322,7 +323,7 @@ own settings, refuses cross-origin POSTs, and sends a Content-Security-Policy (A
 | Static | ruff: pyflakes, pycodestyle, bugbear, blind-except, import order, pyupgrade, simplify, async, ruff rules, docstrings on every public definition, complexity ≤ 15; `ruff format` | clean |
 | Property and contract (8–9 Dec) | Hypothesis: mask then restore gives the text back, whole, streamed and through the outbound payload; another session's vault never reveals a value; a value keeps its token. Every answer and error shape checked against OpenAI's Chat Completions schema (`test_properties`, `test_contract`) | pass |
 | CI gate (8–9 Dec) | mypy, Semgrep, gitleaks, a CVE scan of both locks and an SBOM, besides ruff and the tests (section 2.4) | ruff clean; mypy clean on 58 files (four modules exempt) |
-| Whole offline suite (8–9 Dec) | Everything above plus the alignment work's tests (section 2.4) | **928** passed |
+| Whole offline suite (8–10 Dec) | Everything above plus the alignment work's tests (section 2.4) | **935** passed |
 | Coverage | Line coverage of `secure_hermes` by the offline suite | **89%** |
 | Reproducibility | `make clean-room`: a clean copy, `make setup`, `make check` | pass |
 | End to end | Stress test through portal → Hermes → gateway; files in and out; real Hermes CLI; browser | section 5.2 |
@@ -445,8 +446,8 @@ The limits are real, and they shape what the numbers mean:
 
 **Environment.** macOS or Linux, Python 3.12, uv, about 2 GB for the GLiNER weights (CPU is
 enough), and for attachments LibreOffice, ffmpeg and Tesseract with Arabic data. A Core42 key
-with `gpt-4o` and `gpt-5.1` deployments and an Azure AI Foundry resource with `gpt-6.1-sol` and
-`gpt-5.6-sol` are required for real answers. Optional: llama.cpp with the Qwen3.5-9B weights for
+with a `gpt-4o` deployment and an Azure AI Foundry resource with `gpt-6.1-sol` and `gpt-5.6-sol`
+(which also writes local-only answers, ADR-40) are required for real answers. Optional: llama.cpp with the Qwen3.5-9B weights for
 the on-device local lane (ADR-36), and clamd for the malware scan. Without the keys, `make up-offline` (ADR-30) runs the
 whole stack with the two model services **simulated** by deterministic stand-ins, labelled as
 such in the portal, `/readyz` and every answer; all other components are the real ones, and no

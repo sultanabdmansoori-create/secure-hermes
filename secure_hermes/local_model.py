@@ -37,6 +37,10 @@ class LocalModelInvalid(RuntimeError):
     """The local model answered, but not with valid schema-conforming output (twice)."""
 
 
+class LocalModelFiltered(LocalModelInvalid):
+    """The provider's content filter rejected the prompt (Azure ``content_filter``, HTTP 400)."""
+
+
 @dataclass
 class Assessment:
     """The local model's verdict on a text: level, confidence, residual ``(text, type)`` spans, latency."""
@@ -112,7 +116,9 @@ _ALLOWED_MESSAGE_KEYS = {"role", "content", "name", "tool_calls", "tool_call_id"
 
 
 class LocalModel:
-    """Async client for the local lane (Core42 here; vLLM in the architecture)."""
+    """Async client for the local lane (Core42 here; vLLM in the architecture). Classification and
+    image reading go to ``endpoint`` (Core42); local answers go to ``answer_endpoint`` when one is
+    given (ADR-40: Azure Foundry's gpt-5.6-sol, also in UAE North), else to ``endpoint`` too."""
 
     def __init__(
         self,
@@ -121,8 +127,12 @@ class LocalModel:
         answer_deployment: str,
         timeout_s: float = 6.0,
         client: httpx.AsyncClient | None = None,
+        answer_endpoint: AzureEndpoint | None = None,
+        answer_provider: str = "core42",
     ):
         self._ep = endpoint
+        self._answer_ep = answer_endpoint
+        self.answer_provider = answer_provider if answer_endpoint is not None else "core42"
         self.detect_deployment = detect_deployment
         self.answer_deployment = answer_deployment
         self._timeout = timeout_s
@@ -134,24 +144,27 @@ class LocalModel:
         """Close the HTTP client."""
         await self._client.aclose()
 
-    def _url(self, deployment: str) -> str:
-        return (
-            f"{self._ep.base_url}/openai/deployments/{deployment}/chat/completions?api-version={self._ep.api_version}"
-        )
+    def _url(self, deployment: str, ep: AzureEndpoint | None = None) -> str:
+        ep = ep or self._ep
+        return f"{ep.base_url}/openai/deployments/{deployment}/chat/completions?api-version={ep.api_version}"
 
-    async def complete(self, deployment: str, body: dict, timeout_s: float) -> dict:
-        """One chat-completions call to a Core42 deployment; the only place that holds its key. Used
-        for classification, local answers and (through ImageReader) image reading."""
+    async def complete(
+        self, deployment: str, body: dict, timeout_s: float, endpoint: AzureEndpoint | None = None
+    ) -> dict:
+        """One chat-completions call to a local-lane deployment; the only place that holds the keys.
+        Used for classification, local answers and (through ImageReader) image reading."""
+        ep = endpoint or self._ep
+        provider = self.answer_provider if endpoint is not None else "core42"
         started, outcome = time.time_ns(), "error"
         try:
             try:
                 r = await self._client.post(
-                    self._url(deployment), json=body, headers={"api-key": self._ep.api_key}, timeout=timeout_s
+                    self._url(deployment, ep), json=body, headers={"api-key": ep.api_key}, timeout=timeout_s
                 )
             except httpx.HTTPError as exc:
                 raise LocalModelUnavailable(f"local model unreachable: {type(exc).__name__}") from exc
             if r.status_code == 400 and "content_filter" in r.text:
-                raise LocalModelInvalid("local model content filter rejected the prompt")
+                raise LocalModelFiltered("local model content filter rejected the prompt")
             if r.status_code >= 400:
                 raise LocalModelUnavailable(f"local model returned HTTP {r.status_code}")
             outcome = "ok"
@@ -163,7 +176,7 @@ class LocalModel:
                     f"local.{stage}",
                     started,
                     time.time_ns(),
-                    **{"sh.stage": stage, "sh.outcome": outcome, "gen_ai.request.model": f"core42:{deployment}"},
+                    **{"sh.stage": stage, "sh.outcome": outcome, "gen_ai.request.model": f"{provider}:{deployment}"},
                 )
 
     # ---------------------------------------------------------------- classify + residual spans
@@ -258,7 +271,7 @@ class LocalModel:
         body: dict = {"messages": [clean_message(m) for m in messages], "max_completion_tokens": max(max_tokens, 256)}
         if tools:
             body["tools"] = tools
-        data = await self.complete(self.answer_deployment, body, timeout_s)
+        data = await self.complete(self.answer_deployment, body, timeout_s, self._answer_ep)
         try:
             choice = data["choices"][0]
             return {

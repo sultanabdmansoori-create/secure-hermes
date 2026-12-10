@@ -85,7 +85,7 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 
 | Measure | Result |
 |---|---|
-| Automated tests | **928 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
+| Automated tests | **935 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
 | Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
 | Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
 | Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers), **5 after the identifier rule** (post hoc) |
@@ -101,13 +101,13 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 | Need | For | Install |
 |---|---|---|
 | macOS or Linux, Python 3.12, [uv](https://docs.astral.sh/uv/) | everything | `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
-| A **Core42** API key with `gpt-4o` and `gpt-5.1` deployments | the local lane (classifier, vision, local answers); not needed in offline mode | — |
-| An **Azure AI Foundry** resource with `gpt-6.1-sol` and `gpt-5.6-sol` deployments | the cloud lane; not needed in offline mode | — |
+| A **Core42** API key with a `gpt-4o` deployment | the local lane (classifier, residual spans, vision); not needed in offline mode | — |
+| An **Azure AI Foundry** resource with `gpt-6.1-sol` and `gpt-5.6-sol` deployments | the cloud lane, and `gpt-5.6-sol` also writes local-only answers (ADR-40; `config/models.json` `local.answer_provider`); not needed in offline mode | — |
 | About 2 GB of disk | GLiNER (`urchade/gliner_multi_pii-v1`) and Whisper `small`, on CPU | downloaded once (below) |
 | **Hermes Agent v0.14.0** at the pinned commit, and git | `make up`, `make hermes-chat`, `make hermes-ui` | `make hermes-install` |
 | LibreOffice, ffmpeg, Tesseract with Arabic | legacy Office/OpenDocument/RTF, audio/video, OCR fallback; PDFs and computed formulas in files the agent makes | macOS: `brew install --cask libreoffice && brew install ffmpeg tesseract tesseract-lang`; Ubuntu: `sudo apt install libreoffice-core ffmpeg tesseract-ocr tesseract-ocr-ara` |
 | Open WebUI 0.13.5 (optional) | the multi-user interface on :8090 | `make webui-install` (its own environment, `.venv-webui`) |
-| llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional) | the local lane on this machine: classification, residual spans and local-only answers (ADR-36), and strict Sovereign turns (ADR-33) | macOS: `brew install llama.cpp`; put the GGUF file in `models/` |
+| llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional) | strict Sovereign turns on this machine (ADR-33) and local answers a provider's content filter rejects (ADR-40); with `SH_LOCAL_LANE=device`, the whole local lane (ADR-36) | macOS: `brew install llama.cpp`; put the GGUF file in `models/` |
 | ClamAV's `clamd` (optional) | a malware scan of every upload before it is parsed (`SH_CLAMD_URL`) | macOS: `brew install clamav`; Ubuntu: `sudo apt install clamav-daemon` |
 | Docker (optional) | the gateway container behind the egress proxy; the observability stack | — |
 
@@ -203,7 +203,7 @@ Optional settings, in the environment or `.env` (the defaults suit `make up`):
 
 | Variable | Default | Effect |
 |---|---|---|
-| `SH_LOCAL_LANE` | `auto` | Which model classifies, finds residual spans and answers local-only turns: `auto` (the device model when `SH_DEVICE_MODEL_URL` is set, else Core42), `device` (refuses to start without a device URL) or `core42` (ADR-36) |
+| `SH_LOCAL_LANE` | `core42` | Which model classifies, finds residual spans and reads images: `core42` (ADR-40; local-only answers then come from `config/models.json` `local.answer`, Foundry's `gpt-5.6-sol`), `device` (the on-device model does all of it, ADR-36; refuses to start without a device URL) or `auto` (device when `SH_DEVICE_MODEL_URL` is set, else Core42) |
 | `SH_DEVICE_ASSESS_TIMEOUT_S` | `20` | Seconds for one classification on the device model |
 | `SH_DEVICE_PARALLEL` | `3` | Requests llama-server serves at once (`scripts/device_model.sh`); answers may hold all but one, so classification never waits |
 | `SH_DEVICE_VISION` | off | `1`: the device model reads images too (Sovereign turns' included). Needs llama-server started with a vision projector; `make up` sets it when the running server reports one |
@@ -291,7 +291,7 @@ Open **http://127.0.0.1:8080**. The interface follows the AIN Agentic Platform's
 | **Thinking** | The model's reasoning, restored on this machine, and each Hermes tool step (ADR-21) |
 | **How was this built?** | For every model call: the level and why, what was masked, and **exactly what the cloud model saw** |
 | **Output files** | Ask for a file ("save a brief as brief.md"); Hermes writes it into `var/workspace`, a link appears, and the **Library** lists it |
-| **Sovereign** | Answered on the local lane only; nothing goes to the cloud model. With the on-device model running (`make up` starts it when it can), nothing leaves the machine: Core42 is not called, Qwen3.5-9B on llama.cpp answers, and the receipt names `local:device:qwen3.5-9b` (ADR-33); otherwise Core42 answers |
+| **Sovereign** | Answered on the local lane only; nothing goes to the cloud model. With the on-device model running (`make up` starts it when it can), nothing leaves the machine: no provider is called, Qwen3.5-9B on llama.cpp answers, and the receipt names `local:device:qwen3.5-9b` (ADR-33); otherwise the local-lane answer model (`gpt-5.6-sol`, UAE North) answers |
 | **Temporary** | The chat is not saved (others are kept in this browser only) |
 | **ع / ◐** | Arabic interface (right to left) and light/dark theme |
 
@@ -378,17 +378,19 @@ starts it when both are present; on its own, `scripts/device_model.sh` (or `make
 starts llama-server on 127.0.0.1:8089 with every layer on the GPU, thinking off, 40,960 tokens
 per request and three requests at once (`--parallel 3`), and `scripts/device_model.sh stop` stops
 it. The gateway uses it when `SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1` is set (`make up` sets
-it; optionally `SH_DEVICE_MODEL_NAME`, default `qwen3.5-9b`). It is then the **local lane**
-(ADR-36): it classifies every turn, finds residual spans and answers local-only turns (Secret,
-fail-closed, kill switch), so no turn's text goes to Core42; Core42 only reads images, and not even
-those once the vision projector is in `models/` (below). Set
-`SH_LOCAL_LANE=core42` to keep Core42 as the local lane. **Sovereign** turns are classified by
-rules, dictionaries and GLiNER only and answered on this machine; `/readyz` shows
-`"device_model"`. Without the device model, Core42 is the local lane and answers Sovereign turns,
-as before. With `models/Qwen3.5-9B-mmproj-F16.gguf` (918 MB, from `unsloth/Qwen3.5-9B-GGUF` on
-Hugging Face) present, `scripts/device_model.sh` loads it and `make up` sets `SH_DEVICE_VISION=1`:
-images, Sovereign turns' included, are read on this machine (EVALUATION §7d). Not yet covered:
-Hermes's auxiliary calls (titles, compression) carry no Sovereign marker.
+it; optionally `SH_DEVICE_MODEL_NAME`, default `qwen3.5-9b`). By default (ADR-40) Core42 stays
+the local lane, because the device as the lane was too slow on a laptop (EVALUATION §7d, §7e): the
+device answers **Sovereign** turns, which are classified by rules, dictionaries and GLiNER only and
+answered on this machine, and the local answers a provider's content filter rejects
+(`sh_local_filtered_total`). `/readyz` shows `"device_model"`. `SH_LOCAL_LANE=device` makes it the
+whole local lane (ADR-36): it then classifies every turn, finds residual spans and answers
+local-only turns (Secret, fail-closed, kill switch), so no turn's text goes to a provider. Without
+the device model, Sovereign turns are answered by the local-lane answer model and filtered local
+answers fail closed. With `models/Qwen3.5-9B-mmproj-F16.gguf` (918 MB, from
+`unsloth/Qwen3.5-9B-GGUF` on Hugging Face) present, `scripts/device_model.sh` loads it and
+`make up` sets `SH_DEVICE_VISION=1`: Sovereign turns' images are read on this machine, and every
+image when the device is the lane (EVALUATION §7d). Not yet covered: Hermes's auxiliary calls
+(titles, compression) carry no Sovereign marker.
 
 ### Monitoring and audit export
 

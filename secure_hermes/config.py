@@ -93,10 +93,14 @@ class Settings:
     device_model_url: str | None = None
     device_model_name: str = "qwen3.5-9b"
     device_timeout_s: float = 120.0
-    # SH_LOCAL_LANE: the model that classifies, finds residual spans and answers local-only turns
-    # (ADR-36): "device" (the on-device model above: the architecture's Qwen3.5-9B) or "core42"
-    # (ADR-6). The default "auto" is resolved by load_settings: device when SH_DEVICE_MODEL_URL is set.
+    # SH_LOCAL_LANE: the model that classifies, finds residual spans, reads images and answers
+    # local-only turns. "core42" (the default, ADR-6, ADR-40): in-country, about 1 s a call; the
+    # device model then answers Sovereign turns only. "device": the on-device model above (ADR-36),
+    # 25-40 s an image on a laptop GPU. "auto": device when SH_DEVICE_MODEL_URL is set, else Core42.
     local_lane: str = "core42"
+    # config/models.json local.answer_provider: where local-only answers go (ADR-40). "foundry": the
+    # Azure Foundry endpoint (AZURE_FOUNDRY_*) with local.answer as its deployment; "core42": Core42.
+    local_answer_provider: str = "core42"
     device_assess_timeout_s: float = 20.0  # one classification call on the device
     device_parallel: int = 3  # SH_DEVICE_PARALLEL: requests llama-server serves at once (scripts/device_model.sh)
     device_vision: bool = False  # SH_DEVICE_VISION=1: the device model reads images (a vision projector is loaded)
@@ -195,6 +199,7 @@ def load_settings(env_file: Path | None = None) -> Settings:
         ),
         local_detect_deployment=models_doc["local"]["detect"],
         local_answer_deployment=models_doc["local"]["answer"],
+        local_answer_provider=_answer_provider(models_doc["local"]),
         local_vision_deployment=models_doc["local"].get("vision", models_doc["local"]["detect"]),
         transcription_model=models_doc["local"].get("transcription", "small"),
         cloud=AzureEndpoint(
@@ -268,10 +273,19 @@ def _min_signers() -> int:
     return value
 
 
+def _answer_provider(local: dict) -> str:
+    """``local.answer_provider`` from config/models.json: "core42" (the default) or "foundry"."""
+    provider = str(local.get("answer_provider", "core42")).strip().lower()
+    if provider not in {"core42", "foundry"}:
+        raise ConfigError("models.json local.answer_provider must be core42 or foundry")
+    return provider
+
+
 def _local_lane(device_url: str | None) -> str:
-    """``SH_LOCAL_LANE`` resolved: "device" or "core42". "auto" (the default) picks the device model
-    when one is configured; asking for "device" without ``SH_DEVICE_MODEL_URL`` is a start-up error."""
-    lane = os.environ.get("SH_LOCAL_LANE", "auto").strip().lower() or "auto"
+    """``SH_LOCAL_LANE`` resolved: "device" or "core42" (the default, ADR-40). "auto" picks the device
+    model when one is configured; asking for "device" without ``SH_DEVICE_MODEL_URL`` is a start-up
+    error."""
+    lane = os.environ.get("SH_LOCAL_LANE", "core42").strip().lower() or "core42"
     if lane not in {"auto", "device", "core42"}:
         raise ConfigError("SH_LOCAL_LANE must be auto, device or core42")
     if lane == "device" and not device_url:

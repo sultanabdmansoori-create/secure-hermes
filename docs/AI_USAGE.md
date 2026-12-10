@@ -32,8 +32,8 @@ and change in the defence.
 
 **How generated code was validated.**
 
-- **Tests are written with the code, and regression tests are shown to fail first.** 928 offline
-  tests and 3 live tests on the 9 December build (EVALUATION §1), including Hypothesis property
+- **Tests are written with the code, and regression tests are shown to fail first.** 935 offline
+  tests and 3 live tests on the 10 December build (EVALUATION §1), including Hypothesis property
   tests of masking and restoration and contract tests against OpenAI's Chat Completions schema. The regression tests for ADR-26, ADR-27 and ADR-32 were run
   against the code with the fix removed and failed there; the classifier-client tests failed
   before their fix (defect 26 below).
@@ -131,6 +131,7 @@ otherwise** (details in EVALUATION.md):
 73. With a vision projector on the device, Sovereign turns still read images by OCR: the gateway gave the device lane a reader with no model, written when the device had no vision. They now use the device's vision; a test covers it (found while loading the projector).
 74. The gateway image check first compared each model file with the name of its blob in the Hugging Face cache, taking the name for the SHA-256. Files stored with Xet are named by their Xet hash, so the three weight files read as failing. The check now hashes the content and compares it with the hash Hugging Face publishes at the pinned revision: 11 / 11 match (found on its first run against the built image, before any result was reported).
 75. Two flaky tests. A LibreOffice timeout test failed in 3 of 5 runs of the full suite: macOS checks a newly written executable the first time it runs (0.4 to 1.2 s measured), which used up the test's 1 s timeout before its fake LibreOffice started, so the file it reads was never written. A test-side race, not a product defect: the fake script now runs once before the timed call. A second race in the same runs: the sandboxed-parser test built the same zip twice, and a second tick between the builds changed its timestamps and so its size (36,975 against 36,983 bytes); it now builds the zip once. After both fixes, three full runs passed (found by the full suite after the lock change).
+76. Half of the Secret turns were not answered. Measured live with Core42 as the local lane, the local answer model (`gpt-5.1`) refused 2 of the level set's 12 Secret requests and its content filter rejected 4, which the gateway turned into 503s, failing closed: a Secret question got no answer half the time. The four are rejected by every Azure content filter tried (Core42 and Foundry). Local answers now come from Foundry's `gpt-5.6-sol` (8 / 12, no refusal, UAE North), and a filtered answer is answered on the device; through the gateway 12 / 12 (ADR-40, EVALUATION §7e; found by sending the level set's Secret requests through the running gateway).
 
 Some test-side errors were fixed in the tests, not the code; for example a hand-written Emirates ID
 with a wrong Luhn digit, and macOS `say` hanging while the files-in/out runner built its test

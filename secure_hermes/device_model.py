@@ -35,6 +35,7 @@ import httpx
 from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable, clean_message
 
 if TYPE_CHECKING:
+    from .config import AzureEndpoint
     from .metrics import Metrics
     from .tracing import TurnTracer
 
@@ -198,8 +199,10 @@ class DeviceLocalModel(LocalModel):
         """Close the device client (idempotent)."""
         await self.device.aclose()
 
-    async def complete(self, deployment: str, body: dict, timeout_s: float) -> dict:
-        """The classification call on the device (``deployment`` is the device model's name)."""
+    async def complete(
+        self, deployment: str, body: dict, timeout_s: float, endpoint: AzureEndpoint | None = None
+    ) -> dict:
+        """The classification call on the device (``deployment`` is the device model's name; no endpoint)."""
         return await self.device.complete(body, timeout_s, stage="classify")
 
     async def answer(

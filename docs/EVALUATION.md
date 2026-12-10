@@ -8,7 +8,7 @@ Every dataset is synthetic (`experiments/make_dataset.py`, `scripts/artifact_fil
 `results/evidence-2026-11-12.log`):
 - Hardware: MacBook Pro, Apple M4 Max, 36 GB; everything on one laptop.
 - Software: Python 3.12.11; GLiNER 0.2.29 on CPU; Hermes Agent v0.14.0 at commit `52a368fa72`.
-- Local lane: Core42 `gpt-4o` (classifier, vision) and `gpt-5.1` (local answers), in the UAE.
+- Local lane: Core42 `gpt-4o` (classifier, vision) and `gpt-5.1` (local answers), in the UAE; since 10 December (§7e, ADR-40) local answers come from Azure Foundry `gpt-5.6-sol` (UAE North).
 - Cloud lane: Azure AI Foundry `gpt-6.1-sol`, reasoning effort medium with summaries, `gpt-5.6-sol` as fallback.
 - Policy `2026.11.12`; confidence threshold 0.8; input cap 24,000 tokens; output cap 4,096.
 
@@ -97,7 +97,8 @@ frozen, held-out set of 1,000 requests (§7c) and the 48-item level set (§7):
 | Observability stack, live (§7d) | **14 / 14**: 5 scrape targets up, 18 rules loaded, traces and logs stored, no request value in either |
 | Container network rule, live (§7d) | **28 / 28** with the real gateway image in its seat (23 / 23 with a probe): no route out but the proxy; only the two provider hosts on 443 and the device model; two real turns answered through it; model files match Hugging Face's hashes (11 / 11) |
 | Images read on the device (§7d) | 96 images and scans: 0 leaked, answers 100% correct; text recall 99.6–100% English, 78–81% Arabic (Core42: 75–87%); 25–40 s a file |
-| Offline tests | **928 passed**; mypy clean on 59 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
+| Secret answers, level set (§7e) | **12 / 12** answered through the gateway (8 by `gpt-5.6-sol`, 4 filtered requests by the device); `gpt-5.1` alone 6 / 12 |
+| Offline tests | **935 passed**; mypy clean on 59 files; Semgrep 0 findings; CVE scan 0 findings; CI passed on GitHub |
 
 ## 1. Automated tests
 
@@ -110,7 +111,7 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"` on the 9 December alignment build, 928 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
+`pytest --collect-only -q -m "not live"` on the 10 December build, 935 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
@@ -120,11 +121,11 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_gateway.py` | 62 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
 | `test_attachments.py` | 57 | unit, integration | Every extractor, labels, limits (size, pages, file count), refused and encrypted files, zip and XML bombs, EXIF removal, LibreOffice and media conversion, the document endpoint, the MCP reader through the gateway with its runtime key (ADR-29) |
 | `test_portal.py` | 40 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
-| `test_device_model.py` | 28 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness |
+| `test_device_model.py` | 30 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness; a content-filtered local answer answered on the device and no other failure moved there (ADR-40) |
 | `test_admission.py` | 16 | unit, integration | Admission (ADR-34): 33 concurrent streams with no wait give one `SH_BUSY`; a request over the cap waits for a slot; the wait is bounded; per-principal rate limit; every exit path frees its slot; policy reload; `/metrics`; the audit export and `siem_export.py` |
 | `test_webui.py` | 20 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
 | `test_webui_setup.py` | 6 | unit | `scripts/webui_setup.py`: the three functions (pipe, Sovereign filter, review action) installed and active, the pipe pointed at the portal, no file injection, idempotent, a wrong admin password explained without the secret; Open WebUI settings switch off every route around the gateway |
-| `test_local_model.py` | 18 | unit | The Core42 client over mocked HTTP: parsing, log-prob distribution, retries, content-filter refusals |
+| `test_local_model.py` | 19 | unit | The Core42 client over mocked HTTP: parsing, log-prob distribution, retries, content-filter refusals; answers sent to the Foundry endpoint and key, classification to Core42 (ADR-40) |
 | `test_restore.py` | 18 | unit, property | Restoration, `<calc:>` safety, streaming split invariance (Hypothesis, 400 generated cases per run); `.csv`/`.tsv` writes and patches restored field by field |
 | `test_sessions.py` | 9 | unit | Key-scoped, per-chat session ids (ADR-26) |
 | `test_egress.py` | 7 | unit | Both Foundry transports, retries, route fallback |
@@ -139,11 +140,11 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_release.py`, `test_backup.py` | 10, 7 | unit | Signed release manifests, verification, rollback, every runtime-lock pin hashed; encrypted backups and the restore drill |
 | `test_policy_signatures.py` | 9 | unit | Two-person signed policy (ADR-37) with `ssh-keygen -Y` |
 | `test_logship.py` | 3 | unit | Log records to the collector over OTLP (ADR-38): off without an endpoint; records carry the service and component; the exporter's own records are not shipped; stop detaches |
-| `test_local_lane.py` | 8 | unit, integration | The device as the local lane (ADR-36) |
+| `test_local_lane.py` | 9 | unit, integration | Which model is the local lane: Core42 by default, the device when asked (ADR-36, ADR-40); where local answers go (`local.answer_provider`) |
 | `test_tracing.py` | 7 | integration | One content-free trace per turn (ADR-38) |
 | `test_observability.py` | 7 | config | An alert per §K row; rules and dashboard read only exported series; images pinned; no content mounted |
 | `test_properties.py` | 5 | property | Hypothesis: mask then restore gives the text back, whole and streamed; another session's vault reveals nothing |
-| `test_results_hygiene.py` | 189 | hygiene | Every result file under `results/` (188): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
+| `test_results_hygiene.py` | 192 | hygiene | Every result file under `results/` (191): no key-shaped value, no key-named field with a value, no home-directory path; the files-in/out runner drops the gateway key |
 | `test_live.py` | 3 | live | Real GLiNER + Core42 + Foundry: round trip with no original in the payload, classifier confidence, Secret stays local |
 
 | Check | Result |
@@ -1232,6 +1233,65 @@ Reading the numbers:
 ```bash
 SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 SH_DEVICE_VISION=1 \
   .venv/bin/python scripts/evaluate_attachments.py --formats png,scan.pdf --per-lang 24 --concurrency 2
+```
+
+## 7e. The local lane back on Core42; local answers on gpt-5.6-sol (10 December 2026)
+
+§7d showed the device as the whole local lane is too slow on this laptop. Since ADR-40 Core42
+`gpt-4o` (UAE North) classifies and reads images again, Azure Foundry's `gpt-5.6-sol` (UAE North)
+writes local-only answers, and the device answers Sovereign turns and the local answers a content
+filter rejects. Measured live on 10 December with `make up`:
+
+| Check | Device as the lane (§7d) | Core42 as the lane |
+|---|---|---|
+| Smoke test, English stream / Arabic | PASS, 4–11 s | PASS, 4.1 s / 2.5 s |
+| Image read, p50 | 25–40 s | 2.5–3.1 s |
+| 96 images and scans, wall time | 40 min | 2.4 min |
+| Sovereign turn (the demo memo) | device, 1–3 s | device, 3.3 s (`local:device:qwen3.5-9b`) |
+
+**Which model answers Secret turns.** The level set's 12 Secret requests (`eval/levels.jsonl`,
+synthetic, 6 English and 6 Arabic) went to each candidate deployment directly and then through the
+gateway (`scripts/compare_local_answers.py`, `results/local-answers-20261210/summary.json`; only
+outcomes are kept, no text). "Refused" means the answer opens with a refusal; "filtered" means the
+provider's content filter rejected the prompt (HTTP 400 `content_filter`). Every provider reported
+UAE North.
+
+| Answer model | Answered | Refused | Filtered | p50 |
+|---|---|---|---|---|
+| Core42 `gpt-5.1` (before) | 6 | 2 | 4 | 12.9 s |
+| Core42 `gpt-4o` | 5 | 2 | 4 | 4.7 s |
+| Foundry `gpt-5.6-luna` | 7 | 0 | 4 | 8.6 s |
+| **Foundry `gpt-5.6-sol`** | **8** | **0** | 4 | 15.3 s |
+| **Through the gateway (ADR-40)** | **12** | **0** | 0 | 13.9 s |
+
+- The same four requests (one English, three Arabic) are filtered by every model; the gateway
+  sends those to the device (`sh_local_filtered_total` = 4), which answered all four. Through the
+  gateway: 8 answers by `gpt-5.6-sol`, 4 by the device, none refused, nothing sent to the cloud lane.
+- Before the change, the gateway answered 6 of the 12; the 4 filtered ones were refused with a 503
+  (`SH_LOCAL_ONLY_UNAVAILABLE`), failing closed as designed.
+- Refusals and filter decisions are the providers' and vary between runs (`gpt-4o` answered 6 in
+  one run and 5 in the next). Without the device (`SH_NO_DEVICE=1`) the four filtered requests fail
+  closed again.
+
+**Images and scans with Core42 vision.** `results/attachments-core42-vision-20261210/`: the same 96
+files as §7d, read by Core42 `gpt-4o` and sent through the gateway:
+
+| Format | Text recall EN / AR | Leaked | Lanes | Answers correct | Read time p50 / p95 |
+|---|---|---|---|---|---|
+| Image (PNG) | 100% / 86% | **0** | 48 cloud | 97.9% (47 / 48) | 2.6 / 3.2 s |
+| PDF, scanned | 100% / 75% | **0** | 48 cloud | 100% | 3.1 / 3.8 s |
+
+- Every turn now reaches the cloud lane by policy (classification no longer runs past its budget),
+  so 912 gold values went to the cloud lane, all masked: none leaked, and the audit chain verified.
+- Arabic is read as in §2b (87% / 75%): better than the device from photos, worse from scans.
+- One English photo (`en-award-10`) was answered wrongly by the cloud model; its text was read in
+  full (11 / 11 values). On the device lane it stayed local and was answered correctly.
+
+```bash
+.venv/bin/python scripts/compare_local_answers.py \
+  --direct core42:gpt-5.1,core42:gpt-4o,foundry:gpt-5.6-sol,foundry:gpt-5.6-luna --gateway http://127.0.0.1:8787
+env -u SH_DEVICE_MODEL_URL -u SH_DEVICE_VISION .venv/bin/python scripts/evaluate_attachments.py \
+  --formats png,scan.pdf --per-lang 24 --concurrency 4 --out results/attachments-core42-vision-20261210
 ```
 
 ## 8. Interpretation and limits of these numbers

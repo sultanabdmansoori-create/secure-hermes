@@ -104,8 +104,15 @@ def build_gateway(settings: Settings) -> Gateway:
         local, egress = cast(LocalModel, OfflineLocal()), cast(CloudEgress, OfflineCloud())
         reader = ImageReader(local.complete, settings.local_vision_deployment)
     else:
+        # Local answers on Azure Foundry's gpt-5.6-sol (UAE North) when models.json says so (ADR-40):
+        # it answered 8 of the 12 Secret level-set requests to gpt-5.1's 6 on 10 Dec.
         core42 = LocalModel(
-            settings.local, settings.local_detect_deployment, settings.local_answer_deployment, settings.local_timeout_s
+            settings.local,
+            settings.local_detect_deployment,
+            settings.local_answer_deployment,
+            settings.local_timeout_s,
+            answer_endpoint=settings.cloud if settings.local_answer_provider == "foundry" else None,
+            answer_provider=settings.local_answer_provider,
         )
         egress = CloudEgress(
             settings.cloud,
@@ -114,13 +121,12 @@ def build_gateway(settings: Settings) -> Gateway:
             first_token_s=settings.egress_first_token_s,
             total_s=settings.egress_total_s,
         )
-        # ADR-36: the architecture's local model on this machine is the local lane when configured;
-        # Core42 then only reads images, unless the device model has a vision projector.
-        if settings.local_lane == "device" and device is not None:
-            local = DeviceLocalModel(device, settings.device_assess_timeout_s)
-        else:
-            local = core42
-        if device is not None and settings.device_vision:
+        # The local lane (ADR-40): Core42 by default; the on-device model when SH_LOCAL_LANE=device
+        # (ADR-36). Images follow the lane: the device reads them only when it is the lane and has a
+        # vision projector. Sovereign turns use the device either way (Gateway._device_documents).
+        on_device = settings.local_lane == "device" and device is not None
+        local = DeviceLocalModel(device, settings.device_assess_timeout_s) if on_device and device else core42
+        if on_device and device is not None and settings.device_vision:
             reader = ImageReader(device.vision_complete, device.model_name)
         else:
             reader = ImageReader(core42.complete, settings.local_vision_deployment)

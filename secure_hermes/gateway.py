@@ -42,7 +42,7 @@ from .egress import (
 )
 from .guard import EgressGuard
 from .levels import Level
-from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
+from .local_model import LocalModel, LocalModelFiltered, LocalModelInvalid, LocalModelUnavailable
 from .masking import TOKEN_RE
 from .metrics import Metrics
 from .policy import Decision, Policy
@@ -729,15 +729,21 @@ class Gateway:
 
     async def _local(self, turn: PreparedTurn):
         """Answer on the local lane: the on-device model for a Sovereign turn when one is configured
-        (ADR-33), else the local-lane model (Core42, ADR-6). Neither falls back to the other."""
+        (ADR-33), else the local-lane model (ADR-6, ADR-40). One fallback, towards the machine only:
+        when the provider's content filter rejects a local answer and the on-device model is
+        configured, the device answers it (ADR-40). A device answer never falls back to a provider."""
         try:
             if turn.on_device:
-                res = await self.device.answer(
-                    without_local_only_marker(turn.original_messages), turn.tools, turn.max_tokens
-                )
-                res = {**res, "model": f"device:{res.get('model')}"}
+                res = await self._device_answer(turn)
             else:
-                res = await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
+                try:
+                    res = await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
+                except LocalModelFiltered:
+                    if self.device is None:
+                        raise
+                    self.audit.event("policy", "local.filtered_to_device", turn.request_id, {"level": turn.level.name})
+                    self.metrics.inc("sh_local_filtered_total", to="device")
+                    res = await self._device_answer(turn)
         except (LocalModelUnavailable, LocalModelInvalid) as exc:
             self.audit.checkpoint(turn.request_id, "BLOCKED", error_code="SH_LOCAL_ONLY_UNAVAILABLE")
             where, model = (
@@ -790,6 +796,12 @@ class Gateway:
             int(usage.get("prompt_tokens", 0)),
             int(usage.get("completion_tokens", 0)),
         )
+
+    async def _device_answer(self, turn: PreparedTurn) -> dict:
+        """The on-device model's answer to the turn's original messages (marker removed)."""
+        assert self.device is not None
+        res = await self.device.answer(without_local_only_marker(turn.original_messages), turn.tools, turn.max_tokens)
+        return {**res, "model": f"device:{res.get('model')}"}
 
 
 # ---------------------------------------------------------------- helpers

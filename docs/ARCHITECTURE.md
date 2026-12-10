@@ -31,7 +31,7 @@ flowchart LR
         MF --> WS
         WS -. "Library" .-> P
         OP([Operator, Prometheus,<br/>SIEM forwarder]) -. "admin key: kill-switch reset,<br/>audit export · /metrics (ADR-34)" .-> GW
-        DEV["On-device model :8089 (ADR-33, ADR-36)<br/>llama.cpp · Qwen3.5-9B Q4 · 3 slots<br/>the local lane when configured:<br/>level + residual spans + log-probs,<br/>local-only and Sovereign answers"]
+        DEV["On-device model :8089 (ADR-33, ADR-36, ADR-40)<br/>llama.cpp · Qwen3.5-9B Q4 · 3 slots<br/>Sovereign answers and content-filtered local answers;<br/>with SH_LOCAL_LANE=device the whole local lane"]
         subgraph GW["Secure Hermes gateway: one FastAPI process (ADR-8)"]
             SES["sessions.py<br/>session = key owner + runtime + chat"]
             ADM["admission.py<br/>32 in flight · 120 calls/min/user<br/>429 + Retry-After"]
@@ -58,17 +58,16 @@ flowchart LR
     end
     subgraph C42["Core42 UAE: local-lane stand-in (ADR-6)"]
         L1["gpt-4o · receives plaintext<br/>image transcription (vision, without the device projector)<br/>level + residual spans + log-probs<br/>(Core42 lane only)"]
-        L2["gpt-5.1<br/>local-only answers<br/>(Core42 lane only)"]
     end
-    subgraph AZ["Azure AI Foundry: cloud lane"]
+    subgraph AZ["Azure AI Foundry (UAE North): cloud lane and local answers"]
         P1["gpt-6.1-sol · Responses API<br/>receives masked text only (ADR-7)"]
-        P2["gpt-5.6-sol<br/>Chat Completions"]
+        P2["gpt-5.6-sol<br/>Chat Completions: cloud fallback (masked)<br/>and local-only answers in plaintext (ADR-40)"]
     end
-    SAN -- "I6 loopback<br/>(device lane, ADR-36)" --> DEV
-    SAN -. "I6 HTTPS api-key<br/>(SH_LOCAL_LANE=core42)" .-> L1
-    DOCS -- "images, scans, frames<br/>(unless SH_DEVICE_VISION=1)" --> L1
-    SM -. "local-only lane<br/>(SH_LOCAL_LANE=core42)" .-> L2
-    SM -- "local-only answers (device lane)<br/>and Sovereign turns:<br/>no external call" --> DEV
+    SAN -. "I6 loopback<br/>(SH_LOCAL_LANE=device, ADR-36)" .-> DEV
+    SAN -- "I6 HTTPS api-key<br/>(default, ADR-40)" --> L1
+    DOCS -- "images, scans, frames<br/>(Sovereign ones on the device)" --> L1
+    SM -- "local-only answers<br/>HTTPS api-key (ADR-40)" --> P2
+    SM -- "Sovereign turns, filtered<br/>local answers: no external call" --> DEV
     EG -- "I7 HTTPS api-key<br/>masked payload + contract" --> P1
     EG -. "fallback" .-> P2
 ```
@@ -81,10 +80,10 @@ What crosses each boundary:
 | Open WebUI → portal | The conversation, attachments, the signed-in user's id and the chat id | Portal service key (`SH_PORTAL_SERVICE_KEY`), sent only after the portal proves it holds the key (HMAC of a nonce, `/api/service/hello`); Open WebUI holds no provider, Hermes or gateway key |
 | Browser → portal (classic page) | The user's messages and uploads; the chat id | Loopback HTTP; the browser never sees a key; cross-origin POSTs refused, Content-Security-Policy on every page (ADR-31) |
 | Portal → Hermes, Hermes → gateway | Plaintext conversation, inside the boundary; the chat id and the signed-in user's id as system-prompt markers | Loopback; bearer keys held by the portal backend and by Hermes's environment; sessions scoped by key, user and chat; file tools confined to the user's folder (ADR-26, ADR-32); admission control (ADR-34) |
-| Gateway → on-device model | Plaintext of Sovereign turns; on the device lane (ADR-36, the default when the model is configured) also this turn's new content (classification and residual spans) and the whole conversation (local-only answer) | Loopback only (llama-server on 127.0.0.1:8089); never falls back to Core42 (ADR-33, ADR-36) |
+| Gateway → on-device model | Plaintext of Sovereign turns and of local-only turns a provider's content filter rejected (ADR-40); on the device lane (ADR-36, `SH_LOCAL_LANE=device`) also this turn's new content (classification and residual spans) and the whole conversation (local-only answer) | Loopback only (llama-server on 127.0.0.1:8089); never falls back to Core42 (ADR-33, ADR-36) |
 | Hermes auxiliary calls → gateway | Vision, compression, titles and eight more tasks, with the session in the URL path | Same runtime key; pinned in `deploy/hermes/config.yaml` (ADR-24) |
-| Gateway → Core42 | Images (transcription), unless the device model reads them (`SH_DEVICE_VISION=1`). On the Core42 lane only (`SH_LOCAL_LANE=core42`, or no device model): plaintext of this turn's new content (classification) and the whole conversation (local-only answer) | TLS, `api-key`. **Third-party processing: see ADR-6** |
-| Gateway → Foundry | Masked messages with typed tokens and rank tags, the surrogate contract, policy-filtered tool definitions. No `name`, `user` or vendor fields | TLS, `api-key`; built from scratch from the masked segments after the guard |
+| Gateway → Core42 | Images (transcription), except Sovereign turns' when the device model reads them (`SH_DEVICE_VISION=1`). On the Core42 lane (the default, ADR-40): plaintext of this turn's new content (classification and residual spans) | TLS, `api-key`. **Third-party processing: see ADR-6** |
+| Gateway → Foundry | Masked messages with typed tokens and rank tags, the surrogate contract, policy-filtered tool definitions. No `name`, `user` or vendor fields. Since ADR-40 also the plaintext of local-only turns (Secret, kill switch, fail-closed), whole conversation, to `gpt-5.6-sol` in UAE North | TLS, `api-key`; the cloud payload is built from scratch from the masked segments after the guard; the local-only answer call is not (it is the local lane). **Third-party processing: see ADR-6, ADR-40** |
 | Gateway → portal (receipts) | Content-free records plus the masked text that already left | Runtime key; the caller's own sessions only |
 | Gateway → portal (thinking) | The model's reasoning summary with real values restored (ADR-21) | Runtime key, own sessions only; in memory, never audited, expires with the vault |
 | Hermes → `var/workspace` | Files Hermes writes, with real values | Paths confined by the gateway (`workspace_tools`); purged after 30 days unchanged |

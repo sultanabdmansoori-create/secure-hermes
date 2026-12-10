@@ -12,7 +12,7 @@ import pytest
 
 from secure_hermes.config import AzureEndpoint
 from secure_hermes.levels import Level
-from secure_hermes.local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable
+from secure_hermes.local_model import LocalModel, LocalModelFiltered, LocalModelInvalid, LocalModelUnavailable
 
 EP = AzureEndpoint("https://core42.invalid", "k-123", "2024-10-21")
 
@@ -127,7 +127,7 @@ async def test_invalid_output_twice_fails_closed(bad):
     [
         (httpx.Response(500, text="upstream"), LocalModelUnavailable),
         (httpx.Response(429, text="slow down"), LocalModelUnavailable),
-        (httpx.Response(400, text='{"error":{"code":"content_filter"}}'), LocalModelInvalid),
+        (httpx.Response(400, text='{"error":{"code":"content_filter"}}'), LocalModelFiltered),
     ],
 )
 async def test_http_errors_become_typed_failures(response, error):
@@ -192,3 +192,28 @@ async def test_wrong_shapes_fail_closed_too(content):
     model, _ = _model(lambda req, n: httpx.Response(200, json=_completion(content)))
     with pytest.raises(LocalModelInvalid):
         await model.assess("hi", [])
+
+
+async def test_answers_go_to_the_answer_endpoint_and_classification_stays_on_core42():
+    """ADR-40: local answers on Azure Foundry (its URL and key), classification on Core42."""
+    foundry = AzureEndpoint("https://foundry.invalid", "f-456", "2025-04-01-preview")
+    seen: list[httpx.Request] = []
+    reply = {"choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}], "model": "m"}
+
+    def record(request: httpx.Request) -> httpx.Response:
+        seen.append(request)
+        if "answer-dep" in request.url.path:
+            return httpx.Response(200, json=reply)
+        return httpx.Response(200, json=_completion(CONTENT))
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(record))
+    model = LocalModel(
+        EP, "detect-dep", "answer-dep", client=client, answer_endpoint=foundry, answer_provider="foundry"
+    )
+    await model.answer([{"role": "user", "content": "hi"}], None, 50)
+    await model.assess("hi", [])
+    assert seen[0].url.host == "foundry.invalid" and seen[0].headers["api-key"] == "f-456"
+    assert seen[0].url.params["api-version"] == "2025-04-01-preview"
+    assert seen[1].url.host == "core42.invalid" and seen[1].headers["api-key"] == "k-123"
+    assert model.answer_provider == "foundry"
+    assert LocalModel(EP, "d", "a").answer_provider == "core42"  # no answer endpoint: Core42 answers
