@@ -1,0 +1,85 @@
+=== 2026-12-11 04:54:19 signed release of commit 4617cbb (architecture §J)
+--- make release-key
+.venv/bin/python scripts/release.py key
+made a new release key: var/keys/release_ed25519 (mode 0600)
+allowed signers: var/keys/release_signers; never commit var/keys
+--- make release
+.venv/bin/python scripts/release.py create
+release a835a74c5f58: var/releases/a835a74c5f58/manifest.json, signed and verified
+--- make verify-release RELEASE=a835a74c5f58
+.venv/bin/python scripts/release.py verify a835a74c5f58
+release a835a74c5f58: signature valid, id matches the manifest
+  96 files match commit 4617cbb854; 2 model files and the snapshots match
+--- make deploy RELEASE=a835a74c5f58 (dry run: no restart)
+  verify_files           22.5 ms
+  verify_models        2624.5 ms
+  verify_snapshots      694.1 ms
+  total                3750.7 ms
+restart plan (dry run; --apply or APPLY=1 to run it):
+  - link .env into the release tree: (in Python)
+  - link var into the release tree: (in Python)
+  - link models into the release tree: (in Python)
+  - link .venv-webui: (in Python)
+  - create the release's environment: uv venv --python 3.12 ./var/releases/a835a74c5f58/tree/.venv
+  - install the release's locked dependencies: uv pip install -r requirements.lock --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
+  - install the release's code: uv pip install -e . --no-deps
+  - stop the running stack: scripts/down.sh
+  - start the stack from the release tree: SH_RELEASE_ID=a835a74c5f58 scripts/up.sh
+  - check the gateway reports the release: (in Python)
+  - record the deployed release: (in Python)
+--- release.py list
+  a835a74c5f58  2026-12-11T00:54:22+00:00  commit 4617cbb854  policy 2026.12.07
+=== 04:54:35 end
+=== 2026-12-11 04:54:48 make deploy RELEASE=a835a74c5f58 APPLY=1 (the stack restarted from the release's tree)
+stopped gateway (pid 53764)
+stopped the device model (pid 82219)
+starting the device model on http://127.0.0.1:8089 (qwen3.5-9b, context 40960 x 3, reads images)
+  device model ready: http://127.0.0.1:8089/v1 (pid 84393); log in var/device-model.log
+  the device model reads Sovereign turns' images (vision projector loaded)
+traces and logs go to the OpenTelemetry Collector on :4318
+starting gateway on :8787 (loading GLiNER takes ~20 s)
+  gateway ready
+starting Hermes API server on :8642 (session portal-20261211-045543)
+  Hermes API server ready
+  note: another server also listens on :8080; open http://127.0.0.1:8080 (not localhost) for the portal
+starting portal on :8080
+  portal ready
+starting Open WebUI on :8090 (first start creates var/webui; about 30 s)
+  Open WebUI ready
+  function secure_hermes: updated, active
+  function secure_hermes_sovereign: updated, active
+  function secure_hermes_review: updated, active
+  pipe and review valves: service http://127.0.0.1:8080, service key set
+  model secure_hermes.agent: updated, visible to every signed-in user
+  model secure_hermes.chat: updated, visible to every signed-in user
+  models: secure_hermes.agent, secure_hermes.chat
+
+Secure Hermes is up:  http://127.0.0.1:8090   (sign in as admin@secure-hermes.local; password in .env)
+Classic page:         http://127.0.0.1:8080
+Local lane:           core42 classifies and reads images; local-only answers per config/models.json (ADR-40)
+On-device model:      http://127.0.0.1:8089/v1 (Sovereign and fail-closed turns are answered on this machine)
+Stop with:            scripts/down.sh   (or make down)
+release a835a74c5f58: tree var/releases/a835a74c5f58/tree
+  checked 96 files
+  checked 2 model files
+  checked 11 snapshot files
+  verify_signature       12.2 ms
+  checkout              208.6 ms
+  verify_files           26.2 ms
+  verify_models        2546.5 ms
+  verify_snapshots      720.7 ms
+  restart             78113.6 ms
+  total               81627.8 ms
+restart:
+--- the running gateway
+{"ready":true,"mode":"live","checks":{"ner":true,"policy":true,"local_model":true,"kill_switch_tripped":false,"device_model":true,"documents":{"isolation":{"mode":"sandbox-exec","verified":true,"spares":2},"malware_scanner":"off"},"policy_version":"2026.12.07"}}
+sh_build_info{mode="live",policy_version="2026.12.07",release="a835a74c5f58"} 1
+* a835a74c5f58  2026-12-11T00:54:22+00:00  commit 4617cbb854  policy 2026.12.07
+=== 04:56:10 end
+=== 04:56:15 make smoke against the deployed release
+.venv/bin/python scripts/smoke.py
+[PASS] EN stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 3.8s, missing=[]
+    answer: - **Winning vendor:** Oryx Gate Facilities - **Contract amount:** AED 58,405,000 - **Approved by:** Aisha Al Suwaidi, Director of Procurement, on 27 July 2027 - **Winning offer was cheaper by:** AED 2,795,000
+[PASS] AR non-stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 4.6s, missing=[]
+    answer: فازت شركة أنظمة لؤلؤة الصحراء بالعقد، ووافق على الترسية خالد الشامسي، مدير المشتريات.
+=== 04:56:23 end

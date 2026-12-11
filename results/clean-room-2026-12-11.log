@@ -1,14 +1,14 @@
-=== 2026-12-11 02:03:02 clean copy of 61d9688 (plus uncommitted changes)
-copied 469 files; no .env, var/ or .venv
-=== 02:03:03 make setup
+=== 2026-12-11 04:56:36 clean copy of 4617cbb (plus uncommitted changes)
+copied 521 files; no .env, var/ or .venv
+=== 04:56:37 make setup
 uv venv --python 3.12 .venv
 Using CPython 3.12.11
 Creating virtual environment at: .venv
 Activate with: source .venv/bin/activate
 VIRTUAL_ENV=.venv uv pip install -r requirements.lock \
 	  --extra-index-url https://download.pytorch.org/whl/cpu --index-strategy unsafe-best-match
-Resolved 140 packages in 2.32s
-Installed 140 packages in 894ms
+Resolved 140 packages in 2.11s
+Installed 140 packages in 1.28s
  + actionlint-py==1.7.12.25
  + annotated-doc==0.0.5
  + annotated-types==0.8.0
@@ -153,14 +153,14 @@ VIRTUAL_ENV=.venv uv pip install -e . --no-deps
 Resolved 1 package in 2ms
    Building secure-hermes @ file:///private<clean-room>
       Built secure-hermes @ file:///private<clean-room>
-Prepared 1 package in 734ms
+Prepared 1 package in 723ms
 Installed 1 package in 4ms
  + secure-hermes==1.0.0 (from file:///private<clean-room>)
 .venv/bin/python scripts/init_env.py
 created .env from .env.example
 generated random SH_GATEWAY_KEYS, SH_HERMES_API_KEY, SH_ADMIN_KEYS, SH_PORTAL_SERVICE_KEY, WEBUI_SECRET_KEY, SH_WEBUI_ADMIN_PASSWORD in .env
 provider keys are empty: fill them in .env, or run with simulated models: make up-offline
-=== 02:03:08 make check
+=== 04:56:41 make check
 .venv/bin/python -m ruff check secure_hermes tests scripts
 All checks passed!
 .venv/bin/python -m ruff format --check secure_hermes tests scripts
@@ -168,8 +168,8 @@ All checks passed!
 .venv/bin/actionlint .github/workflows/*.yml
 .venv/bin/python -m mypy
 secure_hermes/webui/pipe_secure_hermes.py:386: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
-secure_hermes/webui/pipe_secure_hermes.py:560: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
-secure_hermes/webui/pipe_secure_hermes.py:561: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+secure_hermes/webui/pipe_secure_hermes.py:571: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
+secure_hermes/webui/pipe_secure_hermes.py:572: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
 secure_hermes/attachments/extract.py:416: note: By default the bodies of untyped functions are not checked, consider using --check-untyped-defs  [annotation-unchecked]
 pyproject.toml: note: unused section(s): module = ['open_webui']
 Success: no issues found in 59 source files
@@ -181,51 +181,52 @@ configfile: pyproject.toml
 testpaths: tests
 plugins: hypothesis-6.170.15, cov-7.1.0, platformdirs-4.14.9, anyio-4.16.0, asyncio-1.4.1.post1, respx-0.23.1
 asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
-collected 1112 items / 3 deselected / 1109 selected
+collected 1171 items / 3 deselected / 1168 selected
 
 tests/test_admission.py ................                                 [  1%]
 tests/test_agent_loop.py ............................................... [  5%]
 ......................................................................   [ 11%]
-tests/test_artifacts.py ................................................ [ 16%]
-.............................................                            [ 20%]
-tests/test_attachments.py .............................................. [ 24%]
-...........                                                              [ 25%]
-tests/test_backup.py .......                                             [ 26%]
-tests/test_contract.py ............                                      [ 27%]
-tests/test_device_model.py ............................................. [ 31%]
-...                                                                      [ 31%]
-tests/test_egress.py .............                                       [ 32%]
-tests/test_egress_proxy.py .............                                 [ 33%]
-tests/test_failure_paths.py ............................................ [ 37%]
-...........................................................              [ 43%]
-tests/test_frozen_runner.py .......                                      [ 43%]
-tests/test_frozen_set.py ...........                                     [ 44%]
-tests/test_gateway.py .................................................. [ 49%]
-.................                                                        [ 50%]
-tests/test_local_lane.py .........                                       [ 51%]
-tests/test_local_model.py ...................                            [ 53%]
-tests/test_logship.py ...                                                [ 53%]
-tests/test_observability.py .......                                      [ 54%]
-tests/test_offline.py ....                                               [ 54%]
-tests/test_policy_signatures.py .........                                [ 55%]
-tests/test_portal.py ................................................    [ 59%]
-tests/test_properties.py .....                                           [ 60%]
-tests/test_release.py ..........                                         [ 61%]
-tests/test_restore.py ..................                                 [ 62%]
-tests/test_results_hygiene.py .......................................... [ 66%]
-........................................................................ [ 73%]
-........................................................................ [ 79%]
-........................................                                 [ 83%]
+tests/test_artifacts.py ................................................ [ 15%]
+.............................................                            [ 19%]
+tests/test_attachments.py .............................................. [ 23%]
+...........                                                              [ 24%]
+tests/test_backup.py .......                                             [ 24%]
+tests/test_contract.py ............                                      [ 25%]
+tests/test_device_model.py ............................................. [ 29%]
+.....                                                                    [ 30%]
+tests/test_egress.py .............                                       [ 31%]
+tests/test_egress_proxy.py .............                                 [ 32%]
+tests/test_failure_paths.py ............................................ [ 36%]
+...........................................................              [ 41%]
+tests/test_frozen_runner.py ........                                     [ 41%]
+tests/test_frozen_set.py ...........                                     [ 42%]
+tests/test_gateway.py .................................................. [ 47%]
+..................                                                       [ 48%]
+tests/test_local_lane.py .........                                       [ 49%]
+tests/test_local_model.py ...................                            [ 51%]
+tests/test_logship.py ...                                                [ 51%]
+tests/test_observability.py .......                                      [ 51%]
+tests/test_offline.py ....                                               [ 52%]
+tests/test_policy_signatures.py .........                                [ 52%]
+tests/test_portal.py ................................................    [ 57%]
+tests/test_properties.py .....                                           [ 57%]
+tests/test_release.py ..........                                         [ 58%]
+tests/test_restore.py ..................                                 [ 59%]
+tests/test_results_hygiene.py .......................................... [ 63%]
+........................................................................ [ 69%]
+........................................................................ [ 75%]
+........................................................................ [ 82%]
+....................                                                     [ 83%]
 tests/test_retention.py ..........                                       [ 84%]
 tests/test_review_and_recovery.py ...............                        [ 85%]
 tests/test_sessions.py .........                                         [ 86%]
-tests/test_sh_docs.py ...................                                [ 87%]
+tests/test_sh_docs.py ...................                                [ 88%]
 tests/test_strict_profile.py ...................                         [ 89%]
 tests/test_tracing.py .......                                            [ 90%]
 tests/test_units.py .................................................... [ 94%]
-..............................                                           [ 97%]
-tests/test_webui.py ....................                                 [ 99%]
+................................                                         [ 97%]
+tests/test_webui.py .....................                                [ 99%]
 tests/test_webui_setup.py ......                                         [100%]
 
-================ 1109 passed, 3 deselected in 107.73s (0:01:47) ================
-=== 2026-12-11 02:05:07 clean-room check passed
+================ 1168 passed, 3 deselected in 106.30s (0:01:46) ================
+=== 2026-12-11 04:58:40 clean-room check passed

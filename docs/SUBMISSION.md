@@ -41,7 +41,7 @@ Reference material is in `09_Reference/`: every implementation decision with its
 | §4.3 | Error handling | README "Failure behaviour" (a table of every failure and what the turn does); typed `SH_` error codes; ADR-41 |
 | §4.3 | Configuration and security | `.env.example`, `config/policy.json` (signed, hot-reloaded), `config/models.json`; provider keys only in the gateway process (ADR-29); no credentials in the repository (gitleaks in CI, `tests/test_results_hygiene.py`) |
 | §4.3 | Pinned dependencies | `requirements.lock`, `requirements-runtime.lock` (with hashes), `requirements-semgrep.lock`; the base image by digest; Hermes by commit; CI actions by commit; model files by SHA-256 |
-| §4.3 | Version control; tests in CI | 85 commits before the final one (`git log`); `.github/workflows/ci.yml` on every push |
+| §4.3 | Version control; tests in CI | 86 commits up to the final code, 40 of them at the Initial Implementation (`git log`); `.github/workflows/ci.yml` on every push, green on the final code (run 48685584598, commit `4617cbb`) |
 | §4.4 | Final architecture diagram of the deployed system | `docs/diagrams/architecture.png`; `docs/ARCHITECTURE.md` (deployment table, trust boundary, what crosses each boundary, state machine, sequence, capacity and scaling) |
 | §4.5 | Unit, integration, end-to-end, failure-case tests | EVALUATION §1 lists every test file and what it covers; failure cases: `tests/test_failure_paths.py`, `tests/test_egress.py`, `tests/test_device_model.py`, `tests/test_sh_docs.py`; end to end: `scripts/scenarios.py`, `stress.py`, `e2e_artifacts.py`, `adversarial.py` |
 | §4.5 | Performance | EVALUATION §0 and §4: latency percentiles, a 30-minute load test at 20 sessions, a 40-session burst |
@@ -49,7 +49,7 @@ Reference material is in `09_Reference/`: every implementation decision with its
 | §4.5 | Results against the proposal's targets, met or not, and why | EVALUATION §0, first table: one row a target, with "Met", "Not met" or "Not measurable here" and the reason |
 | §4.6 | Reproducible deployment | README "Install and configure" and "Run it" (`make setup`, `make models`, `make hermes-install`, `make up`); `make clean-room` installs and checks a clean copy; `make docker` for the container option; `make evidence` reruns the evaluations |
 | §4.6 | Health checks, logging, monitoring | `/healthz`, `/readyz`; content-free JSON logs; `/metrics`; `make obs-up` (collector, Prometheus with 18 alert rules, Alertmanager, Grafana, Tempo, Loki), checked live by `make obs-verify` |
-| §4.6 | Rollback and recovery | Signed release manifests and `make deploy RELEASE=<id>`; `make backup` and `make restore-drill`; crash recovery of turns in flight; the kill switch (README "Releases, rollback and backups", "Failure behaviour") |
+| §4.6 | Rollback and recovery | Signed release manifests and `make deploy RELEASE=<id>` (release `a835a74c5f58` signed, verified and deployed on 11 December, `results/release-2026-12-11.log`); `make backup` and `make restore-drill`; crash recovery of turns in flight; the kill switch (README "Releases, rollback and backups", "Failure behaviour") |
 | §4.6 | README: install, configure, deploy, test, examples, troubleshooting | `README.md`, in that order |
 | §5 | AI-assisted development: understanding, verification, transparency | `docs/AI_USAGE.md`: tools and how their output was checked; 113 defects found in generated code and how each was fixed; what the author can explain, component by component |
 

@@ -64,7 +64,7 @@ reason; `make evidence` reruns the batteries.
 | p95 ≤ 20 s end to end; first token ≤ 5 s; local stages ≤ 6 s (NFR3) | **4.2 s**; 3.1 s; 1.3 s on the frozen set (templated sets: 4.6 s; 2.6 s; 1.3 s) | Met on this host |
 | 20 sessions, ≥ 1 request/s for 30 min, < 1% errors (NFR4) | **1,817 / 1,817**, 0 errors, 1.0 req/s, p95 4.7 s | Met |
 | Cost < US$0.08 per request (NFR6) | **US$0.0006** per cloud request | Met for the metered cloud lane |
-| Build gate: tests, static analysis, CVE scan (G1) | 890 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push | Met |
+| Build gate: tests, static analysis, CVE scan (G1) | 890 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push; green on the final code (GitHub Actions run 48685584598) | Met |
 | False positives ≤ 10% of masked values (G3) | 2.8% on the templated set; 25.4% on the frozen set (15.4% on Confidential+ requests) | Met on one, not on the other |
 | Image pixel redaction (FR2); availability in a pilot (NFR5); task-time study (NFR8); canary (G8) | not built or not measurable without a pilot | Not implemented |
 
@@ -72,7 +72,9 @@ Also on the final build: agent stress test **12 / 12** and **36 / 36** with 0 le
 (22 formats) and out (Word, PDF, Excel, PowerPoint, HTML) **30 / 31** and **29 / 30** with 0 leaks
 (the miss: the provider's filter refuses the prompt-injection document); adversarial battery
 **73 / 73**; multi-user scenarios **37 / 37**;
-monitoring chain 14 / 14; container network rule 28 / 28; backup restored and audit chain valid.
+monitoring chain 14 / 14; container network rule 28 / 28; backup restored and audit chain valid;
+signed release `a835a74c5f58` verified and deployed (the stack restarted from the release's tree in
+82 s; `results/release-2026-12-11.log`).
 
 The tables below are the history: the same measures on each earlier build.
 
