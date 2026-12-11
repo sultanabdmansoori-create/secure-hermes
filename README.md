@@ -37,8 +37,9 @@ Deliverable; [docs/SUBMISSION.md](docs/SUBMISSION.md) maps every item of the bri
 |---|---|
 | [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every item and requirement of the final brief mapped to its file |
 | [docs/diagrams/architecture.png](docs/diagrams/architecture.png) | **The final architecture diagram** of the deployed system: components, interfaces, data flows and where each runs |
-| [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The Initial Implementation's report (12 Nov 2026), kept for the history. The final report is a separate document written by the author (see SUBMISSION.md) |
+| [docs/initial-implementation/](docs/initial-implementation/README.md) | The Initial Implementation's report exactly as submitted on 12 Nov 2026, kept for the history. It is not the final report: that one is written by the author without AI tools (`docs/final-report/`, see SUBMISSION.md) |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
+| [docs/API.md](docs/API.md) | The HTTP API of the gateway and the portal: routes, keys, sessions, error codes, limits |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-41): what changed, why, what it costs |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: the deployed system, trust boundary, state machine, sequence, capacity, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
@@ -64,7 +65,7 @@ reason; `make evidence` reruns the batteries.
 | p95 ≤ 20 s end to end; first token ≤ 5 s; local stages ≤ 6 s (NFR3) | **4.2 s**; 3.1 s; 1.3 s on the frozen set (templated sets: 4.5 s; 2.5 s; 1.3 s) | Met on this host |
 | 20 sessions, ≥ 1 request/s for 30 min, < 1% errors (NFR4) | **1,817 / 1,817**, 0 errors, 1.0 req/s (60 started and 58–61 completed a minute), p95 4.7 s | Met |
 | Cost < US$0.08 per request (NFR6) | **US$0.0006** per cloud request | Met for the metered cloud lane |
-| Build gate: tests, static analysis, CVE scan (G1) | 892 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push; green on the final code (GitHub Actions run 48688276805); releases signed, the image not | Met, except image signatures |
+| Build gate: tests, static analysis, CVE scan (G1) | 938 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push; green on the final code (GitHub Actions run 48688276805); releases signed, the image not | Met, except image signatures |
 | False positives ≤ 10% of masked values (G3) | 2.8% on the templated set; 25.4% on the frozen set (15.4% on Confidential+ requests) | Met on one, not on the other |
 | Image pixel redaction (FR2); availability in a pilot (NFR5); task-time study (NFR8); canary (G8) | not built (pixel redaction, canary) or not measurable without a pilot (NFR5, NFR8) | Not implemented; not measurable here |
 
@@ -73,69 +74,12 @@ Also on the final build: agent stress test **12 / 12** and **36 / 36** with 0 le
 (the miss: the provider's filter refuses the prompt-injection document); adversarial battery
 **73 / 73**; multi-user scenarios **37 / 37**;
 monitoring chain 14 / 14; container network rule 28 / 28; backup restored and audit chain valid;
-three signed releases deployed in turn with a rollback in 52 s (`results/release-2026-12-11.log`).
+three signed releases deployed in turn with a rollback in 52 s (`results/release-2026-12-11.log`);
+a gateway killed mid-stream and recovered, 13 / 13 checks (`make crash-drill`).
 
-The tables below are the history: the same measures on each earlier build.
-
-Initial Implementation build, 12 November 2026
-([EVALUATION.md §0](docs/EVALUATION.md)):
-
-| Measure | Result | Target |
-|---|---|---|
-| Sensitive values that left the network | **0** in every run: 0 / 840 on the 96-item set, 0 / 840 on each of two held-out sets, **0 / 2,736** across 288 attachments, 0 in every end-to-end and adversarial turn; no partial leak (a surname, an ID's digits) either | 0 |
-| Span precision (masked values that are real sensitive spans) | **96.2%** (3.8% over-masked) | false positives ≤ 10% |
-| Tokens restored exactly | **100%** (956 / 956 over three sets) | 100% |
-| Answer accuracy vs. the unmasked baseline | **100% vs 100%** (utility ratio 1.00) | ≥ 90% |
-| Level decision, 48 labelled requests | exact level 45 / 48; recall on Confidential+ **36 / 36**; Secret classified Secret and kept local **12 / 12** | ≥ 99% recall (36 items cannot show 99%) |
-| End-to-end latency p95, single turn | **3.9 s** | ≤ 20 s |
-| Sustained load: 20 sessions for 30 min | **1,818 / 1,818** requests completed, **0 errors**, 1.0 req/s (58–62 per full minute), p95 **5.1 s** | ≥ 1 req/s, p95 ≤ 20 s |
-| Portal → Hermes agent → gateway (stress test) | **12 / 12** sequential; **35 / 36** and **36 / 36** at concurrency 4 × 3 rounds; **0 leaks** | |
-| Files in (22 formats) and out (agent-written files) | **21 / 22** sequential, **19 / 21** and **20 / 21** at concurrency 3; **0 leaks**; the misses are a provider refusal of the prompt-injection document and one turn that failed closed during a Core42 outage | |
-| Adversarial test (evasive layouts, injection, isolation, malformed input and files, concurrency, outages) | **64 / 64** (50 / 58 before the fixes it led to, ADR-31) | |
-| Cloud cost per request | **US$0.0007** | < US$0.08 |
-| Automated tests | **327 offline + 3 live**, all passing; coverage 89%; lint clean (docstrings, complexity); clean-room install passes | |
-
-Multi-user build, 7 December 2026 (Open WebUI, per-user isolation, on-device Sovereign lane,
-admission control; ADR-32 to ADR-34), on the same laptop and models
-([EVALUATION.md §0](docs/EVALUATION.md)):
-
-| Measure | Result |
-|---|---|
-| Multi-user scenario test: hidden content in files, multi-turn, encodings, agent folders, cross-user access, outages, the Open WebUI pipe | **36 / 36** scored scenarios, **0 leaks** (on the last two runs; the first runs found the four defects fixed in ADR-32) |
-| Sovereign turn through Open WebUI | answered by Qwen3.5-9B **on this device**, no external call |
-| Portal → Hermes agent → gateway (stress test) | **12 / 12** sequential, **36 / 36** at concurrency 4 × 3 rounds, **0 leaks**; p95 7.3 s and 13.3 s |
-| Adversarial test (evasion, injection, isolation, malformed input, 40 sessions at once, outages) | **64 / 64** |
-| Files in (22 formats) and out, through the agent | **21 / 22** sequential, **20 / 21** at concurrency 3, **0 leaks** (the miss: Foundry's filter refused the prompt-injection document) |
-| Automated tests | **449 offline + 3 live**; lint clean |
-
-Files and attachments build, 7–8 December 2026 (Word, PDF, Excel, PowerPoint and HTML made by the
-agent, Anthropic's skills; ADR-35), on the same laptop ([EVALUATION.md §0](docs/EVALUATION.md)):
-
-| Measure | Result |
-|---|---|
-| Multi-user scenario test, now with an attachment sent through Open WebUI's pipe | **37 / 37**, **0 leaks** |
-| Files in and out, with all five office formats and an Arabic workbook made by the agent | **30 / 31** sequential, **29 / 30** at concurrency 3, **0 leaks**, 27 made files opened and checked each run (the miss: Foundry's filter refused the prompt-injection document) |
-| Adversarial test; stress test | **64 / 64**; **12 / 12** sequential and **36 / 36** at concurrency 4, **0 leaks** |
-| Open WebUI in the browser | a Word memo attached, a deck, a PDF and an Arabic workbook with computed `SUM` made from it; another user gets 404 on those files |
-| Automated tests | **719 offline** (570 tests and a check of every result file for keys and local paths); lint clean |
-
-Proposal-alignment build, 8–9 December 2026 (the on-device local lane, strict profile and signed
-policy, tracing and the observability stack, the egress proxy; ADR-36 to ADR-39; plus the
-sandboxed document parser, review of answers, crash recovery, releases, backups, the frozen
-1,000-request set and the CI gate). Measured results are in [EVALUATION.md](docs/EVALUATION.md):
-
-| Measure | Result |
-|---|---|
-| Automated tests | **935 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules were exempt on that build; none is on the final build) |
-| Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
-| Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
-| Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers; 86 by the checker as corrected on 11 December), **5 after the identifier rule** (post hoc; 17 by the corrected checker) |
-| On-device classifier latency | p50 2.4 s, p95 8.0 s per request on the laptop; 10% of requests ran past the 8 s budget and failed closed |
-| CI gate on GitHub | passed (lint, mypy, tests, Semgrep, gitleaks, CVE scan, SBOM) |
-| Restore drill of an encrypted backup | passed, audit chain valid (`results/restore-drill-2026-12-08.log`) |
-| Observability stack, live | **14 / 14** (`make obs-verify`): targets up, 18 rules loaded, turns as traces, gateway and portal logs in Loki, no request value stored; 4 faults found and fixed |
-| Container network rule, live | **28 / 28** with the real gateway image (`make isolation-check ARGS=--real`): no route out but the egress proxy; only the two provider hosts and the device model reachable; real turns answered through it. The image's model files match Hugging Face's hashes (11 / 11) |
-| Images read on the device | 96 images and scans: 0 leaked, answers 100% correct; text recall 99.6–100% English, 78–81% Arabic (Core42 75–87%); 25–40 s a file |
+The same measures on each earlier build (12 November, 7 December, 7–8 December and 8–9 December)
+are in [EVALUATION.md §0](docs/EVALUATION.md), under "Initial Implementation build" and the three
+headings after it.
 
 ## Requirements
 
@@ -165,7 +109,7 @@ the only platform the whole stack was run on, while CI runs the tests on Ubuntu)
 | `make hermes-install` | about 2 min | Hermes Agent under `~/.hermes` |
 | `make webui-install` (optional) | about 3 min | `.venv-webui` 1.9 GB |
 | On-device model (optional) | download of 5.7 GB (+ 0.9 GB) | `models/` 6.1 GB |
-| `make check` | about 1 min 45 s (892 tests and a check of every result file, in about 1 min) | — |
+| `make check` | about 1 min 45 s (938 tests and a check of every result file, in about 1 min) | — |
 | `make up` | about 1 min | state under `var/` |
 
 The deployments the code expects are named in `config/models.json`: `gpt-4o` on Core42 (classify,
@@ -460,8 +404,9 @@ switch was turned on has already been read by the local lane's model.
 ### Failure behaviour
 
 What a turn does when a part is down, in the shipped configuration (Core42 classifies, Foundry
-`gpt-5.6-sol` writes local answers). Every row is a test in `tests/` and, for the provider outages,
-a live case of `make adversarial`:
+`gpt-5.6-sol` writes local answers). Every row is a test in `tests/`; the provider outages are also live cases of `make adversarial`,
+the on-device model stopped is a live check (EVALUATION §7f), and a gateway killed mid-turn is a
+live drill (`make crash-drill`):
 
 | Failure | With the on-device model | Without it |
 |---|---|---|
@@ -663,11 +608,12 @@ tests/                unit, integration, property, contract, failure and live te
 scripts/              up/down, Hermes install, Open WebUI setup, on-device model, SIEM export, policy verification,
                       releases, backups, dependency audit, evaluations (frozen set too), stress, scenarios, files in and out, load, smoke, demo files
 eval/                 the labelled level set; eval/frozen/: the frozen, held-out set of 1,000 requests and its generator
-demo/                 tools that recorded the Initial Implementation's demo video (browser capture, assembly)
+demo/                 the scripts that recorded the demo video on the running system (narration, browser capture, captions, assembly)
 models/               the on-device model's GGUF files (not committed; see Requirements)
 experiments/          §L experiments and the synthetic dataset generator
 results/              evaluation outputs referenced by docs/EVALUATION.md
-docs/                 report, traceability, decisions, architecture (+ diagrams), evaluation, AI usage, demo
+docs/                 submission index, traceability, decisions, architecture (+ diagrams), evaluation, API, AI usage, demo;
+                      docs/final-report/: the author's report; docs/initial-implementation/: the November report as submitted
 .github/workflows/    CI: lint, types, Compose validity, offline tests with a coverage floor, SAST, secrets, CVE scan, SBOM
 ```
 

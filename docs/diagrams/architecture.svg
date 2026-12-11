@@ -138,7 +138,7 @@
 <text x="144" y="593.0" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">var/backups: encrypted, daily, newest 14</text>
 <text x="144" y="613.5" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">var/releases: signed manifests</text>
 <text x="144" y="634.0" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">var/keys: release and backup keys, 0600</text>
-<text x="144" y="654.5" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">models/: GLiNER, Whisper, Qwen GGUF</text>
+<text x="144" y="654.5" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">models/: Qwen GGUF; GLiNER, Whisper: HF cache</text>
 <text x="144" y="675.0" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">.env: provider keys, read by the gateway only</text>
 <rect x="132" y="714" width="300" height="212" rx="8" fill="#f1f5f9" stroke="#475569" stroke-width="1.4"/>
 <text x="142" y="731" font-family="Helvetica, Arial, sans-serif" font-size="12" font-weight="700" fill="#0f172a" text-anchor="start">Release, rollback and recovery</text>
@@ -222,5 +222,5 @@
 <text x="1144" y="864" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">masked text: typed tokens, no values</text>
 <polyline points="1084,884 1134,884" fill="none" stroke="#64748b" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#a64748b)"/>
 <text x="1144" y="888" font-family="Helvetica, Arial, sans-serif" font-size="10.8" font-weight="400" fill="#0f172a" text-anchor="start">content-free telemetry and control</text>
-<text x="1084" y="914" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748b" text-anchor="start">I1 to I7: interfaces of the architecture document, §C</text>
+<text x="1084" y="914" font-family="Helvetica, Arial, sans-serif" font-size="10" font-weight="400" fill="#64748b" text-anchor="start">I1 to I7: interfaces of §C (I5 is an in-process call)</text>
 </svg>

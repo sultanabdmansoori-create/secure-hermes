@@ -18,6 +18,7 @@ apart:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import re
 import secrets
 
@@ -53,6 +54,14 @@ def _digest(text: str, n: int = 12) -> str:
 def owner_of(key: str) -> str:
     """A short, stable fingerprint of a client key (never the key itself)."""
     return "k" + _digest(key, 10)
+
+
+def same_key(given: str, expected: str) -> bool:
+    """Whether two keys are equal, compared in constant time.
+
+    Both are compared as bytes: ``hmac.compare_digest`` raises TypeError for text that is not
+    ASCII, and a header value can hold any byte (the server decodes it as Latin-1)."""
+    return hmac.compare_digest(given.encode("utf-8", "surrogatepass"), expected.encode("utf-8", "surrogatepass"))
 
 
 def scoped(owner: str, session_id: str) -> str:

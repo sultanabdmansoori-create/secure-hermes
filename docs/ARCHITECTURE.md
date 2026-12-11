@@ -173,7 +173,7 @@ sequenceDiagram
 ## Capacity and scaling
 
 What limits the deployed system, what was measured, and how each part would be scaled. The
-numbers are from the build host; EVALUATION.md §4 and §4b have the runs.
+numbers are from the build host; EVALUATION.md §4 (latency, sustained load, resource use), §5 (agent turns at concurrency 4) and §6b (40 sessions at once) have the runs.
 
 | Part | Limit in this build | Measured | To scale it |
 |---|---|---|---|
@@ -222,3 +222,10 @@ a docstring, no function exceeds a cyclomatic complexity of 15 (both enforced by
 mypy checks all 59 files with no module exempt. The HTTP layer is split into route groups (`app.py`: health, sessions,
 documents, operator, chat) and the sanitizer into one method per step of §D (detect, floors,
 classify, decide, mask).
+
+Known structural debts, left as they are: `gateway.py` (1,350 lines) holds the whole request
+state machine and the tool rules in one module; a loop that reads the `data:` lines of an event
+stream is written four times (`egress.py`, `portal/app.py` and the two Open WebUI functions,
+which must each be a single self-contained file because Open WebUI stores a function as one
+source text); and LibreOffice is started from two places (`artifacts/render.py` to write PDFs,
+`attachments/convert.py` to read legacy formats), the first with a shared, warmed profile behind a lock, the second with a throw-away profile per file.

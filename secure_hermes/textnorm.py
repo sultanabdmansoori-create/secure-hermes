@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import json
 import re
 import unicodedata
 
@@ -122,3 +123,21 @@ def estimate_tokens(text: str) -> int:
     Used only for the per-call input cap, where over-estimating is the safe direction.
     """
     return (len(text) + 2) // 3
+
+
+def _no_constants(name: str) -> float:
+    raise ValueError(f"{name} is not JSON")
+
+
+def strict_json(raw: bytes, *, allow_nan: bool = True) -> object:
+    """A request body parsed as JSON, refusing what ``json.loads`` accepts but cannot be sent on.
+
+    Raises ValueError if the body is not JSON, is not valid Unicode (half of a surrogate pair,
+    as bytes or as a ``\\uD800``-``\\uDFFF`` escape: a UnicodeError, which is a ValueError) or,
+    with ``allow_nan`` off, holds NaN or Infinity; RecursionError if it is nested too deep.
+    """
+    text = raw.decode(json.detect_encoding(raw))  # strict; json.loads(bytes) lets a surrogate's bytes through
+    body = json.loads(text, parse_constant=None if allow_nan else _no_constants)
+    if "\\ud" in text.lower():  # valid only as half of a pair: the body must still encode
+        json.dumps(body, ensure_ascii=False).encode("utf-8")
+    return body

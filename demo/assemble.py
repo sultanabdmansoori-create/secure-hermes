@@ -1,24 +1,39 @@
-"""Cut the recording into scenes, fit each to its narration (speed up waiting, at most 3x; freeze
-the last frame when the screen is shorter), and join them into one H.264/AAC MP4."""
+"""Cut the recording into scenes, fit each to its narration, add the caption strip, and join them
+into one H.264/AAC MP4.
+
+    python demo/assemble.py <work> <out.mp4>
+
+Only the time spent waiting for a model is fast-forwarded (at most 12x); when the screen is shorter
+than the narration the last frame is held. The recording is 1920 x 980; the caption strip below
+makes 1920 x 1080. Also writes <out>.srt, the same captions as a subtitle file.
+"""
 
 import json
 import subprocess
 import sys
 from pathlib import Path
 
-DEMO = Path(sys.argv[1])
+WORK = Path(sys.argv[1])
 OUT = Path(sys.argv[2])
-tl = json.loads((DEMO / "timeline.json").read_text())
+tl = json.loads((WORK / "timeline.json").read_text())
 video = tl["video"]
 marks = tl["marks"]
-DUR = {line.split()[0]: float(line.split()[1]) for line in (DEMO / "durations.txt").read_text().splitlines()}
-LEAD, TAIL, MAX_SPEED = 0.35, 0.55, 3.0
-segdir = DEMO / "segments"
+DUR = {line.split()[0]: float(line.split()[1]) for line in (WORK / "durations.txt").read_text().splitlines()}
+CUES = json.loads((WORK / "captions.json").read_text(encoding="utf-8"))
+LEAD, TAIL = 0.35, 0.55
+segdir = WORK / "segments"
 segdir.mkdir(exist_ok=True)
-report = []
-parts = []
+report, parts, srt, clock = [], [], [], 0.0
+starts: list[str] = []  # "m:ss scene-id", for the contents list in docs/DEMO_SCRIPT.md
 scenes = [m for m in marks if "scene" in m]
 waits = [m["wait"] for m in marks if "wait" in m]
+
+
+def stamp(t: float) -> str:
+    ms = round(t * 1000)
+    return f"{ms // 3600000:02d}:{ms // 60000 % 60:02d}:{ms // 1000 % 60:02d},{ms % 1000:03d}"
+
+
 for i, m in enumerate(scenes[:-1]):
     sid, a, b = m["scene"], m["start"], scenes[i + 1]["start"]
     # Pieces of the scene: waiting for a model (fast-forwarded) and everything else (real time).
@@ -43,91 +58,61 @@ for i, m in enumerate(scenes[:-1]):
         sp = wspeed if w else sspeed
         chains.append(f"[0:v]trim=start={s0 - a:.3f}:end={e - a:.3f},setpts=(PTS-STARTPTS)/{sp:.4f}[p{k}]")
     concat = "".join(f"[p{k}]" for k in range(len(pieces))) + f"concat=n={len(pieces)}:v=1:a=0[c]"
-    vf = f"[c]fps=30,tpad=stop_mode=clone:stop_duration={freeze + 1:.3f},format=yuv420p[v]"
+    # The caption strip: 100 pixels under the recording, one image a cue while it is spoken.
+    cues = CUES[sid]
+    strip = [f"[c]fps=30,tpad=stop_mode=clone:stop_duration={freeze + 1:.3f},pad=1920:1080:0:0:color=0x0f172a[b0]"]
+    inputs = []
+    for n, (c0, c1, name, text) in enumerate(cues):
+        inputs += ["-i", str(WORK / "captions" / name)]
+        end = total if n == len(cues) - 1 else LEAD + c1
+        strip.append(
+            f"[b{n}][{n + 2}:v]overlay=0:980:enable='between(t,{0 if n == 0 else LEAD + c0:.2f},{end:.2f})'[b{n + 1}]"
+        )
+        srt.append(f"{len(srt) + 1}\n{stamp(clock + LEAD + c0)} --> {stamp(clock + LEAD + c1)}\n{text}\n")
+    vf = f"[b{len(cues)}]format=yuv420p[v]"
     af = f"[1:a]aresample=48000,adelay={int(LEAD * 1000)}|{int(LEAD * 1000)},apad[a]"
     out = segdir / f"{i:02d}_{sid}.mp4"
     subprocess.run(
         [
-            "ffmpeg",
-            "-v",
-            "error",
-            "-y",
-            "-ss",
-            f"{a:.3f}",
-            "-t",
-            f"{b - a:.3f}",
-            "-i",
-            video,
-            "-i",
-            str(DEMO / "audio" / f"{sid}.mp3"),
-            "-filter_complex",
-            ";".join([*chains, concat, vf, af]),
-            "-map",
-            "[v]",
-            "-map",
-            "[a]",
-            "-t",
-            f"{total:.3f}",
-            "-c:v",
-            "libx264",
-            "-preset",
-            "medium",
-            "-crf",
-            "20",
-            "-r",
-            "30",
-            "-c:a",
-            "aac",
-            "-b:a",
-            "160k",
-            "-ar",
-            "48000",
-            "-ac",
-            "2",
+            "ffmpeg", "-v", "error", "-y",
+            "-ss", f"{a:.3f}", "-t", f"{b - a:.3f}", "-i", video,
+            "-i", str(WORK / "audio" / f"{sid}.mp3"),
+            *inputs,
+            "-filter_complex", ";".join([*chains, concat, *strip, vf, af]),
+            "-map", "[v]", "-map", "[a]", "-t", f"{total:.3f}",
+            "-c:v", "libx264", "-preset", "medium", "-crf", "21", "-r", "30",
+            "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-ac", "2",
             str(out),
         ],
         check=True,
-    )
+    )  # fmt: skip
     parts.append(out)
+    starts.append(f"{int(clock // 60)}:{int(clock % 60):02d} {sid}")
+    clock += total
     report.append(
         f"{sid:18s} screen {b - a:6.1f}s (wait {wait:5.1f}s x{wspeed:4.1f})  narration {DUR[sid]:5.1f}s  -> {total:5.1f}s"
     )
 
 lst = segdir / "list.txt"
 lst.write_text("".join(f"file '{p}'\n" for p in parts))
-joined = DEMO / "joined.mp4"
+joined = WORK / "joined.mp4"
 subprocess.run(
     ["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(lst), "-c", "copy", str(joined)], check=True
 )
 # Loudness to -16 LUFS for speech; video stream copied.
 subprocess.run(
     [
-        "ffmpeg",
-        "-v",
-        "error",
-        "-y",
-        "-i",
-        str(joined),
-        "-c:v",
-        "copy",
-        "-af",
-        "loudnorm=I=-16:TP=-1.5:LRA=11",
-        "-c:a",
-        "aac",
-        "-b:a",
-        "160k",
-        "-ar",
-        "48000",
-        "-movflags",
-        "+faststart",
-        "-metadata",
-        "title=Secure Hermes: implementation demo",
-        "-metadata",
-        "comment=Narration synthesized with ElevenLabs (stock voice); walkthrough recorded automatically with Playwright on the running system; synthetic data only",
+        "ffmpeg", "-v", "error", "-y", "-i", str(joined),
+        "-c:v", "copy", "-af", "loudnorm=I=-16:TP=-1.5:LRA=11",
+        "-c:a", "aac", "-b:a", "160k", "-ar", "48000", "-movflags", "+faststart",
+        "-metadata", "title=Secure Hermes: demo of the final implementation and deployment",
+        "-metadata", "comment=Recorded automatically with Playwright on the running system; narration is a synthesized voice; synthetic data only",
         str(OUT),
     ],
     check=True,
-)
+)  # fmt: skip
+OUT.with_suffix(".srt").write_text("\n".join(srt), encoding="utf-8")
+(WORK / "scene_starts.txt").write_text("\n".join(starts) + "\n")
 print("\n".join(report))
 dur = subprocess.run(
     ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", str(OUT)],

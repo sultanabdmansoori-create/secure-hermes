@@ -231,6 +231,7 @@ class _UserView:
         self._vault = vault
 
     def reveal(self, token: str) -> str | None:
+        """The token's original value, or None for a ``system_only`` token."""
         return None if token in self._vault.system_only else self._vault.reveal(token)
 
     def __getattr__(self, name: str):

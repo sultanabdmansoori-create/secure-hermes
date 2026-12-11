@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Helpers for scripts/build_report.sh (pandoc → .docx).
+"""Helpers for scripts/build_submission.sh, which renders the documents as PDF (pandoc → .docx → PDF).
 
     report_style.py widths  IN.md OUT.md   size pipe-table columns by their content
     report_style.py diagrams IN.md OUT.md  replace mermaid blocks with the rendered PNGs
@@ -76,15 +76,28 @@ def diagrams(src: Path, dst: Path) -> None:
     dst.write_text(re.sub(r"```mermaid\n(.*?)```", swap, text, flags=re.S), encoding="utf-8")
 
 
-def reference(dst: Path) -> None:
+def reference(dst: Path, landscape: bool = False, footer: str = "") -> None:
+    """Pandoc's reference document with this project's margins and sizes.
+
+    ``landscape`` turns the page for the wide tables (the matrix, the architecture tables);
+    ``footer`` is one line at the foot of every page (project, author, course, commit)."""
     from docx import Document
+    from docx.enum.section import WD_ORIENT
     from docx.shared import Cm, Pt
 
     subprocess.run(["pandoc", "-o", str(dst), "--print-default-data-file", "reference.docx"], check=True)
     doc = Document(str(dst))
     for section in doc.sections:
-        section.left_margin = section.right_margin = Cm(2.0)
-        section.top_margin = section.bottom_margin = Cm(2.0)
+        section.left_margin = section.right_margin = Cm(1.5 if landscape else 2.0)
+        section.top_margin = section.bottom_margin = Cm(1.5 if landscape else 2.0)
+        if landscape:  # A4 turned; pandoc's default reference document states no page size
+            section.orientation = WD_ORIENT.LANDSCAPE
+            section.page_width, section.page_height = Cm(29.7), Cm(21.0)
+        if footer:
+            para = section.footer.paragraphs[0]
+            para.text = footer
+            for run in para.runs:
+                run.font.size = Pt(8)
     sizes = {
         "Normal": 10.5,
         "Body Text": 10.5,
@@ -111,6 +124,10 @@ if __name__ == "__main__":
     elif cmd == "diagrams":
         diagrams(Path(sys.argv[2]), Path(sys.argv[3]))
     elif cmd == "reference":
-        reference(Path(sys.argv[2]))
+        reference(
+            Path(sys.argv[2]),
+            landscape="--landscape" in sys.argv[3:],
+            footer=" ".join(a for a in sys.argv[3:] if a != "--landscape"),
+        )
     else:
         raise SystemExit(__doc__)

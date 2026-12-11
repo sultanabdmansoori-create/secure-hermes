@@ -355,15 +355,15 @@ class Gateway:
             outbound = [*outbound, {"role": "system", "content": _FINAL_CALL_NOTE.format(n=doc.max_tool_iterations)}]
         self._remember_sent(session_id, request_id, outbound)
         return PreparedTurn(
-            request_id,
-            session_id,
-            vault,
-            result.level,
-            "cloud",
-            reason,
-            messages,
-            allowed_tools,
-            max_tokens,
+            request_id=request_id,
+            session_id=session_id,
+            vault=vault,
+            level=result.level,
+            lane="cloud",
+            reason=reason,
+            original_messages=messages,
+            tools=allowed_tools,
+            max_tokens=max_tokens,
             outbound=outbound,
             final=final,
         )
@@ -711,11 +711,21 @@ class Gateway:
     def _local_turn(
         self, request_id, session_id, vault, level, messages, tools, max_tokens, reason, on_device=False
     ) -> PreparedTurn:
+        """A turn for the local lane, with the checkpoint that records the decision and its reason."""
         self.audit.checkpoint(
             request_id, "LOCAL_ANSWERING", error_code=None, decision=Decision.LOCAL_ONLY.value, reason=reason
         )
         return PreparedTurn(
-            request_id, session_id, vault, level, "local", reason, messages, tools, max_tokens, on_device=on_device
+            request_id=request_id,
+            session_id=session_id,
+            vault=vault,
+            level=level,
+            lane="local",
+            reason=reason,
+            original_messages=messages,
+            tools=tools,
+            max_tokens=max_tokens,
+            on_device=on_device,
         )
 
     def _allowed_tools(self, tools: list[dict] | None, level: Level) -> list[dict] | None:
@@ -1153,12 +1163,14 @@ class _CloudStream:
             self.gw.metrics.observe("sh_cloud_ttft_seconds", time.perf_counter() - self.egress_started)
 
     def route_selected(self, ev: RouteSelected):
+        """A cloud route began to answer: note its model and attempt count, and checkpoint STREAMING."""
         self.model_name, self.attempts, self.started, self.route = ev.model.name, ev.attempts, True, ev.model
         self.turn.cloud_model = ev.model.name
         self.gw.audit.checkpoint(self.turn.request_id, "STREAMING", model_id=ev.model.name)
         return ()
 
     def reasoning(self, ev: ReasoningDelta):
+        """A piece of the model's reasoning: restored, kept for the thinking view and passed on."""
         self._first()
         out = self.thinker.feed(ev.text)
         if out:
@@ -1166,6 +1178,7 @@ class _CloudStream:
             yield ReasonOut(out)
 
     def text(self, ev: TextDelta):
+        """A piece of the answer: recorded as the model wrote it (masked) and passed on restored."""
         self._first()
         yield from self._flush_thinking()
         self.authored_text.append(ev.text)
@@ -1176,6 +1189,8 @@ class _CloudStream:
             yield TextOut(out)
 
     def tool_call(self, ev: ToolCall):
+        """A tool call, its arguments restored: passed on if the gateway authorises it, a notice in
+        its place if it is refused or its arguments were cut short, nothing on a turn's final call."""
         self._first()
         yield from self._flush_thinking()
         yield from self._flush_text()
@@ -1201,6 +1216,8 @@ class _CloudStream:
         yield out
 
     def finished(self, ev: Finished):
+        """The end of the answer: what was still held back, then ``Done`` with the finish reason and
+        token counts. Notes in the vault what the model authored, and records the finished call."""
         yield from self._flush_text()
         turn = self.turn
         turn.vault.note_authored("\n".join(["".join(self.authored_text), *self.authored_args]))
@@ -1220,18 +1237,22 @@ class _CloudStream:
         yield Done(finish, f"secure-hermes/cloud:{self.model_name}", "cloud", ev.input_tokens, ev.output_tokens)
 
     def _flush_thinking(self):
+        """Reasoning the restorer was still holding back, before text or a tool call follows it."""
         tail = self.thinker.flush()
         if tail:
             self.gw._think(self.turn, tail)
             yield ReasonOut(tail)
 
     def _flush_text(self):
+        """Answer text the restorer was still holding back, before a tool call or the end follows it."""
         tail = self.restorer.flush()
         if tail:
             self.restored_text.append(tail)
             yield TextOut(tail)
 
     def _audit_done(self, ev: Finished) -> None:
+        """Record the finished cloud call: egress receipt with tokens and cost, metrics, the DONE
+        checkpoint and the restore statistics."""
         turn, audit, stats = self.turn, self.gw.audit, self.restorer.stats
         cost = self.route.cost_usd(ev.input_tokens, ev.output_tokens)
         audit.egress(

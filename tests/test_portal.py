@@ -84,6 +84,12 @@ async def test_chat_relays_hermes_stream(portal):
     )
 
 
+async def test_the_portal_publishes_no_api_schema(portal):
+    # The browser-facing app: no interactive docs and no generated schema (docs/API.md documents it).
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert (await portal.get(path)).status_code == 404
+
+
 async def test_thinking_proxy_uses_server_side_key(portal):
     r = await portal.get("/api/thinking?since=0&conversation=c-1")
     assert r.json()["thinking"][0]["text"] == "Comparing the two bids."
@@ -112,6 +118,40 @@ async def test_receipts_and_thinking_are_read_per_chat_never_for_the_whole_runti
 )
 async def test_chat_rejects_bad_input(portal, body, status):
     assert (await portal.post("/api/chat", json=body)).status_code == status
+
+
+@pytest.mark.parametrize("path", ["/api/chat", "/api/review"])
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"messages": [{"role": "user", "content": "\xff\xfe"}]}',
+        b'{"messages":' + b"[" * 100_000 + b"]" * 100_000 + b"}",
+        b'{"messages": [{"role": "user", "content": "hi \\ud800"}], "conversation": "c-1", "message": "\\ud800"}',
+        b'{"messages": [{"role": "user", "content": "hi \xed\xa0\x80"}], "conversation": "c-1"}',
+    ],
+    ids=["not-utf8", "deep-nesting", "lone-surrogate", "surrogate-bytes"],
+)
+async def test_a_body_that_is_not_json_is_a_400(portal, path, raw):
+    """Only JSONDecodeError was caught: bytes that are not UTF-8 and deep nesting (RecursionError)
+    were a 500, and half of a surrogate pair failed when the body was sent on (review, 11 Dec)."""
+    SENT.clear()
+    r = await portal.post(path, content=raw, headers={"content-type": "application/json"})
+    assert r.status_code == 400 and r.json() == {"detail": "body is not JSON"} and SENT == []
+
+
+async def test_a_review_with_nan_is_a_400_not_forwarded(portal):
+    """NaN parses, but the client that forwards the review refuses to encode it: a 500."""
+    raw = b'{"conversation": "c-1", "message": NaN, "verdict": "draft"}'
+    r = await portal.post("/api/review", content=raw, headers={"content-type": "application/json"})
+    assert r.status_code == 400 and r.json() == {"detail": "body is not JSON"}
+
+
+@pytest.mark.parametrize("raw", [b"[1, 2]", b"5", b'"text"', b"null", b"true"])
+async def test_json_of_the_wrong_type_is_a_typed_4xx(portal, raw):
+    json_header = {"content-type": "application/json"}
+    assert (await portal.post("/api/chat", content=raw, headers=json_header)).status_code == 422
+    r = await portal.post("/api/review", content=raw, headers=json_header)
+    assert r.status_code == 400 and r.json() == {"detail": "body must be a JSON object"}
 
 
 async def test_receipts_proxy_uses_server_side_key(portal):
@@ -259,6 +299,20 @@ async def test_naming_a_user_needs_the_service_key(portal):
     for path in ("/api/receipts?conversation=chat-1", "/api/thinking?conversation=chat-1", "/api/library"):
         assert (await portal.get(f"{path}{'&' if '?' in path else '?'}user={ALICE}")).status_code == 401
     assert (await portal.post("/api/chat", json=body, headers=SVC)).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "bearer",
+    ["Bearer clé-secrète".encode(), b"Bearer \xff\xfe", "Bearer مفتاح".encode()],
+    ids=["latin", "not-utf8", "arabic"],
+)
+async def test_a_service_key_that_is_not_ascii_is_refused_like_any_wrong_key(portal, bearer):
+    """``hmac.compare_digest`` raises TypeError for text that is not ASCII: a 500 (review, 11 Dec)."""
+    body = {"messages": [{"role": "user", "content": "hi"}], "user": ALICE, "conversation": "chat-1"}
+    r = await portal.post("/api/chat", json=body, headers={"Authorization": bearer})
+    assert r.status_code == 401 and "service key" in r.json()["detail"]
+    r = await portal.get(f"/api/library?user={ALICE}", headers={"Authorization": bearer})
+    assert r.status_code == 401
 
 
 @pytest.mark.parametrize(

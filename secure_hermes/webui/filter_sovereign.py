@@ -29,6 +29,8 @@ class Filter:
     """The Sovereign switch."""
 
     class Valves(BaseModel):
+        """Settings an Open WebUI admin edits: this filter's order among filters."""
+
         priority: int = Field(default=0, description="Order among filters (lower runs first).")
 
     def __init__(self):

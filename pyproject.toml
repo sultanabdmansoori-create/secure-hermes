@@ -130,8 +130,8 @@ ignore = [
 # Open WebUI functions: their header is Open WebUI's front matter (one "key: value" per line), and the
 # privacy receipt is an HTML/CSS template; both read best unbroken.
 "secure_hermes/webui/*" = ["E501"]
-# The scripts that recorded the Initial Implementation's video (12 Nov 2026): kept as they ran, not
-# part of the system and not in `make lint`; narration lines and Playwright waits read best unbroken.
+# The scripts that recorded the demo video (demo/README.md): not part of the system; narration
+# lines, ffmpeg filters and Playwright waits read best unbroken.
 "demo/*" = ["E501", "D1", "ASYNC109", "ASYNC221"]
 
 [tool.ruff.lint.mccabe]

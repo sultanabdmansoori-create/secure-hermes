@@ -96,6 +96,8 @@ class Action:
     """Approve a draft answer, or ask for a local one instead."""
 
     class Valves(BaseModel):
+        """Settings an Open WebUI admin edits: the portal's address, its service key and the time limit."""
+
         SERVICE_URL: str = Field(default="http://127.0.0.1:8080", description="The portal's service API.")
         SERVICE_KEY: str = Field(default="", description="SH_PORTAL_SERVICE_KEY from the Secure Hermes .env.")
         TIMEOUT_S: int = Field(default=600, description="Longest a local answer may take, in seconds.")
@@ -136,7 +138,7 @@ class Action:
         want = hmac.new(
             self.valves.SERVICE_KEY.encode(), f"secure-hermes-portal:{nonce}".encode(), hashlib.sha256
         ).hexdigest()
-        return hmac.compare_digest(proof, want)
+        return hmac.compare_digest(proof.encode("utf-8", "surrogatepass"), want.encode())
 
     async def action(self, body: dict, __user__: dict | None = None, __event_emitter__=None, __id__=None, **_):
         """Run the button the user pressed ("approve" or "local") on the answer ``body["id"]``."""

@@ -279,7 +279,7 @@ def draw() -> str:
             "var/backups: encrypted, daily, newest 14",
             "var/releases: signed manifests",
             "var/keys: release and backup keys, 0600",
-            "models/: GLiNER, Whisper, Qwen GGUF",
+            "models/: Qwen GGUF; GLiNER, Whisper: HF cache",
             ".env: provider keys, read by the gateway only",
         ]
     ):
@@ -396,7 +396,7 @@ def draw() -> str:
         y = 812 + i * 24
         s.arrow([(1084, y), (1134, y)], colour, dash)
         s.text(1144, y + 4, label, 10.8)
-    s.text(1084, 914, "I1 to I7: interfaces of the architecture document, §C", 10, fill=META)
+    s.text(1084, 914, "I1 to I7: interfaces of §C (I5 is an in-process call)", 10, fill=META)
     return s.render()
 
 

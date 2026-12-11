@@ -352,6 +352,7 @@ class Impostor:
     [
         (Impostor(), "something other than the Secure Hermes portal"),
         (Impostor(proof=lambda nonce: "0" * 64), "different service key"),
+        (Impostor(proof=lambda nonce: "é" * 64), "different service key"),  # not ASCII: no TypeError
     ],
 )
 async def test_another_server_on_the_portal_port_gets_neither_the_key_nor_the_text(chain, impostor, said):
@@ -416,6 +417,34 @@ def test_summary_lane_and_status_line():
     device = summarise([{"level": "CONFIDENTIAL", "model": "local:device:qwen3.5-9b"}])
     assert device["lane"] == "on-device" and "on this device only" in status_line(device, 1.0)
     assert status_line({}, 2.0) == "Answered in 2.0 s"
+
+
+def test_a_refused_turn_is_not_shown_as_sent_to_the_cloud():
+    # Seen live on 11 December: a Sovereign question with the on-device model stopped was refused
+    # by the gateway (503), and the status line still said "masked → cloud model · draft", because
+    # refused calls carry no model id and a missing id was read as the cloud lane.
+    refused = {
+        "level": "CONFIDENTIAL",
+        "model": None,
+        "error_code": "SH_LOCAL_ONLY_UNAVAILABLE",
+        "masked_spans": {"PERSON": 2},
+        "states": ["RECEIVED", "BLOCKED"],
+        "sent_to_cloud": None,
+    }
+    s = summarise([{**refused, "request_id": f"r{i}"} for i in range(3)])
+    assert s["lane"] == "refused" and s["errors"] == ["SH_LOCAL_ONLY_UNAVAILABLE"]
+    line = status_line(s, 0.4, draft=True)
+    assert "not answered" in line and "nothing was sent" in line
+    assert "cloud model" not in line and "draft" not in line and "masked" not in line
+    card = receipt_html(s, 0.4)
+    assert "was not answered" in card and "Nothing was sent to any model" in card
+    assert card.count("SH_LOCAL_ONLY_UNAVAILABLE") == 1
+    assert "the cloud model saw only the masked" not in card
+    # A cloud call that failed after text left is still a cloud turn, and so is a mixed turn.
+    left = summarise([{**refused, "error_code": "timeout", "sent_to_cloud": [{"role": "user", "text": "[PERSON_1]"}]}])
+    assert left["lane"] == "cloud"
+    mixed = summarise([refused, {"level": "CONFIDENTIAL", "model": "local:device:qwen3.5-9b"}])
+    assert mixed["lane"] == "on-device"
 
 
 def test_an_agent_turn_counts_each_masked_value_once():

@@ -28,7 +28,10 @@ _SKIP = ("opentelemetry", "urllib3", "requests")
 
 
 class _NotTheExporter(logging.Filter):
+    """Keeps the log exporter's own records out of what is shipped."""
+
     def filter(self, record: logging.LogRecord) -> bool:
+        """False for a record from the exporter's own loggers, so it is not shipped."""
         return not record.name.startswith(_SKIP)
 
 

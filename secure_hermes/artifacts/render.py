@@ -326,6 +326,8 @@ def _docx_table(d, t: Table, theme: Theme) -> None:
 
 
 def render_docx(doc: Doc, theme: Theme) -> Rendered:
+    """A Word document: title, subtitle and the blocks in order (headings, lists, tables, quotes, code), in
+    the theme's colours."""
     import docx
     from docx.shared import Pt, RGBColor
 
@@ -501,6 +503,8 @@ def _amounts(body: list[list[Any]]) -> dict[int, set[str]]:
 
 
 def render_xlsx(doc: Doc, theme: Theme) -> Rendered:
+    """An Excel workbook, one sheet per table: styled header row, number formats, column widths, a filter; formulas
+    are precomputed with LibreOffice when it is installed."""
     from openpyxl import Workbook
     from openpyxl.styles import Alignment, Font, PatternFill
     from openpyxl.utils import get_column_letter
@@ -672,6 +676,7 @@ def _pptx_slide(prs, s: Slide, theme: Theme, number: int) -> None:
 
 
 def render_pptx(doc: Doc, theme: Theme) -> Rendered:
+    """A 16:9 PowerPoint deck of the document's slides; SpecError if there is nothing to put on one."""
     from pptx import Presentation
     from pptx.util import Inches
 
@@ -731,6 +736,7 @@ footer{text-align:center;color:#64748b;font-size:.85em;padding:16px}
 
 
 def render_html(doc: Doc, theme: Theme) -> Rendered:
+    """A self-contained HTML page (inline CSS, no scripts), laid out right to left when the text is mostly Arabic."""
     rtl = is_rtl(doc.all_text())
     parts: list[str] = []
     blocks = blocks_of(doc)
@@ -772,6 +778,7 @@ def render_html(doc: Doc, theme: Theme) -> Rendered:
 
 
 def to_markdown(doc: Doc) -> str:
+    """The document as Markdown: title, subtitle, then each block, tables as pipe tables."""
     lines: list[str] = []
     if doc.title:
         lines += [f"# {doc.title}", ""]
@@ -801,11 +808,13 @@ def to_markdown(doc: Doc) -> str:
 
 
 def render_md(doc: Doc, theme: Theme) -> Rendered:
+    """The document as a Markdown file."""
     text = to_markdown(doc)
     return Rendered(text.encode("utf-8"), f"{len(text.splitlines())} lines")
 
 
 def render_txt(doc: Doc, theme: Theme) -> Rendered:
+    """The document as plain text: its Markdown without the heading, quote and inline marks."""
     text = "\n".join(plain(re.sub(r"^#+\s+|^>\s+", "", ln)) for ln in to_markdown(doc).splitlines()) + "\n"
     return Rendered(text.encode("utf-8"), f"{len(text.splitlines())} lines")
 
@@ -821,6 +830,8 @@ def _csv_safe(v: Any) -> str:
 
 
 def render_csv(doc: Doc, theme: Theme) -> Rendered:
+    """The first table as CSV (UTF-8 with a BOM), with cells a spreadsheet will not run; warns about tables left out
+    and formulas written as text."""
     sheets = sheets_of(doc)
     sh: Sheet = sheets[0]
     buf = io.StringIO()
@@ -839,6 +850,8 @@ def render_csv(doc: Doc, theme: Theme) -> Rendered:
 
 
 def render_json(doc: Doc, theme: Theme) -> Rendered:
+    """The document as JSON: its tables as lists of row objects and, unless it was given as sheets, its whole
+    content as Markdown."""
     tables = [b.table for b in blocks_of(doc) if b.kind == "table" and b.table] if not doc.sheets else []
     out: dict[str, Any] = {"title": plain(doc.title)} if doc.title else {}
     if doc.sheets or tables:

@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import io
 import json
 import os
 import shutil
+import struct
 import subprocess
 import sys
+import zipfile
 
 import pytest
 from PIL import Image
 
+from secure_hermes.attachments.runtime import build as build_runtime
 from secure_hermes.attachments.service import DocumentService, render
 from secure_hermes.attachments.types import AttachmentError, sniff
 from secure_hermes.attachments.vision import ImageText, normalise_image
@@ -194,6 +198,73 @@ async def test_archives_are_unpacked_recursively(service):
     assert att.label == Level.CONFIDENTIAL  # carried up from the nested Word file
     tgz = await service.ingest("pack.tgz", F.tar_gz_of({"m.csv": F.CSV}))
     assert F.EID in tgz.text
+
+
+def _damage_member(data: bytes, member: str) -> bytes:
+    """A ZIP container with the first stored bytes of ``member`` overwritten. The list of members
+    at the end is intact, so the file is still recognised; reading the member fails."""
+    with zipfile.ZipFile(io.BytesIO(data)) as zf:
+        info = zf.getinfo(member)
+    name_len, extra_len = struct.unpack("<HH", data[info.header_offset + 26 : info.header_offset + 30])
+    start = info.header_offset + 30 + name_len + extra_len
+    n = min(8, info.compress_size)
+    return data[:start] + b"\xff" * n + data[start + n :]
+
+
+def _docx_without_content_types() -> bytes:
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(F.docx())) as src, zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as dst:
+        for info in src.infolist():
+            if info.filename != "[Content_Types].xml":
+                dst.writestr(info, src.read(info))
+    return out.getvalue()
+
+
+_TGZ = F.tar_gz_of({"m.csv": F.CSV, "notes.txt": b"notes " * 2000})
+DAMAGED = {
+    "zip-member": ("pack.zip", _damage_member(F.zip_of({"t.csv": F.CSV * 20}), "t.csv"), "archive"),
+    "docx-member": ("memo.docx", _damage_member(F.docx(), "[Content_Types].xml"), "Word document"),
+    "docx-part-missing": ("memo.docx", _docx_without_content_types(), "Word document"),
+    "tar-gz-cut-short": ("pack.tar.gz", _TGZ[: len(_TGZ) // 2], "archive"),
+    "tar-gz-bad-checksum": ("pack.tar.gz", _TGZ[:-8] + bytes(8), "archive"),
+    "tar-cut-short": ("pack.tar", gzip.decompress(_TGZ)[:700], "archive"),
+}
+
+
+@pytest.fixture(params=["worker", "in-process"])
+def either_service(request, settings):
+    """The document service with its parsers in the isolated worker, and in this process (SH_DOC_ISOLATION=off)."""
+    runtime = None if request.param == "worker" else build_runtime(isolation=False)
+    return DocumentService(Policy(settings.policy_path), FakeReader(), runtime=runtime)
+
+
+@pytest.mark.parametrize("name, data, what", DAMAGED.values(), ids=DAMAGED.keys())
+async def test_a_damaged_container_is_an_attachment_error(either_service, name, data, what):
+    """zipfile.BadZipFile, zlib.error, KeyError, EOFError, gzip.BadGzipFile and tarfile.ReadError
+    left the extractors as they were; the callers handle only AttachmentError (review, 11 Dec)."""
+    with pytest.raises(AttachmentError) as e:
+        await either_service.ingest(name, data)
+    assert (e.value.status, e.value.code) == (422, "SH_DOC_UNREADABLE")
+    assert e.value.message == f"{name}: the {what} is damaged and cannot be read"
+
+
+async def test_a_damaged_file_inside_an_archive_is_skipped_and_the_rest_is_read(either_service):
+    damaged = {f"{i}-{name}": data for i, (name, data, _) in enumerate(DAMAGED.values())}
+    att = await either_service.ingest("pack.zip", F.zip_of({"t.csv": F.CSV, **damaged}))
+    assert att.parts == ["t.csv"] and F.EID in att.text
+    assert all(any(name in w for w in att.warnings) for name in damaged)
+
+
+async def test_a_damaged_upload_is_reported_for_that_file_only(gateway, settings, client):
+    """With the parsers in the gateway's own process, the library's error was a 500 for the whole upload."""
+    runtime = build_runtime(isolation=False)
+    gateway.documents = DocumentService(Policy(settings.policy_path), FakeReader(), runtime=runtime)
+    files = [("files", (name, data, "application/octet-stream")) for name, data, _ in DAMAGED.values()]
+    files.append(("files", ("t.csv", F.CSV, "application/octet-stream")))
+    r = await client.post("/v1/documents", files=files, headers={"Authorization": headers()["Authorization"]})
+    *bad, ok = r.json()["documents"]
+    assert r.status_code == 200 and [d["error"]["code"] for d in bad] == ["SH_DOC_UNREADABLE"] * len(DAMAGED)
+    assert F.EID in ok["text"]
 
 
 async def test_size_limit(settings, config_dir):

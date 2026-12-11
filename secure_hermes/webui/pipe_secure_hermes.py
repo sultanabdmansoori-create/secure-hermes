@@ -211,10 +211,15 @@ def summarise(receipts: list[dict]) -> dict:
     lane = "on-device" if on_device else ("local" if local and len(local) == len(models) else "cloud")
     if local and not on_device and len(local) != len(models):
         lane = "cloud + local"
+    errors = list(dict.fromkeys(str(r["error_code"]) for r in calls if r.get("error_code")))
+    sent = [s for r in calls for s in (r.get("sent_to_cloud") or [])]
+    if errors and not any(models) and not sent:
+        # No model answered and nothing left: the turn was refused (e.g. a Sovereign turn while the
+        # on-device model is down). Without this the missing model ids read as the cloud lane.
+        lane = "refused"
     masked = _distinct_masked(calls)
     reasons = sorted({str(r["reason"]) for r in calls if r.get("reason")})
     sources = sorted({str(r["level_source"]) for r in calls if r.get("level_source")})
-    errors = [r.get("error_code") for r in calls if r.get("error_code")]
     durations = [r.get("duration_ms") for r in calls if isinstance(r.get("duration_ms"), (int, float))]
     return {
         "level": level,
@@ -230,7 +235,7 @@ def summarise(receipts: list[dict]) -> dict:
         "reasons": reasons,
         "level_sources": sources,
         "errors": errors,
-        "sent": [s for r in calls for s in (r.get("sent_to_cloud") or [])],
+        "sent": sent,
         "requests": [str(r["request_id"]) for r in calls if r.get("request_id")],
     }
 
@@ -246,6 +251,8 @@ def status_line(s: dict, wall_s: float, draft: bool = False) -> str:
     )
     n = s["masked_total"]
     masked = f"{n} value{'s' if n != 1 else ''} masked" if n else "nothing to mask"
+    if s["lane"] == "refused":
+        return f"🔒 {_LEVEL_NAMES.get(s['level'], s['level'])} · not answered · nothing was sent to a model · {wall_s:.1f} s"
     parts = [_LEVEL_NAMES.get(s["level"], s["level"]), masked, lane]
     if s["cost"]:
         parts.append(f"US${s['cost']:.4f}")
@@ -278,6 +285,8 @@ def receipt_html(s: dict, wall_s: float) -> str:
         "as written (not masked). The cloud lane was not used.",
         "on-device": "Answered on this device: nothing left this machine.",
         "cloud + local": "Some calls went to the cloud model (masked), others stayed on the local lane.",
+        "refused": "This turn was not answered: it may not go to the cloud lane and no local model that may "
+        "answer it was available. Nothing was sent to any model.",
     }.get(s.get("lane", ""), "")
     chips = (
         "".join(
@@ -369,6 +378,8 @@ class Pipe:
     """Secure Hermes models for Open WebUI: Agent (tools, files) and Chat (direct answers)."""
 
     class Valves(BaseModel):
+        """Settings an Open WebUI admin edits: the portal's address and service key, the receipt card, the time limit and review."""
+
         SERVICE_URL: str = Field(
             default="http://127.0.0.1:8080", description="The Secure Hermes portal's service API (loopback)."
         )
@@ -413,7 +424,7 @@ class Pipe:
         want = hmac.new(
             self.valves.SERVICE_KEY.encode(), f"secure-hermes-portal:{nonce}".encode(), hashlib.sha256
         ).hexdigest()
-        if hmac.compare_digest(proof, want):
+        if hmac.compare_digest(proof.encode("utf-8", "surrogatepass"), want.encode()):
             return None
         if r.status_code == 200 and proof:
             return "the portal holds a different service key (re-run `make up`)"
@@ -579,7 +590,8 @@ class Pipe:
             return
         draft = False
         message = str(meta.get("message_id") or "")
-        if self.valves.REQUIRE_REVIEW and summary.get("requests") and message:
+        answered = summary.get("lane") != "refused"  # a refusal is not an answer to review
+        if self.valves.REQUIRE_REVIEW and answered and summary.get("requests") and message:
             draft = await self._draft(turn, message, summary["requests"], answer_digest("".join(shown)))
         await self._finish(emitter, summary, time.time() - started, draft)
 

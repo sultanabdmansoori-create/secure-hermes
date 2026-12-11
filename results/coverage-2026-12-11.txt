@@ -1,19 +1,59 @@
-........................................................................ [  6%]
-........................................................................ [ 12%]
-........................................................................ [ 19%]
-........................................................................ [ 25%]
-........................................................................ [ 32%]
-........................................................................ [ 38%]
-........................................................................ [ 45%]
-........................................................................ [ 51%]
-........................................................................ [ 58%]
-........................................................................ [ 64%]
-........................................................................ [ 71%]
-........................................................................ [ 77%]
-........................................................................ [ 84%]
-........................................................................ [ 90%]
-........................................................................ [ 97%]
-.............................                                            [100%]
+.venv/bin/python -m pytest --cov --cov-report=term
+============================= test session starts ==============================
+platform darwin -- Python 3.12.11, pytest-9.2.0, pluggy-1.7.0
+rootdir: ~/Desktop/MBZUAI/AI in Prod/hermes-veil
+configfile: pyproject.toml
+testpaths: tests
+plugins: hypothesis-6.170.15, cov-7.1.0, platformdirs-4.14.9, Faker-40.43.0, anyio-4.16.0, asyncio-1.4.1.post1, respx-0.23.1
+asyncio: mode=Mode.AUTO, debug=False, asyncio_default_fixture_loop_scope=function, asyncio_default_test_loop_scope=function
+collected 1221 items / 3 deselected / 1218 selected
+
+tests/test_admission.py ................                                 [  1%]
+tests/test_agent_loop.py ............................................... [  5%]
+......................................................................   [ 10%]
+tests/test_artifacts.py ................................................ [ 14%]
+.............................................                            [ 18%]
+tests/test_attachments.py .............................................. [ 22%]
+..........................                                               [ 24%]
+tests/test_backup.py .......                                             [ 25%]
+tests/test_contract.py ............                                      [ 26%]
+tests/test_device_model.py ............................................. [ 29%]
+.....                                                                    [ 30%]
+tests/test_egress.py .............                                       [ 31%]
+tests/test_egress_proxy.py .............                                 [ 32%]
+tests/test_failure_paths.py ............................................ [ 35%]
+..................................................................       [ 41%]
+tests/test_frozen_runner.py ........                                     [ 41%]
+tests/test_frozen_set.py ...........                                     [ 42%]
+tests/test_gateway.py .................................................. [ 46%]
+....................                                                     [ 48%]
+tests/test_local_lane.py .........                                       [ 49%]
+tests/test_local_model.py ...................                            [ 50%]
+tests/test_logship.py ...                                                [ 51%]
+tests/test_observability.py .......                                      [ 51%]
+tests/test_offline.py ....                                               [ 52%]
+tests/test_policy_signatures.py .........                                [ 52%]
+tests/test_portal.py ................................................... [ 56%]
+...............                                                          [ 58%]
+tests/test_properties.py ......                                          [ 58%]
+tests/test_release.py ............                                       [ 59%]
+tests/test_restore.py ..................                                 [ 61%]
+tests/test_results_hygiene.py .......................................... [ 64%]
+........................................................................ [ 70%]
+........................................................................ [ 76%]
+........................................................................ [ 82%]
+......................                                                   [ 84%]
+tests/test_retention.py ..........                                       [ 84%]
+tests/test_review_and_recovery.py ................                       [ 86%]
+tests/test_sessions.py .........                                         [ 87%]
+tests/test_sh_docs.py ...................                                [ 88%]
+tests/test_strict_profile.py ...................                         [ 90%]
+tests/test_tracing.py .......                                            [ 90%]
+tests/test_units.py .................................................... [ 94%]
+................................                                         [ 97%]
+tests/test_webui.py .......................                              [ 99%]
+tests/test_webui_setup.py ......                                         [100%]
+
 ================================ tests coverage ================================
 ______________ coverage: platform darwin, python 3.12.11-final-0 _______________
 
@@ -21,22 +61,22 @@ Name                                        Stmts   Miss  Cover
 ---------------------------------------------------------------
 secure_hermes/__init__.py                       1      0   100%
 secure_hermes/admission.py                    101      1    99%
-secure_hermes/app.py                          528     24    95%
+secure_hermes/app.py                          530     22    96%
 secure_hermes/artifacts/__init__.py             0      0   100%
 secure_hermes/artifacts/mcp_server.py          75      4    95%
 secure_hermes/artifacts/render.py             597     33    94%
 secure_hermes/artifacts/spec.py               363     43    88%
 secure_hermes/attachments/__init__.py           0      0   100%
 secure_hermes/attachments/convert.py          100     74    26%
-secure_hermes/attachments/extract.py          516    322    38%
+secure_hermes/attachments/extract.py          538    319    41%
 secure_hermes/attachments/isolation.py        293     42    86%
 secure_hermes/attachments/jobs.py             162     13    92%
 secure_hermes/attachments/labels.py            11      1    91%
-secure_hermes/attachments/parse.py            131     44    66%
+secure_hermes/attachments/parse.py            131     41    69%
 secure_hermes/attachments/runtime.py           36      2    94%
 secure_hermes/attachments/scanner.py           90      6    93%
-secure_hermes/attachments/service.py          158      6    96%
-secure_hermes/attachments/types.py            163     48    71%
+secure_hermes/attachments/service.py          158      4    97%
+secure_hermes/attachments/types.py            163     45    72%
 secure_hermes/attachments/upload.py            44      4    91%
 secure_hermes/attachments/vision.py            93     17    82%
 secure_hermes/attachments/worker.py           109    109     0%
@@ -46,7 +86,7 @@ secure_hermes/config.py                       149      6    96%
 secure_hermes/device_model.py                 113      6    95%
 secure_hermes/egress.py                       251     14    94%
 secure_hermes/egress_proxy.py                 171     42    75%
-secure_hermes/gateway.py                      709     30    96%
+secure_hermes/gateway.py                      715     30    96%
 secure_hermes/guard.py                         78      2    97%
 secure_hermes/levels.py                        19      1    95%
 secure_hermes/local_model.py                  209     20    90%
@@ -56,12 +96,12 @@ secure_hermes/metrics.py                       84      2    98%
 secure_hermes/offline.py                       51      6    88%
 secure_hermes/policy.py                       184      4    98%
 secure_hermes/portal/__init__.py                0      0   100%
-secure_hermes/portal/app.py                   434     51    88%
-secure_hermes/release.py                      405     61    85%
+secure_hermes/portal/app.py                   440     47    89%
+secure_hermes/release.py                      418     62    85%
 secure_hermes/restore.py                      225     16    93%
 secure_hermes/retention.py                    128     11    91%
 secure_hermes/sanitizer/__init__.py             0      0   100%
-secure_hermes/sanitizer/dictionary.py          36      1    97%
+secure_hermes/sanitizer/dictionary.py          40      1    98%
 secure_hermes/sanitizer/generic.py             13      0   100%
 secure_hermes/sanitizer/ner.py                 60     37    38%
 secure_hermes/sanitizer/pipeline.py           355      5    99%
@@ -69,15 +109,15 @@ secure_hermes/sanitizer/quasi.py               43      0   100%
 secure_hermes/sanitizer/rules.py              185      3    98%
 secure_hermes/sanitizer/segments.py           120     11    91%
 secure_hermes/sanitizer/spans.py               23      1    96%
-secure_hermes/sessions.py                      59      1    98%
-secure_hermes/textnorm.py                      50      0   100%
+secure_hermes/sessions.py                      62      1    98%
+secure_hermes/textnorm.py                      59      0   100%
 secure_hermes/tracing.py                      178     27    85%
 secure_hermes/vault.py                        170      8    95%
 secure_hermes/webui/__init__.py                 0      0   100%
 secure_hermes/webui/action_review.py          167     32    81%
 secure_hermes/webui/filter_sovereign.py        20      4    80%
-secure_hermes/webui/pipe_secure_hermes.py     417     61    85%
+secure_hermes/webui/pipe_secure_hermes.py     423     61    86%
 ---------------------------------------------------------------
-TOTAL                                        9141   1272    86%
-Required test coverage of 82.0% reached. Total coverage: 86.08%
-1109 passed, 3 deselected in 72.21s (0:01:12)
+TOTAL                                        9212   1256    86%
+Required test coverage of 82.0% reached. Total coverage: 86.37%
+================ 1218 passed, 3 deselected in 91.34s (0:01:31) =================

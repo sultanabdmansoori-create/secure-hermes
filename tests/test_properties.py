@@ -4,10 +4,12 @@ Hypothesis writes the text. Everything under test is the real code: the rules, t
 dictionary and the allowlist from config/, the session vault, ``mask_text``, the sanitizer and the
 restorer. The NER is conftest's deterministic fake, as in every offline test.
 
-Three properties:
+Four properties:
 
 * mask then restore any string and get it back, whole or streamed in any chunks, and through the
   sanitizer's outbound payload with its rank tags;
+* a value written into the text is not in the masked text (the one property a masker that masks
+  nothing fails: the round trip, the isolation and the stability hold for it too);
 * restoring with another session's vault never emits this session's values;
 * a value gets the same token every time within its session.
 
@@ -113,6 +115,18 @@ def texts(draw) -> str:
     return text
 
 
+@st.composite
+def texts_with_values(draw) -> tuple[str, list[str]]:
+    """Text as ``texts()`` builds it, with at least one value, and the values in it. Every part is
+    followed by a separator: two values written with nothing between them are one unknown word."""
+    parts = draw(st.lists(st.tuples(_PART, _SEPARATORS.filter(bool)), min_size=1, max_size=12))
+    text = "".join(p + sep for p, sep in parts)
+    values = [p for p, _ in parts if p in VALUES]
+    assume(values)
+    assume(not TOLERANT_RE.search(text) and "<calc:" not in text and not RANK_TAG_RE.search(text))
+    return text, values
+
+
 def _mask(text: str, vault: SessionVault) -> str:
     """The sanitizer's detection (rules, dictionary, NER, allowlist), merged, then masked."""
     return mask_text(text, merge(SANITIZER.detect(text)), vault)
@@ -148,6 +162,22 @@ def test_mask_then_restore_gives_the_text_back(text, cuts):
     restorer = StreamRestorer(vault)
     assert "".join(restorer.feed(c) for c in _chunks(masked, cuts)) + restorer.flush() == text
     assert restorer.stats.withheld == 0
+
+
+@settings(max_examples=300, deadline=DEADLINE)
+@given(drawn=texts_with_values())
+def test_no_value_written_into_the_text_is_in_the_masked_text(drawn):
+    """Every value drawn into the text is gone from what would leave, a token stands for it, and
+    restoring gives the text back. A masker that masks nothing passes every other property here."""
+    text, values = drawn
+    vault = SessionVault.new("s_prop")
+    spans = merge(SANITIZER.detect(text))
+    masked = mask_text(text, spans, vault)
+    for value in values:
+        assert value not in masked
+    assert len(vault) > 0 and all(token in masked for token in vault.tokens())
+    assume(_one_spelling_each(text, spans))
+    assert restore_text(masked, vault) == text
 
 
 @settings(max_examples=150, deadline=DEADLINE)

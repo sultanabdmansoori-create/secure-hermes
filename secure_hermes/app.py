@@ -22,7 +22,6 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
-import hmac
 import json
 import logging
 import re
@@ -70,12 +69,14 @@ from .sanitizer.quasi import QuasiIdentifiers
 from .sessions import (
     conversation_session,
     owner_of,
+    same_key,
     scoped,
     take_conversation_marker,
     take_user_marker,
     unscoped,
     user_folder,
 )
+from .textnorm import strict_json
 from .tracing import TurnTracer, current_request
 from .vault import VaultStore
 
@@ -265,6 +266,7 @@ class _Access:
     admission: Admission | None = None
 
     def gw(self) -> Gateway:
+        """The running gateway; an error if the app is used outside its lifespan."""
         if self.gateway is None:
             raise RuntimeError("the gateway is built in the app lifespan; use the app inside it")
         return self.gateway
@@ -277,18 +279,20 @@ class _Access:
         return await self.admission.admit_waiting(route, owner, user)
 
     def count_refusal(self, code: str) -> None:
+        """Count a refused request in the metrics, by its error code."""
         if self.gateway is not None:
             self.gateway.metrics.inc("sh_refusals_total", code=code)
 
     @staticmethod
     def bearer(request: Request) -> str:
+        """The key in the request's ``Authorization: Bearer`` header, or "" without one."""
         header = request.headers.get("authorization", "")
         return header[7:].strip() if header.lower().startswith("bearer ") else ""
 
     def client_owner(self, request: Request) -> str:
         """The caller's owner id if it holds a gateway (runtime) key; else a 401."""
         key = self.bearer(request)
-        if not (key and any(hmac.compare_digest(key, k) for k in self.gw().settings.gateway_keys)):
+        if not (key and any(same_key(key, k) for k in self.gw().settings.gateway_keys)):
             raise GatewayError(401, "SH_UNAUTHORIZED", "invalid gateway key", type_="authentication_error")
         return owner_of(key)
 
@@ -303,7 +307,7 @@ class _Access:
                 "reset, audit export); a restart alone does not reset a tripped kill switch",
                 type_="permission_error",
             )
-        if not (key and any(hmac.compare_digest(key, k) for k in admin)):
+        if not (key and any(same_key(key, k) for k in admin)):
             raise GatewayError(
                 403, "SH_FORBIDDEN", "an operator key (SH_ADMIN_KEYS) is required", type_="permission_error"
             )
@@ -382,8 +386,8 @@ def _session_routes(app: FastAPI, access: _Access) -> None:
         data owner approved in policy, never a click."""
         owner = access.client_owner(request)
         try:
-            body = await request.json()
-        except ValueError as exc:
+            body = strict_json(await request.body())
+        except (ValueError, RecursionError) as exc:
             raise GatewayError(400, "SH_BAD_REQUEST", "body is not JSON") from exc
         if not isinstance(body, dict):
             raise GatewayError(400, "SH_BAD_REQUEST", "body must be a JSON object")
@@ -633,7 +637,11 @@ async def _json_body(request: Request) -> dict:
     deep nesting raised RecursionError and a lone surrogate failed later on encoding, both 500s)."""
     raw = await _capped_body(request)
     try:
-        body = json.loads(raw)
+        body = strict_json(raw)
+    except UnicodeEncodeError as exc:  # a \uD800-\uDFFF escape that is not half of a surrogate pair
+        raise GatewayError(
+            400, "SH_BAD_JSON", "request body has a lone surrogate (invalid Unicode)", type_="invalid_request_error"
+        ) from exc
     except (ValueError, RecursionError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
         raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error") from exc
     if not isinstance(body, dict):
@@ -642,13 +650,6 @@ async def _json_body(request: Request) -> dict:
         raise GatewayError(400, "SH_BAD_MESSAGES", "messages must be a list", type_="invalid_request_error")
     if (problem := _shape_problem(body["messages"])) is not None:
         raise GatewayError(400, "SH_BAD_MESSAGES", problem, type_="invalid_request_error")
-    if b"\\ud" in raw.lower():  # a \uD800-\uDFFF escape: valid only as half of a surrogate pair
-        try:
-            json.dumps(body, ensure_ascii=False).encode("utf-8")
-        except UnicodeEncodeError as exc:
-            raise GatewayError(
-                400, "SH_BAD_JSON", "request body has a lone surrogate (invalid Unicode)", type_="invalid_request_error"
-            ) from exc
     return body
 
 

@@ -438,8 +438,10 @@ async def test_an_arabic_name_written_after_and_is_masked(client, fakes):
         b"[1, 2]",
         b'{"messages":' + b"[" * 50_000 + b"]" * 50_000 + b"}",  # RecursionError in the parser: was a 500
         b'{"messages":[{"role":"user","content":"hi \\ud800 there"}]}',  # lone surrogate: was a 500
+        b'{"messages":[{"role":"user","content":"hi \xed\xa0\x80 there"}]}',  # the same as bytes: was a 500
+        '{"messages":[{"role":"user","content":"hi \\ud800 there"}]}'.encode("utf-16"),
     ],
-    ids=["not-json", "array", "deep-nesting", "lone-surrogate"],
+    ids=["not-json", "array", "deep-nesting", "lone-surrogate", "surrogate-bytes", "lone-surrogate-utf16"],
 )
 async def test_non_json_body(client, fakes, raw):
     _, _, egress = fakes

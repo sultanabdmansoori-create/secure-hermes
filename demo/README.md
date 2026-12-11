@@ -1,39 +1,53 @@
-# How the Initial Implementation's demo video was made
+# How the demo video was made
 
-These files produced the demo video of the **Initial Implementation** (`Secure_Hermes_Demo.mp4`,
-submitted on 12 November 2026). They are kept for the history. The recorded demo of the final
-build is made by the author live, following `docs/DEMO_SCRIPT.md`; nothing here generates it.
-
-That video was produced on 12 November 2026, against the running stack (`make up`) with the real Core42 and Azure Foundry
-endpoints. Nothing in it is mocked: every portal scene is the live system, and the two terminal
-scenes replay the real, timed output of `make check` and `make adversarial` on the final build.
+These scripts produced the recorded demo of the **final build** (`Secure_Hermes_Final_Demo.mp4`,
+11 December 2026). The video is a recording of the running system, not a slide show: a script
+drives Open WebUI in a browser, with the portal, Hermes Agent, the gateway, the on-device model
+and the real Core42 and Azure AI Foundry endpoints behind it. Nothing in it is mocked.
+`docs/DEMO_SCRIPT.md` lists what each scene shows and when.
 
 | File | Role |
 |---|---|
-| `scenes.json` | The narration script, one entry per scene (it follows `docs/DEMO_SCRIPT.md`) |
-| `capture.py` | Runs a command and keeps each output line with its time (the terminal replays) |
-| `build_pages.py` | The non-portal scenes: title card, architecture diagram, terminal replays, the session test, EVALUATION §0, the matrix, the close |
-| `record.py` | Playwright drives the portal and the scene pages in headless Chrome and records the screen; it logs when each scene starts and when it waits for a model |
-| `assemble.py` | Cuts the recording into scenes, fast-forwards only the waits for a model, aligns each scene to its narration, and joins them with ffmpeg |
+| `scenes.json` | The narration, one entry per scene; also the text of the captions |
+| `narrate.py` | One audio clip per scene (text to speech) and its length |
+| `capture.py` | Runs commands and keeps each output line with its time, for the terminal scenes |
+| `build_pages.py` | The scenes that are not the live front end: title, the architecture figure, terminal replays, the attack battery, EVALUATION §0, the matrix, the close. Their figures are read from the repository's documents and result files |
+| `record.py` | Playwright drives Open WebUI, Grafana and the scene pages in headless Chrome and records the screen; it logs when each scene starts and when it waits for a model |
+| `captions.py` | Cuts the narration into caption cues and draws them |
+| `assemble.py` | Cuts the recording into scenes, fast-forwards only the waits for a model, aligns each scene to its narration, adds the caption strip, and joins everything with ffmpeg |
 
-**Disclosure.** The narration is a synthesized voice (ElevenLabs, a stock voice; not the
-author's and not a clone of it), generated from `scenes.json` by Claude Code. Each clip was
-transcribed locally with Whisper and compared with the script. The video's title card says so,
-and `docs/AI_USAGE.md` declares it.
+**What is real and what is edited.** Every front-end scene is the live system answering during
+the recording; the only edit is that waiting for a model is fast-forwarded (the status line under
+each answer shows the real time). The terminal scenes replay output captured on the same build
+just before the recording, faster than real time; each says so on screen. One scene stops the
+on-device model and starts it again. The two files shown in scene 4 are the ones the agent wrote
+in scene 3, rendered with LibreOffice and openpyxl.
 
-To reproduce (Playwright is not part of the project's dependencies):
+**Disclosure.** The narration is a synthesized voice, generated from `scenes.json`; the scripts
+and the narration text were written with Claude Code. The title card of the video says so, and
+`docs/AI_USAGE.md` declares it.
+
+To reproduce, with the stack and the observability stack up (`make up`, `make obs-up`,
+`make demo-files`). Playwright is not one of the project's dependencies:
 
 ```bash
 uv venv /tmp/pw && VIRTUAL_ENV=/tmp/pw uv pip install playwright && /tmp/pw/bin/python -m playwright install ffmpeg
 ```
 
-Then generate one narration clip per scene into `<work>/audio/<id>.mp3` with any text-to-speech
-tool, list `<id> <seconds>` in `<work>/durations.txt`, and run, with the stack up:
-
 ```bash
-python demo/capture.py "make check" <work>/term_check.json
-python demo/capture.py "make adversarial" <work>/term_adv.json
-python demo/build_pages.py . <work>/pages
-/tmp/pw/bin/python demo/record.py <work> .
-python demo/assemble.py <work> Secure_Hermes_Demo.mp4
+W=/tmp/demo-work; mkdir -p $W
+python demo/narrate.py $W
+python demo/capture.py $W/term_failures.json "make demo-failures"
+python demo/capture.py $W/term_recovery.json "make backup" "make restore-drill" ".venv/bin/python scripts/release.py list" "make verify-release RELEASE=$(cat var/releases/CURRENT)" "grep -i -m 6 roll results/release-2026-12-11.log"
+python demo/capture.py $W/term_check.json "make check"
+python demo/capture.py $W/term_ci.json "gh run list --branch main --limit 1" "gh run view <run id>"
+.venv/bin/python demo/build_pages.py . $W/pages
+/tmp/pw/bin/python demo/captions.py $W
+/tmp/pw/bin/python demo/record.py $W .
+python demo/assemble.py $W Secure_Hermes_Final_Demo.mp4
 ```
+
+`record.py` signs in to Open WebUI through its API with the admin account of `.env` and creates a
+second, throw-away user; no password is typed on screen or printed. The video of the Initial
+Implementation (12 November, the classic single-user page) was made with an earlier version of
+these scripts, which is in the Git history (commit `a55ebe1`).

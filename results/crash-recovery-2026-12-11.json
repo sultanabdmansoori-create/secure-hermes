@@ -1,0 +1,152 @@
+{
+ "drill": "crash recovery, live (make crash-drill)",
+ "date": "2026-12-11",
+ "started_at": "2026-12-11T10:39:40+00:00",
+ "what": [
+  "gateway A started on its own port with its own keys and a fresh temporary folder (database, uploads, workspace)",
+  "one streamed chat completion sent (a synthetic procurement memo); at the first chunk with text the gateway process was killed with SIGKILL",
+  "the database files were copied as the kill left them and read with AuditStore",
+  "gateway B started on the same folder; the request's state, the recovery metric and the audit chain were read from it",
+  "the turn was retried on the same session with the same turn id, not streamed",
+  "gateway B was stopped with SIGTERM and the database checked once more with AuditStore.verify_chain"
+ ],
+ "setup": {
+  "port": 8797,
+  "state": "a fresh temporary folder, removed at the end; nothing under var/ is read or written",
+  "vault": "in the gateway's memory only (VaultStore): gateway B starts with no vault for the session",
+  "models": "the real Core42 and Azure Foundry endpoints; no on-device model; tracing off",
+  "release": "dev",
+  "mode": "live",
+  "policy_version": "2026.12.07"
+ },
+ "timings": {
+  "gateway_a_start_to_ready_s": 29.56,
+  "first_text_chunk_s": 6.65,
+  "client_saw_break_after_kill_ms": 149.7,
+  "gateway_b_start_to_ready_s": 19.43,
+  "kill_to_ready_s": 19.59,
+  "kill_to_restart_s": 0.16,
+  "b_start_to_crashed_recorded_s": 18.26,
+  "kill_to_crashed_recorded_s": 18.42,
+  "retry_answer_s": 27.79
+ },
+ "request": {
+  "request_id": "01a264b0604dee33ee0d7c",
+  "status": 200,
+  "lane": "cloud",
+  "level": "CONFIDENTIAL",
+  "first_text_chunk": "reasoning_content",
+  "session": "crash-drill-6ab156b3",
+  "turn": "turn-f6d3b148",
+  "states_after_kill": [
+   "RECEIVED",
+   "SANITIZED",
+   "EGRESS_CHECKED",
+   "STREAMING"
+  ],
+  "states_after_restart": [
+   "RECEIVED",
+   "SANITIZED",
+   "EGRESS_CHECKED",
+   "STREAMING",
+   "CRASHED"
+  ]
+ },
+ "client": {
+  "chunks_before_kill": 2,
+  "buffered_chunks_read_after_kill": 23,
+  "saw_done": false,
+  "saw_finish": false,
+  "client_error": "RemoteProtocolError: peer closed connection without sending complete message body (incomplete chunked read)"
+ },
+ "retry": {
+  "request_id": "01a264b0c723f99e3ea7ed",
+  "status": 200,
+  "lane": "cloud",
+  "answer_words": 444,
+  "payload_compared": [
+   {
+    "identical": true
+   }
+  ]
+ },
+ "chain_after_retry": {
+  "chain_ok": true,
+  "count": 16
+ },
+ "gateway_b_logged_the_recovery": true,
+ "children_of_the_killed_gateway": {
+  "count": 2,
+  "still_running_after_the_drill": 0
+ },
+ "processes_ended_in_cleanup": 0,
+ "port_free_at_the_end": true,
+ "checks": [
+  {
+   "check": "the turn was masked and streamed from the cloud lane",
+   "passed": true,
+   "detail": "lane cloud, level CONFIDENTIAL, first text chunk: reasoning_content"
+  },
+  {
+   "check": "gateway A died by SIGKILL while the stream was open",
+   "passed": true,
+   "detail": "exit status -9; 2 chunks read before the kill"
+  },
+  {
+   "check": "the client saw the stream break",
+   "passed": true,
+   "detail": "RemoteProtocolError: peer closed connection without sending complete message body (incomplete chunked read) without a finish chunk or [DONE], 150 ms after the kill"
+  },
+  {
+   "check": "the request is on record as in flight after the kill",
+   "passed": true,
+   "detail": "states RECEIVED > SANITIZED > EGRESS_CHECKED > STREAMING (terminal states: DONE, BLOCKED, FAILED, LOCAL_DONE, CRASHED)"
+  },
+  {
+   "check": "the audit hash chain verifies on the files the kill left",
+   "passed": true,
+   "detail": "verify_chain() True"
+  },
+  {
+   "check": "after the restart the request ends CRASHED",
+   "passed": true,
+   "detail": "states RECEIVED > SANITIZED > EGRESS_CHECKED > STREAMING > CRASHED; error code interrupted_after_egress"
+  },
+  {
+   "check": "gateway B counts one recovered request",
+   "passed": true,
+   "detail": "sh_requests_recovered_total{stage=\"after_egress\"} 1"
+  },
+  {
+   "check": "the recovery is in the audit log",
+   "passed": true,
+   "detail": "state.CRASHED events for the request: 1; recovery.done: [{'requests': 1}]"
+  },
+  {
+   "check": "the audit hash chain verifies on gateway B (operator export)",
+   "passed": true,
+   "detail": "chain_ok True over 7 events"
+  },
+  {
+   "check": "a new request on the same session succeeds after the restart",
+   "passed": true,
+   "detail": "HTTP 200, lane cloud, an answer of 444 words"
+  },
+  {
+   "check": "the retry is linked to the crashed attempt",
+   "passed": true,
+   "detail": "request.resumed: [{'error_code': 'interrupted_after_egress', 'from': '01a264b0604dee33ee0d7c'}]"
+  },
+  {
+   "check": "no request of the session is left open",
+   "passed": true,
+   "detail": "2 requests; last states ['CRASHED', 'DONE']"
+  },
+  {
+   "check": "after gateway B stopped, the database still says CRASHED and the chain verifies",
+   "passed": true,
+   "detail": "gateway B shut down in order on SIGTERM: True (exit status -15); last state CRASHED; verify_chain() True"
+  }
+ ],
+ "passed": true
+}

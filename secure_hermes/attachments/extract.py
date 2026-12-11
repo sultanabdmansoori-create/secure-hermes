@@ -11,16 +11,21 @@ from __future__ import annotations
 import csv
 import email
 import email.policy
+import functools
 import io
 import json
 import os
 import re
 import sqlite3
+import struct
 import tarfile
 import tempfile
 import zipfile
+import zlib
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
+from xml.etree.ElementTree import ParseError as XmlParseError  # the class defusedxml raises too
 
 from .types import AttachmentError, gunzip_limited, is_tar
 
@@ -88,6 +93,41 @@ def rows_to_text(rows, limits: Limits, title: str = "") -> tuple[str, bool]:
             lines.append("\t".join(values).rstrip())
             cells += len(values)
     return "\n".join(lines), truncated
+
+
+# What the container libraries raise for damaged bytes: a bad checksum or structure, a stream that
+# ends early or does not inflate, a part the format requires that is missing, a compression
+# method that is not supported, and XML that does not parse or that defusedxml refuses.
+_DAMAGE = (
+    zipfile.BadZipFile,
+    tarfile.TarError,
+    zlib.error,
+    struct.error,
+    EOFError,
+    OSError,  # gzip.BadGzipFile and olefile's errors are OSErrors
+    KeyError,
+    NotImplementedError,
+    XmlParseError,
+    ValueError,  # defusedxml's refusals, text that does not decode
+)
+
+
+def _damage_is_unreadable[**P, R](what: str) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    """For an extractor of a container format: a library's error for damaged bytes becomes the
+    AttachmentError every other unreadable file gets (422 ``SH_DOC_UNREADABLE``). The raw error
+    reached the caller, which handles only AttachmentError (review, 11 Dec)."""
+
+    def decorate(extractor: Callable[P, R]) -> Callable[P, R]:
+        @functools.wraps(extractor)
+        def guarded(*args: P.args, **kwargs: P.kwargs) -> R:
+            try:
+                return extractor(*args, **kwargs)
+            except _DAMAGE as exc:
+                raise AttachmentError(422, "SH_DOC_UNREADABLE", f"the {what} is damaged and cannot be read") from exc
+
+        return guarded
+
+    return decorate
 
 
 def _safe_zip(data: bytes, limits: Limits) -> zipfile.ZipFile:
@@ -248,6 +288,7 @@ def _render_scans(data: bytes, pages: list[int], ex: Extracted, limits: Limits) 
 # ---------------------------------------------------------------- Office Open XML
 
 
+@_damage_is_unreadable("Word document")
 def extract_docx(data: bytes, limits: Limits) -> Extracted:
     """Word document: headers and footers, body paragraphs and tables in order, labels and media images.
 
@@ -298,6 +339,7 @@ def extract_docx(data: bytes, limits: Limits) -> Extracted:
     return ex
 
 
+@_damage_is_unreadable("PowerPoint file")
 def extract_pptx(data: bytes, limits: Limits) -> Extracted:
     """PowerPoint deck: each slide's text, tables, chart data and speaker notes, plus labels and pictures."""
     from pptx import Presentation
@@ -348,6 +390,7 @@ def extract_pptx(data: bytes, limits: Limits) -> Extracted:
     return ex
 
 
+@_damage_is_unreadable("Excel workbook")
 def extract_xlsx(data: bytes, limits: Limits) -> Extracted:
     """Excel workbook: each sheet's cached cell values (not formulas), hidden sheets flagged, labels, media."""
     import openpyxl
@@ -417,6 +460,8 @@ class _HTMLText(HTMLParser):
         self._skip = 0
 
     def handle_starttag(self, tag, attrs):
+        """Start of an element: scripts and styles begin to be skipped, a block starts a line, a cell gets a
+        separator and an image leaves its alt text."""
         if tag in ("script", "style", "noscript", "template", "svg"):
             self._skip += 1
         elif tag in self.BLOCK:
@@ -429,16 +474,19 @@ class _HTMLText(HTMLParser):
                 self.out.append(f" [image: {alt}] ")
 
     def handle_endtag(self, tag):
+        """End of an element: skipping stops, and a block ends its line."""
         if tag in ("script", "style", "noscript", "template", "svg") and self._skip:
             self._skip -= 1
         elif tag in self.BLOCK:
             self.out.append("\n")
 
     def handle_data(self, data):
+        """Text between tags, kept unless it is inside a skipped element."""
         if not self._skip:
             self.out.append(data)
 
     def text(self) -> str:
+        """The collected text, with runs of spaces and of blank lines collapsed."""
         return re.sub(r"\n\s*\n+", "\n\n", re.sub(r"[ \t]+", " ", "".join(self.out))).strip()
 
 
@@ -470,6 +518,7 @@ def extract_xml(data: bytes, limits: Limits) -> Extracted:
     return Extracted(blocks=[text])
 
 
+@_damage_is_unreadable("EPUB file")
 def extract_epub(data: bytes, limits: Limits) -> Extracted:
     """EPUB chapters in spine order (file order if the package files are unreadable), plus up to five images."""
     from defusedxml import ElementTree as SafeET
@@ -626,6 +675,7 @@ def extract_email(data: bytes, limits: Limits) -> Extracted:
     return ex
 
 
+@_damage_is_unreadable("Outlook message")
 def extract_msg(data: bytes, limits: Limits) -> Extracted:
     """Outlook .msg (OLE compound file): subject, people, date, body, and attachments."""
     import olefile
@@ -666,6 +716,7 @@ def extract_msg(data: bytes, limits: Limits) -> Extracted:
 # ---------------------------------------------------------------- archives
 
 
+@_damage_is_unreadable("archive")
 def extract_archive(kind: str, data: bytes, limits: Limits) -> Extracted:
     """Members of ZIP, TAR and gzip files, for recursive processing. Nothing is written to disk."""
     ex = Extracted(unit="files")

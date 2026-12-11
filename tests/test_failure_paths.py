@@ -57,6 +57,37 @@ async def test_messages_of_the_wrong_shape_are_a_400(client, fakes, raw, code):
     assert egress.calls == [] and local.answer_calls == []
 
 
+@pytest.mark.parametrize(
+    "bearer",
+    ["Bearer clé-secrète".encode(), b"Bearer \xff\xfe", "Bearer مفتاح".encode()],
+    ids=["latin", "not-utf8", "arabic"],
+)
+async def test_a_key_that_is_not_ascii_is_refused_like_any_wrong_key(client, fakes, bearer):
+    """``hmac.compare_digest`` raises TypeError for text that is not ASCII: a 500 (review, 11 Dec)."""
+    _, local, egress = fakes
+    r = await client.post("/v1/chat/completions", json=chat("hi"), headers={"Authorization": bearer})
+    assert r.status_code == 401 and r.json()["error"]["code"] == "SH_UNAUTHORIZED"
+    r = await client.post("/admin/kill-switch/reset", headers={"Authorization": bearer})
+    assert r.status_code == 403 and r.json()["error"]["code"] == "SH_FORBIDDEN"
+    assert egress.calls == [] and local.answer_calls == []
+
+
+@pytest.mark.parametrize(
+    "raw",
+    [
+        b'{"message":' + b"[" * 100_000 + b"]" * 100_000 + b"}",
+        b'{"message": "\\ud800", "verdict": "approved"}',
+        b'{"message": "\xed\xa0\x80", "verdict": "approved"}',
+        b'{"message": "\xff", "verdict": "approved"}',
+    ],
+    ids=["deep-nesting", "lone-surrogate", "surrogate-bytes", "not-utf8"],
+)
+async def test_a_review_body_that_is_not_json_is_a_400(client, raw):
+    """Deep nesting (RecursionError) and half of a surrogate pair in the answer's id were a 500."""
+    r = await client.post("/admin/sessions/s1/review", content=raw, headers=JSON)
+    assert r.status_code == 400 and r.json()["error"]["code"] == "SH_BAD_REQUEST"
+
+
 @pytest.mark.parametrize("value", ["1e400", '"abc"', "[1]", "-5", "null"])
 async def test_an_unusable_max_tokens_falls_back_to_the_policy_cap(client, fakes, value):
     """``1e400`` parses as infinity, and ``int(inf)`` raises OverflowError: it was a 500."""
@@ -409,14 +440,23 @@ async def test_an_abandoned_guard_records_nothing_after_its_turn_moved_on(gatewa
     hits for a turn that was already routed local."""
     from secure_hermes.guard import GuardHit
 
-    release = threading.Event()
+    release, finished = threading.Event(), threading.Event()
     hit = GuardHit(stage="vault", segment=0, span=None, span_type="ID")
 
     def slow_scan(*_a, **_k):
         release.wait(5)
         return [hit]
 
+    guarded_payload = gateway._guarded_payload
+
+    def guarded_payload_then_finished(*args, **kwargs):
+        try:
+            return guarded_payload(*args, **kwargs)
+        finally:
+            finished.set()
+
     monkeypatch.setattr(gateway.guard, "scan", slow_scan)
+    monkeypatch.setattr(gateway, "_guarded_payload", guarded_payload_then_finished)
     gateway.settings = dataclasses.replace(gateway.settings, sanitize_budget_s=0.2)
     app = create_app(gateway)
     async with (
@@ -425,7 +465,7 @@ async def test_an_abandoned_guard_records_nothing_after_its_turn_moved_on(gatewa
     ):
         r = await c.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
         release.set()
-        await asyncio.sleep(0.2)  # let the abandoned thread finish
+        assert await asyncio.to_thread(finished.wait, 5)  # the abandoned thread ran to its end
         hits = gateway.audit._db.execute("SELECT COUNT(*) FROM audit_event WHERE action = 'guard.hit'").fetchone()[0]
     assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
     assert hits == 0 and gateway._severe_hits == []

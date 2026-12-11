@@ -329,6 +329,16 @@ async def test_the_buttons_send_nothing_to_an_impostor_portal(owui):
     assert up.reviews == [] and ev.of("notification")[-1]["type"] == "error"
 
 
+async def test_a_proof_that_is_not_ascii_is_an_impostor_not_an_error(owui):
+    """``hmac.compare_digest`` raises TypeError for text that is not ASCII (review, 11 Dec)."""
+    _, action, up = owui
+    impostor = httpx.MockTransport(lambda request: httpx.Response(200, json={"proof": "é" * 64}))
+    action._client = lambda timeout: httpx.AsyncClient(transport=impostor, timeout=timeout)
+    ev = Emitter()
+    assert await action.action(_chat("x"), __user__=ALICE, __event_emitter__=ev, __id__="approve") is None
+    assert up.reviews == [] and ev.of("notification")[-1]["type"] == "error"
+
+
 def test_the_action_and_the_pipe_agree_on_digests_and_ids():
     for text in ("Oryx Gate won.", "  Oryx\n\nGate won.  ", '<details type="reasoning">x</details>Oryx Gate won.'):
         assert action_review.answer_digest(text) == pipe_secure_hermes.answer_digest(text)

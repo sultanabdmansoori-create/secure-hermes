@@ -50,6 +50,7 @@ import time
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 import httpx
 from dotenv import dotenv_values
@@ -66,8 +67,10 @@ from ..sessions import (
     USER_ID_RE,
     USER_MARKER,
     conversation_session,
+    same_key,
     user_folder,
 )
+from ..textnorm import strict_json
 
 log = logging.getLogger("secure_hermes.portal")
 STATIC = Path(__file__).parent / "static"
@@ -182,7 +185,14 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
         if client is None:
             await http.aclose()
 
-    app = FastAPI(title="Secure Hermes portal", version=__version__, docs_url=None, redoc_url=None, lifespan=lifespan)
+    app = FastAPI(
+        title="Secure Hermes portal",
+        version=__version__,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,  # the browser-facing app publishes no schema; docs/API.md documents it
+        lifespan=lifespan,
+    )
     _guard_routes(app, cfg.hosts)
     _page_routes(app)
     _status_routes(app, cfg, http)
@@ -329,7 +339,7 @@ def _scope(request: Request, cfg: PortalSettings, user, conversation, *, need_co
         raise HTTPException(422, "name the conversation")
     if user is None:
         return Scope(None, conversation)
-    if not cfg.service_key or not hmac.compare_digest(_bearer(request), cfg.service_key):
+    if not cfg.service_key or not same_key(_bearer(request), cfg.service_key):
         raise HTTPException(401, "a service key is required to act for a user")
     if not (isinstance(user, str) and USER_ID_RE.match(user)):
         raise HTTPException(422, "user must be 6-32 lowercase letters or digits")
@@ -409,6 +419,16 @@ def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) 
         return JSONResponse(r.json())
 
 
+async def _json_body(request: Request, *, allow_nan: bool = True) -> Any:
+    """The request body as JSON, or a 400 for one that is not: bytes that are not UTF-8, nesting
+    too deep for the parser, half of a surrogate pair and, with ``allow_nan`` off (a body whose
+    fields are forwarded as they came), NaN. Each was a 500 or a stream cut short (review, 11 Dec)."""
+    try:
+        return strict_json(await request.body(), allow_nan=allow_nan)
+    except (ValueError, RecursionError) as exc:
+        raise HTTPException(400, "body is not JSON") from exc
+
+
 def _review_route(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> None:
     @app.post("/api/review")
     async def review(request: Request):
@@ -416,10 +436,7 @@ def _review_route(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) ->
 
         Body: ``{"user", "conversation", "message", "verdict", "requests"?, "answer_sha256"?}``; the
         gateway keeps only hashes, ids and verdicts, in its hash-chained audit log."""
-        try:
-            body = await request.json()
-        except json.JSONDecodeError as exc:
-            raise HTTPException(400, "body is not JSON") from exc
+        body = await _json_body(request, allow_nan=False)  # its fields are forwarded as they came
         if not isinstance(body, dict):
             raise HTTPException(400, "body must be a JSON object")
         scope = _scope(request, cfg, body.get("user"), body.get("conversation"), need_conversation=True)
@@ -458,10 +475,7 @@ def _system_prompt(body: dict, scope: Scope) -> str:
 def _chat_route(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -> None:
     @app.post("/api/chat")
     async def chat(request: Request):
-        try:
-            body = await request.json()
-        except json.JSONDecodeError as exc:
-            raise HTTPException(400, "body is not JSON") from exc
+        body = await _json_body(request)
         messages = _validate(body)
         user = body.get("user")
         scope = _scope(request, cfg, user, body.get("conversation"), need_conversation=user is not None)
@@ -598,6 +612,8 @@ class _ThinkingFeed:
         self.seen: dict[str, int] = {}
 
     async def poll(self) -> list[dict]:
+        """The reasoning that is new since the last poll, as ``{"thinking": …}`` events; none if the gateway
+        cannot be asked."""
         try:
             got = (await _from_gateway(self.http, self.cfg, "thinking", self.since, self.scope)).get("thinking", [])
         except HTTPException:
@@ -612,6 +628,7 @@ class _ThinkingFeed:
         return out
 
     async def run(self, queue: asyncio.Queue) -> None:
+        """Poll until cancelled, putting each new event on ``queue``."""
         while True:
             await asyncio.sleep(THINKING_POLL_S)
             for out in await self.poll():
