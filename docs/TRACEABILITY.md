@@ -17,39 +17,50 @@ reasons in [DECISIONS.md](DECISIONS.md). Measured numbers live in one place,
 | **Simulated** | A stand-in service replaces the specified one. It is named as a stand-in in the code, the UI and the docs, never presented as the real component |
 | **Not implemented** | Absent from this build; the row states the impact |
 
-**Summary.** Of the 5 functional requirements, 3 are Completed and 2 Partial (FR2 image pixel
-redaction and Arabic span recall of 98.3% held out, FR5 network-level enforcement for Hermes). FR1's recall target is met on the frozen
-1,000-request set: 752 of 752 Confidential+ requests, one-sided 95% lower bound 99.6%. Of the 8
-non-functional requirements, NFR3 is met on one host and NFR4 by a 30-minute load test; NFR1 and
-NFR2 are Partial: on the frozen, held-out set the final build's utility ratio is 1.016 (scored
-automatically and by LLM judges, not blind human reviewers), but 31 of 3,613 values left the
-machine whole (25 Arabic names written after an attached "and", 6 place names; 86 of 3,007 on the
-first pass of 9 December, 68 of them identifiers without a rule), and each pass led to a fix that
-is measured post hoc only; NFR6 and NFR7 are Partial too; NFR5 and
-NFR8 need the pilot and are Not implemented. The cloud model is Simulated by a managed endpoint
-(ADR-7). The local model is Modified: by default Core42 `gpt-4o` classifies and reads images and
-Foundry `gpt-5.6-sol` writes the local answers of Secret turns, both from plaintext (ADR-6,
-ADR-40), while the architecture's Qwen3.5-9B, run on this machine with llama.cpp at 4 bits,
-answers Sovereign turns and every turn that fails closed (ADR-33, ADR-41); `SH_LOCAL_LANE=device`
-makes it the whole local lane, as the architecture specifies (ADR-36). An offline mode for evaluators simulates both providers (ADR-30). The
-twelve-service topology is Modified into one process plus Hermes and the front ends (ADR-8).
+These five words say how much of each row is *built*. Whether a measured target is *met* is a
+separate question, answered row by row in EVALUATION §0 with "Met", "Not met" and "Not measurable
+here". So a requirement can be Partial here and Met there (NFR2: the measurement meets the target,
+but the proposal's two human reviewers were not used), or Not implemented here and Not measurable
+there (NFR5, NFR8: nothing can be built that stands in for a pilot).
+
+**Summary: requirements.** Of the 5 functional requirements, 3 are Completed and 2 Partial (FR2
+image pixel redaction and Arabic span recall of 98.3% held out, FR5 network-level enforcement for
+Hermes). FR1's recall target is met on the frozen 1,000-request set: 752 of 752 Confidential+
+requests, one-sided 95% lower bound 99.6%. Of the 8 non-functional requirements, NFR3 is met on one
+host and NFR4 by a 30-minute load test; NFR1 and NFR2 are Partial: on the frozen, held-out set the
+final build's utility ratio is 1.016 (scored automatically and by LLM judges, not blind human
+reviewers), but 31 of 3,613 values left the machine whole (25 Arabic names written after an attached
+"and", 6 place names; 86 of 3,007 on the first pass of 9 December, 68 of them identifiers without a
+rule), and each pass led to a fix that is measured post hoc only; NFR6 and NFR7 are Partial too;
+NFR5 and NFR8 need the pilot and are Not implemented.
+
+**Models.** The cloud model is Simulated by a managed endpoint (ADR-7). The local model is Modified:
+by default Core42 `gpt-4o` classifies and reads images and Foundry `gpt-5.6-sol` writes the local
+answers of Secret turns, both from plaintext (ADR-6, ADR-40), while the architecture's Qwen3.5-9B,
+run on this machine with llama.cpp at 4 bits, answers Sovereign turns and every turn that fails
+closed (ADR-33, ADR-41); `SH_LOCAL_LANE=device` makes it the whole local lane, as the architecture
+specifies (ADR-36).
+
+**Topology and what was added.** An offline mode for evaluators simulates both providers (ADR-30).
+The twelve-service topology is Modified into one process plus Hermes and the front ends (ADR-8).
 Since 7 December the build serves several users through Open WebUI with local accounts (ADR-32),
-answers Sovereign turns on the device (ADR-33), and has admission control, Prometheus metrics and
-a SIEM export of the audit chain (ADR-34). The work of 8–9 December added: the device as the
-whole local lane (ADR-36); the strict profile, the Secret residual-risk gate, write tools stopped
-at Sensitive and two-person signed policy (ADR-37); one OpenTelemetry trace per turn and an
+answers Sovereign turns on the device (ADR-33), and has admission control, Prometheus metrics and a
+SIEM export of the audit chain (ADR-34). The work of 8–9 December added: the device as the whole
+local lane (ADR-36); the strict profile, the Secret residual-risk gate, write tools stopped at
+Sensitive and two-person signed policy (ADR-37); one OpenTelemetry trace per turn and an
 observability stack with an alert for each §K row (ADR-38; run live on this host, EVALUATION §7d);
-an allowlisting egress proxy with the gateway on an internal network (ADR-39; its networks and
-proxy run live with a probe in the gateway's seat); attachment parsing in a sandboxed worker, ClamAV and an asynchronous
-upload queue; human approval of answers in Open WebUI; crash recovery; signed release manifests
-with rollback; nightly encrypted backups with a restore drill; purges of Hermes and Open WebUI history;
-the frozen held-out set; and a CI gate with mypy, property and contract tests, Semgrep, gitleaks,
-a CVE scan and an SBOM. The work of 10–11 December (ADR-40, ADR-41) set the default local lane,
-kept turns that fail closed off the cloud provider, and closed the failure paths a review found
-(malformed requests, cut-off streams, a guard that stalled other requests, a kill switch a restart
-cleared). Still missing: SSO through Keycloak, OpenBao, the canary, MLflow, the GPU
-host and vLLM (§E, §G), the managed config pin in Hermes, image pixel redaction and blind human
-reviewers.
+an allowlisting egress proxy with the gateway on an internal network (ADR-39; run
+live with the built gateway image in its seat, 28 / 28); attachment parsing in a sandboxed worker, ClamAV and
+an asynchronous upload queue; human approval of answers in Open WebUI; crash recovery; signed
+release manifests with rollback; nightly encrypted backups with a restore drill; purges of Hermes
+and Open WebUI history; the frozen held-out set; and a CI gate with mypy, property and contract
+tests, Semgrep, gitleaks, a CVE scan and an SBOM. The work of 10–11 December (ADR-40, ADR-41) set
+the default local lane, kept turns that fail closed off the cloud provider, and closed the failure
+paths a review found (malformed requests, cut-off streams, a guard that stalled other requests, a
+kill switch a restart cleared).
+
+**Still missing:** SSO through Keycloak, OpenBao, the canary, MLflow, the GPU host and vLLM (§E,
+§G), the managed config pin in Hermes, image pixel redaction and blind human reviewers.
 
 Across the 97 rows below: **34 Completed, 31 Modified, 25 Partial, 2 Simulated,
 5 Not implemented.**
@@ -57,7 +68,7 @@ Across the 97 rows below: **34 Completed, 31 Modified, 25 Partial, 2 Simulated,
 ## 0. What changed since the Initial Implementation
 
 The Initial Implementation was submitted on 12 November 2026 (commit `a55ebe1`, 40 commits). The
-final code is 46 commits later (commit `4617cbb`; one commit after it records the release and the CI run). Statuses in this matrix moved as follows:
+final code is 48 commits later (commit `681f51a`, 88 commits in all; the commit after it changes only the documents and the script that renders them as PDF). Statuses in this matrix moved as follows:
 
 | Status | Initial Implementation (12 Nov) | Final (11 Dec) |
 |---|---|---|
@@ -83,7 +94,7 @@ final code is 46 commits later (commit `4617cbb`; one commit after it records th
 | CI gate | Lint and the offline tests | Also mypy, Semgrep, gitleaks, a CVE scan of both lock files and an SBOM; every action pinned by commit | `.github/workflows/ci.yml` |
 | Evaluation | Three sets of 96 requests, 288 attachments, 48 labelled levels, a 30-minute load test, 64 attacks | The same, run again on the final build (73 attacks), plus a frozen held-out set of 1,000 requests (levels, spans, end to end against an unmasked baseline with two LLM judges), a multi-user scenario suite, and images read on the device | EVALUATION §0, §6c, §7c, §7d |
 | Requirement FR1 (level recall ≥ 99%) | Partial: 36 of 36 could not show 99% | Completed: 752 of 752 on the frozen set, lower bound 99.6% | EVALUATION §7c |
-| Requirement NFR1 (no disclosure in 1,000 held-out requests) | Partial: not measured at that scale | Measured twice on the frozen set and **not met**: 86 of 3,007 values left on the first pass (9 Dec, device lane), 31 of 3,613 on the second (11 Dec, final build, default lane); each pass led to one fix (the identifier rule, the Arabic particle rule), each measured post hoc only: 5 and 9 values still left on the affected requests | EVALUATION §7c |
+| Requirement NFR1 (no disclosure in 1,000 held-out requests) | Partial: not measured at that scale | Measured twice on the frozen set and **not met**: 86 of 3,007 values left on the first pass (9 Dec, device lane), 31 of 3,613 on the second (11 Dec, final build, default lane); each pass led to one fix (the identifier rule, the Arabic particle rule), each measured post hoc only: 5 values (17 by the corrected checker) and 9 values still left on the affected requests | EVALUATION §7c |
 
 ## 0b. Response to the Initial Implementation's evaluation
 
@@ -228,7 +239,7 @@ report answers them in its own feedback table. "Open" means the point still stan
 
 | Item | Status | Implementation and note |
 |---|---|---|
-| Two hosts, Docker Compose, 12 services | **Modified** | One host. `make up` (`scripts/up.sh`) starts gateway, Hermes and portal; `Dockerfile` + `docker-compose.yml` containerise the gateway (CPU, GLiNER baked in, read-only root, non-root user) behind the egress proxy on an internal network (ADR-39); `docker-compose.observability.yml` holds the monitoring stack (ADR-38), run live here; the gateway image built here and run live behind the proxy (`make isolation-check ARGS=--real`, 28 / 28, EVALUATION §7d). Hermes, the portal, Open WebUI and the on-device model run on the host (README, Deployment). |
+| Two hosts, Docker Compose, 12 services | **Modified** | One host. `make up` (`scripts/up.sh`) starts five processes: the on-device model, the gateway, Hermes, the portal and Open WebUI; `Dockerfile` + `docker-compose.yml` containerise the gateway (CPU, GLiNER baked in, read-only root, non-root user) behind the egress proxy on an internal network (ADR-39); `docker-compose.observability.yml` holds the monitoring stack (ADR-38), run live here; the gateway image built here and run live behind the proxy (`make isolation-check ARGS=--real`, 28 / 28, EVALUATION §7d). Hermes, the portal, Open WebUI and the on-device model run on the host (README, Deployment). |
 | Running without provider keys (added for evaluators; not in the architecture) | **Simulated** | `SH_OFFLINE=1` (`make up-offline`) replaces Core42 and Azure Foundry with deterministic simulations (`secure_hermes/offline.py`, ADR-30); every other component is real. Labelled in `/readyz`, the startup log, the portal's status line and every answer. No measurement uses it. `tests/test_offline.py`. |
 | Cost model (§I) | **Partial** | Cloud tokens priced per request; hosts not applicable (see NFR6). |
 
@@ -236,10 +247,10 @@ report answers them in its own feedback table. "Open" means the point still stan
 
 | Item | Status | Implementation and note |
 |---|---|---|
-| CI: ruff, mypy, unit and property tests, contract tests, SAST, CVE scan, SBOM | **Partial** | `.github/workflows/ci.yml` on every push and pull request: ruff, its format check and actionlint (`make lint`); mypy (`make typecheck`); the offline suite with coverage, including Hypothesis property tests (`tests/test_properties.py`: mask then restore gives the text back, whole and streamed; another session's vault never reveals a value) and contract tests against a vendored OpenAI Chat Completions schema (`tests/test_contract.py`); Semgrep's Python rules (`make sast`); gitleaks on the checked-out tree; a pip-audit CVE scan of both lock files that fails on a critical finding (`make audit-deps`, `scripts/audit_deps.py`); a CycloneDX SBOM of the runtime lock (`make sbom`). Actions pinned by commit. Local run of the gate: `results/ci-gate-2026-12-09.log`; on GitHub the gate passed on the final code (run 48685584598, commit `4617cbb`, 11 Dec 2026: check, sast and secrets jobs). mypy checks all 59 modules, none exempt (ADR-41); the gate also fails under 82% line coverage and when a Compose file does not parse. **Missing:** the Docker image is not built in CI. gitleaks scans the tree, not the history, which still holds an old gateway key. No image scan (Trivy). |
+| CI: ruff, mypy, unit and property tests, contract tests, SAST, CVE scan, SBOM | **Partial** | `.github/workflows/ci.yml` on every push and pull request: ruff, its format check and actionlint (`make lint`); mypy (`make typecheck`); the offline suite with coverage, including Hypothesis property tests (`tests/test_properties.py`: mask then restore gives the text back, whole and streamed; another session's vault never reveals a value) and contract tests against a vendored OpenAI Chat Completions schema (`tests/test_contract.py`); Semgrep's Python rules (`make sast`); gitleaks on the checked-out tree; a pip-audit CVE scan of both lock files that fails on a critical finding (`make audit-deps`, `scripts/audit_deps.py`); a CycloneDX SBOM of the runtime lock (`make sbom`). Actions pinned by commit. Local run of the gate: `results/ci-gate-2026-12-09.log`; on GitHub the gate passed on the final code (run 48688276805, commit `681f51a`, 11 Dec 2026: check, sast and secrets jobs). mypy checks all 59 modules, none exempt (ADR-41); the gate also fails under 82% line coverage and when a Compose file does not parse. **Missing:** the Docker image is not built in CI. gitleaks scans the tree, not the history, which still holds an old gateway key. No image scan (Trivy). |
 | Pinned dependencies | **Completed** | `requirements.lock` (uv-compiled, exact versions) and `requirements-runtime.lock` (the same versions without test tools, PyTorch's CPU build, and the SHA-256 of every file: the image installs it with `--require-hashes`); Semgrep in its own `requirements-semgrep.lock`; Hermes pinned by commit; Docker base image and observability images pinned by digest; CI actions pinned by commit. Both main locks are CVE-scanned (`make audit-deps`; cryptography and filelock were upgraded after the first scan). `make clean-room` installs from a clean copy and runs the checks (EVALUATION §1). |
-| Gates G1–G8 on a frozen 1,000-request set, MLflow | **Modified** | G1 is the CI gate above. The frozen, held-out set of 1,000 requests is built (`eval/frozen/`), with resumable runners for FR1 (levels), G3 (spans) and G2, G4, G5 (end to end with an unmasked baseline): `make eval-frozen-levels`, `eval-frozen-spans`, `eval-frozen` (`scripts/evaluate_frozen.py`; dry runs in `results/frozen-dryrun-20261208/`; results in EVALUATION.md). The older scripts measure G6 (latency, load) and G7 (cost); results are committed under `results/`. On the final build every gate was run and is reported with its status in EVALUATION §0: G1, G4, G5, G6 and G7 met, G2 not met, G3 met in English recall only, G8 (canary) not built. No MLflow; G2–G7 are run by hand, not as an automatic gate; no blind human reviewers. |
-| Signed release manifest, canary, rollback | **Partial** | `release.py`, `scripts/release.py` (`make release-key`, `release`, `verify-release`, `deploy`): one manifest per behaviour change pins the commit, the lock files, config, code, the model files and Hugging Face snapshots, the Hermes and skills commits, the Open WebUI version, the model ids and the latest gate results; it is signed with an Ed25519 key through `ssh-keygen -Y`. `deploy` verifies it, checks the commit out into its own tree and restarts from there (the rollback; a dry run unless `APPLY=1`). The gateway does not start with an `SH_RELEASE_ID` that fails to verify (`test_release.py`). Run on this host on 11 December: release `a835a74c5f58` of commit `4617cbb` signed, verified and deployed with `APPLY=1` (stack restarted from the release's tree in 82 s, the gateway reports the release id, smoke 2 / 2; `results/release-2026-12-11.log`). **Missing:** the canary (10% of traffic); with one release on the host, a rollback to an earlier one was not exercised. |
+| Gates G1–G8 on a frozen 1,000-request set, MLflow | **Modified** | G1 is the CI gate above. The frozen, held-out set of 1,000 requests is built (`eval/frozen/`), with resumable runners for FR1 (levels), G3 (spans) and G2, G4, G5 (end to end with an unmasked baseline): `make eval-frozen-levels`, `eval-frozen-spans`, `eval-frozen` (`scripts/evaluate_frozen.py`; dry runs in `results/frozen-dryrun-20261208/`; results in EVALUATION.md). The older scripts measure G6 (latency, load) and G7 (cost); results are committed under `results/`. On the final build every gate was run and is reported with its status in EVALUATION §0: G1 met except image signatures, G4, G5, G6 and G7 met, G2 not met, G3 (recall ≥ 99% per language and false positives ≤ 10%) met on the templated sets and, on the frozen set, in English recall only, G8 (canary) not built. No MLflow; G2–G7 are run by hand, not as an automatic gate; no blind human reviewers. |
+| Signed release manifest, canary, rollback | **Partial** | `release.py`, `scripts/release.py` (`make release-key`, `release`, `verify-release`, `deploy`): one manifest per behaviour change pins the commit, the lock files, config, code, the model files and Hugging Face snapshots, the Hermes and skills commits, the Open WebUI version, the model ids and the latest gate results; it is signed with an Ed25519 key through `ssh-keygen -Y`. `deploy` verifies it, checks the commit out into its own tree and restarts from there (the rollback; a dry run unless `APPLY=1`). The gateway does not start with an `SH_RELEASE_ID` that fails to verify (`test_release.py`). Run on this host on 11 December: three releases signed and verified; the stack deployed from `343b2443c3ff`, rolled back to `a835a74c5f58` in 52 s and rolled forward to `38c98ac1fe2c` (the final code), the gateway reporting each release id and the smoke test passing each time (`results/release-2026-12-11.log`). The drill found that a second release could not be deployed; fixed (AI_USAGE item 114, `test_the_release_environment_is_installed_before_shared_folders_are_linked_in`). **Missing:** the canary (10% of traffic). |
 | Kill switch `egress_enabled=false` within 30 s | **Completed** | Policy hot reload; automatic trip on 2 severe guard hits per hour; a trip is read back from the audit log at start, so only the operator key resets it (`make kill-switch-reset`; ADR-26, ADR-41; `test_a_tripped_kill_switch_survives_a_restart`); while either switch holds, Confidential, Sensitive and Secret turns are answered on the device or refused, and no answer model at the cloud provider is called. The two differ in reach and reset: the automatic trip leaves Open turns on the cloud lane and is cleared by the operator key; `egress_enabled: false` (and a policy file that cannot be loaded) stops Open turns too, and is cleared only by correcting the file; a policy file that cannot be read or holds a value of the wrong type switches egress off until it is fixed (`test_a_policy_file_that_breaks_while_running_switches_egress_off`); under the two-person rule, switching egress off needs no signature (ADR-37, `test_switching_egress_off_needs_no_signature`); `test_kill_switch_keeps_confidential_local`, `test_only_an_operator_key_resets_the_kill_switch`. |
 
 ## 11. Reliability and security (§K)

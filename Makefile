@@ -110,7 +110,7 @@ scenarios:        ## multi-user scenarios via the portal's service API: hidden c
 clean-room:       ## install from a clean copy into an empty folder, then lint and test there (log in results/)
 	scripts/clean_room.sh
 
-evidence:         ## every evaluation of docs/EVALUATION.md §0 in sequence (needs `make up`; about 1 h 30 min)
+evidence:         ## every evaluation of docs/EVALUATION.md §0 in sequence (needs `make up`; about 1 h 5 min)
 	scripts/evidence.sh
 
 eval:             ## full 96-item evaluation (real endpoints; about 3 minutes)

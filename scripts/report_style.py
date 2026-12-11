@@ -46,7 +46,8 @@ def widths(src: Path, dst: Path) -> None:
                 lens = sorted(_width(x) for x in cells)
                 want.append(max(6, min(lens[int(0.75 * (len(lens) - 1))], 120)))  # 75th percentile: long cells wrap
                 longest = max((len(w) for x in cells for w in re.sub(r"[`*]", "", x).split()), default=3)
-                need.append(min(longest + 2, 30) / 100)  # a line holds about 100 characters: never break a word
+                # A line holds about 100 characters: never break a word (bold text runs wider, hence + 4).
+                need.append(min(longest + 4, 30) / 100)
             frac = [max(w / sum(want), nd) for w, nd in zip(want, need, strict=True)]
             dashes = [max(4, round(72 * f / sum(frac))) for f in frac]
             out += [lines[i], "|" + "|".join("-" * d for d in dashes) + "|", *lines[i + 2 : j]]

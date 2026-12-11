@@ -41,7 +41,7 @@ Reference material is in `09_Reference/`: every implementation decision with its
 | §4.3 | Error handling | README "Failure behaviour" (a table of every failure and what the turn does); typed `SH_` error codes; ADR-41 |
 | §4.3 | Configuration and security | `.env.example`, `config/policy.json` (signed, hot-reloaded), `config/models.json`; provider keys only in the gateway process (ADR-29); no credentials in the repository (gitleaks in CI, `tests/test_results_hygiene.py`) |
 | §4.3 | Pinned dependencies | `requirements.lock`, `requirements-runtime.lock` (with hashes), `requirements-semgrep.lock`; the base image by digest; Hermes by commit; CI actions by commit; model files by SHA-256 |
-| §4.3 | Version control; tests in CI | 86 commits up to the final code, 40 of them at the Initial Implementation (`git log`); `.github/workflows/ci.yml` on every push, green on the final code (run 48685584598, commit `4617cbb`) |
+| §4.3 | Version control; tests in CI | 88 commits up to the final code, 40 of them at the Initial Implementation (`git log`); `.github/workflows/ci.yml` on every push, green on the final code (run 48688276805, commit `681f51a`) |
 | §4.4 | Final architecture diagram of the deployed system | `docs/diagrams/architecture.png`; `docs/ARCHITECTURE.md` (deployment table, trust boundary, what crosses each boundary, state machine, sequence, capacity and scaling) |
 | §4.5 | Unit, integration, end-to-end, failure-case tests | EVALUATION §1 lists every test file and what it covers; failure cases: `tests/test_failure_paths.py`, `tests/test_egress.py`, `tests/test_device_model.py`, `tests/test_sh_docs.py`; end to end: `scripts/scenarios.py`, `stress.py`, `e2e_artifacts.py`, `adversarial.py` |
 | §4.5 | Performance | EVALUATION §0 and §4: latency percentiles, a 30-minute load test at 20 sessions, a 40-session burst |
@@ -49,20 +49,20 @@ Reference material is in `09_Reference/`: every implementation decision with its
 | §4.5 | Results against the proposal's targets, met or not, and why | EVALUATION §0, first table: one row a target, with "Met", "Not met" or "Not measurable here" and the reason |
 | §4.6 | Reproducible deployment | README "Install and configure" and "Run it" (`make setup`, `make models`, `make hermes-install`, `make up`); `make clean-room` installs and checks a clean copy; `make docker` for the container option; `make evidence` reruns the evaluations |
 | §4.6 | Health checks, logging, monitoring | `/healthz`, `/readyz`; content-free JSON logs; `/metrics`; `make obs-up` (collector, Prometheus with 18 alert rules, Alertmanager, Grafana, Tempo, Loki), checked live by `make obs-verify` |
-| §4.6 | Rollback and recovery | Signed release manifests and `make deploy RELEASE=<id>` (release `a835a74c5f58` signed, verified and deployed on 11 December, `results/release-2026-12-11.log`); `make backup` and `make restore-drill`; crash recovery of turns in flight; the kill switch (README "Releases, rollback and backups", "Failure behaviour") |
+| §4.6 | Rollback and recovery | Signed release manifests and `make deploy RELEASE=<id>` (three releases signed, verified and deployed in turn on 11 December, with a rollback in 52 s: `results/release-2026-12-11.log`); `make backup` and `make restore-drill`; crash recovery of turns in flight; the kill switch (README "Releases, rollback and backups", "Failure behaviour") |
 | §4.6 | README: install, configure, deploy, test, examples, troubleshooting | `README.md`, in that order |
-| §5 | AI-assisted development: understanding, verification, transparency | `docs/AI_USAGE.md`: tools and how their output was checked; 113 defects found in generated code and how each was fixed; what the author can explain, component by component |
+| §5 | AI-assisted development: understanding, verification, transparency | `docs/AI_USAGE.md`: tools and how their output was checked; 114 defects found in generated code and how each was fixed; what the author can explain, component by component |
 
 ## Not implemented or not met, with impact
 
 | What the proposal specified | State in this build | Impact |
 |---|---|---|
-| NFR1: no disclosure in 1,000 held-out requests | **Not met**, measured twice on the frozen set: 86 values on the first pass, 31 on the final build (EVALUATION §7c) | On the final build 25 Arabic names written after an attached "and" and 6 place names left the machine in masked requests. Each pass led to one fix, measured post hoc only (5 values left on the affected requests after the first fix, 9 after the second); the set is no longer held out for those two rules. Not acceptable for real Sensitive data without a new, larger held-out test |
+| NFR1: no disclosure in 1,000 held-out requests | **Not met**, measured twice on the frozen set: 86 values on the first pass, 31 on the final build (EVALUATION §7c) | On the final build 25 Arabic names written after an attached "and" and 6 place names left the machine in masked requests. Each pass led to one fix, measured post hoc only (on the affected requests, 17 values left after the first fix by the corrected checker, which the run reported as 5, and 9 after the second); the set is no longer held out for those two rules. Not acceptable for real Sensitive data without a new, larger held-out test |
 | FR2 and G3 on the frozen set: span recall ≥ 99% per language; false positives ≤ 10% | **Met in English (99.7%), not in Arabic (98.3% held out; 99.7% after the fix, post hoc)**; 25% of masked values are not sensitive | Some Arabic values leave unmasked (the row above). Over-masking makes the masked text harder for the cloud model to read, most of all in Arabic and on public requests that were raised; answers stayed at 97% correct |
 | FR2: pixel redaction of images (faces, stamps, signatures) | **Not implemented.** Images become text on the local lane; pixels never go to the cloud model | The cloud model reasons from a transcription and a description, not from the image; by default the local lane's vision model (Core42) sees the pixels |
 | FR5: network-level enforcement for Hermes | **Partial.** Enforced by configuration and by Hermes holding no provider key; the Compose network rule is verified, but `make up` runs on the host | A user with shell access on this host could point Hermes at a provider directly; there is no managed config lock (Hermes v0.14 has none) |
 | On-prem local model as the whole local lane | **Modified.** Built and measured (`SH_LOCAL_LANE=device`), not the default: too slow on a laptop (local stages p95 8.0 s against a target of 6 s) | By default Core42 classifies every turn that is not Sovereign and Foundry `gpt-5.6-sol` answers Secret turns, both from plaintext (ADR-6, ADR-40) |
-| NFR5 (availability in a pilot), NFR8 (task time against manual redaction) | **Not implemented.** Both need a pilot with users | No evidence on availability over weeks or on productivity; the probes, SLO rules and dashboard exist and ran live |
+| NFR5 (availability in a pilot), NFR8 (task time against manual redaction) | **Not implemented; not measurable here.** Both need a pilot with users | No evidence on availability over weeks or on productivity; the probes, SLO rules and dashboard exist and ran live |
 | NFR2: two blind human reviewers | **Partial.** Scored automatically and by two LLM judges | Fluency and reasoning quality are not judged by people |
 | OpenBao (secrets, key wrapping) | **Not implemented.** Secrets in a git-ignored `.env`; keys as 0600 files | Keys are not wrapped or rotated by a secrets service |
 | GPU plan, vLLM, twelve services on a GPU host | **Not implemented / Modified.** One gateway process, llama.cpp on the laptop's GPU | The capacity analysis of the proposal is untested; ARCHITECTURE "Capacity and scaling" says what one host carries |
@@ -97,7 +97,7 @@ make check
 make models && make hermes-install && make up-offline
 ```
 
-`make check` runs lint, mypy and the 890 offline tests in under two minutes and needs no key
+`make check` runs lint, mypy and the 892 offline tests in under two minutes and needs no key
 or network model. `make up-offline` serves http://127.0.0.1:8080 with models that are labelled
 as simulated.
 

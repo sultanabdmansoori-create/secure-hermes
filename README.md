@@ -61,20 +61,19 @@ reason; `make evidence` reruns the batteries.
 | Exact restoration 100%, none across sessions (FR3) | **972 / 972** tokens on the templated sets, 1,731 / 1,731 on the frozen set; another session or user gets `[withheld]` | Met |
 | Fail closed on any failed safeguard (FR4) | a failed turn is answered on this machine or refused; provider outages 4 / 4 | Met |
 | Utility ≥ 90% of the unmasked baseline (NFR2) | frozen set: answers correct **97.2% masked against 95.7% unmasked** (ratio 1.016), LLM judges 0.98; 288 / 288 on the templated sets | Met (automatic score and LLM judges; no human reviewers) |
-| p95 ≤ 20 s end to end; first token ≤ 5 s; local stages ≤ 6 s (NFR3) | **4.2 s**; 3.1 s; 1.3 s on the frozen set (templated sets: 4.6 s; 2.6 s; 1.3 s) | Met on this host |
-| 20 sessions, ≥ 1 request/s for 30 min, < 1% errors (NFR4) | **1,817 / 1,817**, 0 errors, 1.0 req/s, p95 4.7 s | Met |
+| p95 ≤ 20 s end to end; first token ≤ 5 s; local stages ≤ 6 s (NFR3) | **4.2 s**; 3.1 s; 1.3 s on the frozen set (templated sets: 4.5 s; 2.5 s; 1.3 s) | Met on this host |
+| 20 sessions, ≥ 1 request/s for 30 min, < 1% errors (NFR4) | **1,817 / 1,817**, 0 errors, 1.0 req/s (60 started and 58–61 completed a minute), p95 4.7 s | Met |
 | Cost < US$0.08 per request (NFR6) | **US$0.0006** per cloud request | Met for the metered cloud lane |
-| Build gate: tests, static analysis, CVE scan (G1) | 890 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push; green on the final code (GitHub Actions run 48685584598) | Met |
+| Build gate: tests, static analysis, CVE scan (G1) | 892 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push; green on the final code (GitHub Actions run 48688276805); releases signed, the image not | Met, except image signatures |
 | False positives ≤ 10% of masked values (G3) | 2.8% on the templated set; 25.4% on the frozen set (15.4% on Confidential+ requests) | Met on one, not on the other |
-| Image pixel redaction (FR2); availability in a pilot (NFR5); task-time study (NFR8); canary (G8) | not built or not measurable without a pilot | Not implemented |
+| Image pixel redaction (FR2); availability in a pilot (NFR5); task-time study (NFR8); canary (G8) | not built (pixel redaction, canary) or not measurable without a pilot (NFR5, NFR8) | Not implemented; not measurable here |
 
 Also on the final build: agent stress test **12 / 12** and **36 / 36** with 0 leaks; files in
 (22 formats) and out (Word, PDF, Excel, PowerPoint, HTML) **30 / 31** and **29 / 30** with 0 leaks
 (the miss: the provider's filter refuses the prompt-injection document); adversarial battery
 **73 / 73**; multi-user scenarios **37 / 37**;
 monitoring chain 14 / 14; container network rule 28 / 28; backup restored and audit chain valid;
-signed release `a835a74c5f58` verified and deployed (the stack restarted from the release's tree in
-82 s; `results/release-2026-12-11.log`).
+three signed releases deployed in turn with a rollback in 52 s (`results/release-2026-12-11.log`).
 
 The tables below are the history: the same measures on each earlier build.
 
@@ -130,7 +129,7 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 | Automated tests | **935 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules were exempt on that build; none is on the final build) |
 | Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
 | Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
-| Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers; 86 by the checker as corrected on 11 December), **5 after the identifier rule** (post hoc) |
+| Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers; 86 by the checker as corrected on 11 December), **5 after the identifier rule** (post hoc; 17 by the corrected checker) |
 | On-device classifier latency | p50 2.4 s, p95 8.0 s per request on the laptop; 10% of requests ran past the 8 s budget and failed closed |
 | CI gate on GitHub | passed (lint, mypy, tests, Semgrep, gitleaks, CVE scan, SBOM) |
 | Restore drill of an encrypted backup | passed, audit chain valid (`results/restore-drill-2026-12-08.log`) |
@@ -166,7 +165,7 @@ the only platform the whole stack was run on, while CI runs the tests on Ubuntu)
 | `make hermes-install` | about 2 min | Hermes Agent under `~/.hermes` |
 | `make webui-install` (optional) | about 3 min | `.venv-webui` 1.9 GB |
 | On-device model (optional) | download of 5.7 GB (+ 0.9 GB) | `models/` 6.1 GB |
-| `make check` | about 1 min 45 s (890 tests and a check of every result file, in about 1 min) | — |
+| `make check` | about 1 min 45 s (892 tests and a check of every result file, in about 1 min) | — |
 | `make up` | about 1 min | state under `var/` |
 
 The deployments the code expects are named in `config/models.json`: `gpt-4o` on Core42 (classify,
@@ -218,7 +217,7 @@ into `~/.hermes/hermes-agent`, and adds a `hermes` launcher in `~/.local/bin`.
 make webui-install
 ```
 
-This installs Open WebUI 0.13.5 into its own environment, `.venv-webui` (about 1.5 GB; it is
+This installs Open WebUI 0.13.5 into its own environment, `.venv-webui` (about 1.9 GB; it is
 kept apart from the gateway's pinned dependencies). Without it, `make up` serves only the
 classic single-user page.
 
@@ -505,7 +504,7 @@ The observability stack (ADR-38) runs in Docker, every port on loopback:
 | `make obs-verify` | After some traffic: every target up, the rules loaded, turns stored as traces, logs stored, and no request value in either (`scripts/obs_verify.py`) |
 | `make isolation-check` | The container network rule, live: `docker-compose.yml`'s networks and the real egress proxy, a probe in the gateway's seat (`scripts/check_isolation.sh`; needs only the Python base image). `ARGS=--real` puts the built gateway image in the seat and sends two real turns through it (needs `docker compose build sh-gateway`) |
 
-Run live on the build laptop on 9 December 2026 (EVALUATION §7d).
+Run live on the build laptop on 9 December 2026 and again on the final build on 11 December (EVALUATION §7d, §7f).
 
 ### Policy signatures (two-person rule)
 
@@ -542,7 +541,7 @@ Keep a copy of the backup key apart from the backups: without it they cannot be 
 The gateway is the component that holds the provider keys and does all the masking, so it is the
 one containerised. Hermes's tested setup is the pinned checkout. The architecture's per-user
 runtime containers are not built (TRACEABILITY.md §3, §9). The image was built on the build laptop
-on 9 December 2026 (3.76 GB; pip installs `requirements-runtime.lock` with `--require-hashes`, so
+on 9 December 2026 and rebuilt from the final code on 11 December (3.76 GB; pip installs `requirements-runtime.lock` with `--require-hashes`, so
 every package file must match the SHA-256 in the lock; `python scripts/verify_gateway_image.py`
 checks the model files against Hugging Face's hashes and the packages against the lock), and the
 Compose stack ran live with it: `make isolation-check ARGS=--real`, 28 / 28 (EVALUATION §7d).
@@ -588,7 +587,7 @@ value is still in the Git history and opens nothing.
 |---|---|---|
 | `make test-live` | 3 tests against real Core42, Foundry and GLiNER (about 40 s) | keys |
 | `make eval` | 96-item privacy, utility, latency and cost evaluation with an unmasked baseline (about 3 min) | keys |
-| `make eval-attachments` | 48 memos × 6 file formats through the real pipeline (about 15 min) | keys |
+| `make eval-attachments` | 48 memos × 6 file formats through the real pipeline (about 5 min) | keys |
 | `make eval-precision` | Span precision: how much of what is masked is really sensitive (96 memos) | keys |
 | `make eval-levels` | The 48-item labelled level set (FR1): confusion matrix, recall on Confidential+ | keys |
 | `make frozen-set` | Checks that the frozen, held-out set (`eval/frozen/frozen-1000.jsonl`: 1,000 requests, 500 English and 500 Arabic) rebuilds byte for byte from its generator and matches its manifest | — |
@@ -602,7 +601,7 @@ value is still in the Git history and opens nothing.
 | `make clean-room` | Copies the repository into an empty folder and runs `make setup` and `make check` there, as an evaluator would | — |
 | `make load` | NFR4: 20 sessions, 1 request/s, 30 minutes | a running gateway |
 | `make submission` | The submission folder: every document as PDF, the diagrams, a zip of the committed source (needs pandoc, LibreOffice) | — |
-| `make evidence` | The clean-room check, the live tests, coverage, the level, precision, text and attachment evaluations, stress, files in and out, the 30-minute load test and the adversarial test, in sequence, as in EVALUATION.md §0 (about 1 h 30 min; about US$3 of Foundry calls, plus Core42). Run on their own: `make scenarios`, the frozen-set evaluations, `make obs-verify`, `make isolation-check`, `make restore-drill` | `make up` |
+| `make evidence` | The clean-room check, the live tests, coverage, the level, precision, text and attachment evaluations, stress, files in and out, the 30-minute load test and the adversarial test, in sequence, as in EVALUATION.md §0 (about 1 h 5 min on 11 December; about US$3 of Foundry calls, plus Core42). Run on their own: `make scenarios`, the frozen-set evaluations, `make obs-verify`, `make isolation-check`, `make restore-drill` | `make up` |
 
 Each writes its results under `results/`; EVALUATION.md lists every run.
 

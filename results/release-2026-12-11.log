@@ -92,3 +92,49 @@ tree already had var linked in, and the package search walked var/releases/<each
 The stack was not touched (the stop step comes later): the gateway still reported release a835a74c5f58.
 Fixed in secure_hermes/release.py (the environment is installed before the shared folders are linked,
 and a marker says it is complete) and pyproject.toml (namespaces = false); tests in tests/test_release.py.
+=== 2026-12-11 05:12:55 third release, of commit 681f51a (the deploy fix)
+release 38c98ac1fe2c: var/releases/38c98ac1fe2c/manifest.json, signed and verified
+=== 2026-12-11 05:13:12 rollback drill with the fixed deploy
+=== 05:13:12 make deploy RELEASE=343b2443c3ff APPLY=1  (the release whose deploy hung before the fix)
+  gateway ready
+release 343b2443c3ff: tree var/releases/343b2443c3ff/tree
+  checked 96 files
+  checked 2 model files
+  checked 11 snapshot files
+  restart             73683.8 ms
+  total               77310.6 ms
+exit 0 after 77 s; the running gateway: sh_build_info{mode="live",policy_version="2026.12.07",release="343b2443c3ff"} 1
+  38c98ac1fe2c  2026-12-11T01:12:59+00:00  commit 681f51a162  policy 2026.12.07
+* 343b2443c3ff  2026-12-11T00:59:16+00:00  commit bf19503be6  policy 2026.12.07
+  a835a74c5f58  2026-12-11T00:54:22+00:00  commit 4617cbb854  policy 2026.12.07
+[PASS] EN stream: HTTP 200, lane=cloud, level=SENSITIVE, 5.6s, missing=[]
+[PASS] AR non-stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 2.9s, missing=[]
+=== 05:14:38 make deploy RELEASE=a835a74c5f58 APPLY=1  (roll back to the first release)
+  gateway ready
+release a835a74c5f58: tree var/releases/a835a74c5f58/tree
+  checked 96 files
+  checked 2 model files
+  checked 11 snapshot files
+  restart             48080.4 ms
+  total               51640.0 ms
+exit 0 after 52 s; the running gateway: sh_build_info{mode="live",policy_version="2026.12.07",release="a835a74c5f58"} 1
+  38c98ac1fe2c  2026-12-11T01:12:59+00:00  commit 681f51a162  policy 2026.12.07
+  343b2443c3ff  2026-12-11T00:59:16+00:00  commit bf19503be6  policy 2026.12.07
+* a835a74c5f58  2026-12-11T00:54:22+00:00  commit 4617cbb854  policy 2026.12.07
+[PASS] EN stream: HTTP 200, lane=cloud, level=SENSITIVE, 3.4s, missing=[]
+[PASS] AR non-stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 2.1s, missing=[]
+=== 05:15:36 make deploy RELEASE=38c98ac1fe2c APPLY=1  (roll forward to the latest release; the stack stays on it)
+  gateway ready
+release 38c98ac1fe2c: tree var/releases/38c98ac1fe2c/tree
+  checked 96 files
+  checked 2 model files
+  checked 11 snapshot files
+  restart             70604.2 ms
+  total               74504.7 ms
+exit 0 after 74 s; the running gateway: sh_build_info{mode="live",policy_version="2026.12.07",release="38c98ac1fe2c"} 1
+* 38c98ac1fe2c  2026-12-11T01:12:59+00:00  commit 681f51a162  policy 2026.12.07
+  343b2443c3ff  2026-12-11T00:59:16+00:00  commit bf19503be6  policy 2026.12.07
+  a835a74c5f58  2026-12-11T00:54:22+00:00  commit 4617cbb854  policy 2026.12.07
+[PASS] EN stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 4.6s, missing=[]
+[PASS] AR non-stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 2.5s, missing=[]
+=== 05:16:58 end of the rollback drill
