@@ -83,3 +83,12 @@ sh_build_info{mode="live",policy_version="2026.12.07",release="a835a74c5f58"} 1
 [PASS] AR non-stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 4.6s, missing=[]
     answer: فازت شركة أنظمة لؤلؤة الصحراء بالعقد، ووافق على الترسية خالد الشامسي، مدير المشتريات.
 === 04:56:23 end
+=== 2026-12-11 04:59:13 second release, of commit bf19503, for the rollback drill
+.venv/bin/python scripts/release.py create
+release 343b2443c3ff: var/releases/343b2443c3ff/manifest.json, signed and verified
+=== 04:59:20 make deploy RELEASE=343b2443c3ff APPLY=1 did not finish: stopped by hand at 05:10
+the step "install the release's code" (uv pip install -e .) was still running after 10 minutes. The
+tree already had var linked in, and the package search walked var/releases/<each release>/tree/var/...
+The stack was not touched (the stop step comes later): the gateway still reported release a835a74c5f58.
+Fixed in secure_hermes/release.py (the environment is installed before the shared folders are linked,
+and a marker says it is complete) and pyproject.toml (namespaces = false); tests in tests/test_release.py.

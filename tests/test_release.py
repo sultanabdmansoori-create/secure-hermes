@@ -15,6 +15,7 @@ from pathlib import Path
 import pytest
 
 from secure_hermes.release import (
+    ENV_READY,
     Layout,
     ReleaseError,
     check_files,
@@ -24,6 +25,7 @@ from secure_hermes.release import (
     hashes_at_commit,
     make_key,
     release_id_of,
+    restart_plan,
     routes_from_config,
     sign,
     startup_release_id,
@@ -210,6 +212,40 @@ def test_deploy_dry_run_checks_out_verifies_and_restarts_nothing(layout):
     assert commands["stop the running stack"].cwd == layout.root
     assert not (tree / ".env").is_symlink() and not (layout.releases_dir / "CURRENT").exists()  # nothing ran
     assert deploy(release_id, layout).checked["files"] == len(doc["files"])  # the tree is reused
+
+
+def test_the_release_environment_is_installed_before_shared_folders_are_linked_in(layout):
+    """With `var` linked in, the editable install walked every other release's tree through it and
+    a second release never finished deploying (rollback drill, 11 December 2026)."""
+    release_id, _ = _release(layout)
+    tree = layout.releases_dir / release_id / "tree"
+    what = [s.what for s in deploy(release_id, layout).plan]
+    install, link_var = what.index("install the release's code"), what.index("link var into the release tree")
+    assert what[0].startswith("take shared folders out") and install < link_var < what.index("stop the running stack")
+    assert what[install + 1] == "mark the release's environment complete"
+    # A deploy that failed half-way left the links and an unfinished environment: the links go
+    # before the install and the environment is made again.
+    (tree / ".venv").mkdir()
+    (tree / "var").symlink_to(layout.root / "var")
+    plan = restart_plan(layout, tree, release_id)
+    assert plan[0].action is not None and "install the release's code" in [s.what for s in plan]
+    plan[0].action()
+    assert not (tree / "var").exists()
+    # A finished environment is not installed again, and nothing is unlinked on the way.
+    (tree / ".venv" / ENV_READY).write_text("ok")
+    what = [s.what for s in restart_plan(layout, tree, release_id)]
+    assert what[0] == "link .env into the release tree" and "install the release's code" not in what
+
+
+def test_the_package_search_does_not_walk_folders_that_are_not_packages():
+    """`pip install -e .` must not descend into var/ (deployed release trees link back to it)."""
+    import tomllib
+
+    root = Path(__file__).resolve().parent.parent
+    find = tomllib.loads((root / "pyproject.toml").read_text())["tool"]["setuptools"]["packages"]["find"]
+    assert find == {"include": ["secure_hermes*"], "namespaces": False}
+    for folder in (root / "secure_hermes").rglob("*.py"):
+        assert (folder.parent / "__init__.py").is_file(), f"{folder.parent} would no longer be packaged"
 
 
 def test_a_changed_policy_file_fails_verification(layout):

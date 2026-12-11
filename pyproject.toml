@@ -80,6 +80,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["secure_hermes*"]
+# Only folders with an __init__.py are packages. With namespace packages on (the default), the
+# search walks every folder of the checkout and follows links: var/ holds deployed release trees
+# that link back to var/, and `pip install -e .` did not return once two releases existed.
+namespaces = false
 
 [tool.setuptools.package-data]
 "secure_hermes.portal" = ["static/*.html", "static/*.css", "static/*.js"]

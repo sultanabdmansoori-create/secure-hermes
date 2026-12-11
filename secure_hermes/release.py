@@ -576,26 +576,58 @@ def _link(target: Path, link: Path) -> Callable[[], None]:
     return make
 
 
+# Written into the release's environment when its installation has finished.
+ENV_READY = ".sh-release-ready"
+
+
+def _unlink(links: list[Path]) -> Callable[[], None]:
+    def remove() -> None:
+        for link in links:
+            if link.is_symlink():
+                link.unlink()
+
+    return remove
+
+
+def _mark_ready(venv: Path) -> Callable[[], None]:
+    def mark() -> None:
+        (venv / ENV_READY).write_text("the release's locked dependencies and code are installed\n")
+
+    return mark
+
+
 def restart_plan(layout: Layout, tree: Path, release_id: str) -> list[Step]:
-    """How the stack moves to the release's tree: shared state linked in, the release's own
-    environment from its lock file, the running stack stopped, the stack started from the tree
-    with ``SH_RELEASE_ID``, and the gateway's build info checked."""
+    """How the stack moves to the release's tree: the release's own environment from its lock
+    file, shared state linked in, the running stack stopped, the stack started from the tree with
+    ``SH_RELEASE_ID``, and the gateway's build info checked.
+
+    The environment is built **before** ``var`` and ``models`` are linked in. The editable install
+    looks for packages by walking the tree and follows links; ``var`` holds every release's tree,
+    and each deployed tree links back to ``var``, so with a second release on the host that walk
+    never ended and the deploy hung (found by the rollback drill of 11 December 2026). A marker
+    file says the environment is complete; one that a failed deploy left half-made is finished."""
     venv = tree / ".venv"
     uv_env = {"VIRTUAL_ENV": str(venv)}
-    steps = [
-        Step(f"link {name} into the release tree", action=_link(target, tree / name))
-        for name, target in (
-            (".env", layout.root / ".env"),
-            ("var", layout.root / "var"),
-            ("models", layout.models_dir),
-        )
+    shared = [
+        (".env", layout.root / ".env"),
+        ("var", layout.root / "var"),
+        ("models", layout.models_dir),
     ]
     if (layout.root / ".venv-webui").exists():
-        steps.append(Step("link .venv-webui", action=_link(layout.root / ".venv-webui", tree / ".venv-webui")))
-    if not venv.exists():
+        shared.append((".venv-webui", layout.root / ".venv-webui"))
+    steps: list[Step] = []
+    if not (venv / ENV_READY).is_file():
         index = ["--extra-index-url", "https://download.pytorch.org/whl/cpu", "--index-strategy", "unsafe-best-match"]
         steps += [
-            Step("create the release's environment", ["uv", "venv", "--python", "3.12", str(venv)], tree),
+            Step(
+                "take shared folders out of the release tree while it is installed",
+                action=_unlink([tree / name for name, _ in shared]),
+            ),
+            Step(
+                "create the release's environment",
+                ["uv", "venv", "--allow-existing", "--python", "3.12", str(venv)],
+                tree,
+            ),
             Step(
                 "install the release's locked dependencies",
                 ["uv", "pip", "install", "-r", "requirements.lock", *index],
@@ -603,7 +635,9 @@ def restart_plan(layout: Layout, tree: Path, release_id: str) -> list[Step]:
                 uv_env,
             ),
             Step("install the release's code", ["uv", "pip", "install", "-e", ".", "--no-deps"], tree, uv_env),
+            Step("mark the release's environment complete", action=_mark_ready(venv)),
         ]
+    steps += [Step(f"link {name} into the release tree", action=_link(target, tree / name)) for name, target in shared]
     steps += [
         Step("stop the running stack", ["scripts/down.sh"], layout.root),
         Step("start the stack from the release tree", ["scripts/up.sh"], tree, {"SH_RELEASE_ID": release_id}),
