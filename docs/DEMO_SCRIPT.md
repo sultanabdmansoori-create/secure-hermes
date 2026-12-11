@@ -1,69 +1,101 @@
-# Demo script: Final Implementation and Deployment (about 10 minutes)
+# The recorded demo: what it shows and how it was made
 
-A shot list for the recorded demonstration the brief asks for (§6, item 7). It covers the five
-things the brief names: the main workflows end to end on the deployed system, the architecture
-and key decisions, the test and evaluation results, how the system handles failures, and what
-changed since the Initial Implementation. Every value on screen is synthetic.
+`Secure_Hermes_Final_Demo.mp4` (9.4 minutes, 1920 x 1080, with captions; `.srt` beside it) is the
+recorded demonstration the brief asks for (§6, item 7). It covers the five things the brief names:
+the main workflows end to end on the deployed system, the architecture and key decisions, the
+test and evaluation results, how the system handles failures, and what changed since the Initial
+Implementation. Every value on screen is synthetic.
 
-The video of the Initial Implementation (12 November 2026, the classic single-user page) was
-recorded automatically with a synthesized voice; `demo/` holds the scripts that made it and
-[`demo/README.md`](../demo/README.md) says how. This script is for a presenter recording the final
-build live.
+**How it was made, and what is disclosed.** The recording was made automatically on 11 December
+2026 on the deployed system: signed release `c6eeda237cb6` of commit `20af746`, started by
+`make deploy`, with the real Core42 and Azure AI Foundry endpoints and the on-device model. A
+Playwright script drives Open WebUI and Grafana in a browser; nothing is mocked. Waiting for a
+model is fast-forwarded and the status line under each answer shows the real time. The terminal
+scenes replay output captured on the same release just before the recording. The narration is a
+**synthesized voice** reading `demo/scenes.json`, whose text is also the captions; the scripts and
+the narration text were written with Claude Code at the author's direction, as
+`docs/AI_USAGE.md` declares. `demo/README.md` has the commands that reproduce the recording.
 
-## Before recording
+## Contents
 
-```bash
-make up            # device model :8089, gateway :8787, Hermes :8642, portal :8080, Open WebUI :8090 (about a minute)
-```
-
-```bash
-make obs-up        # collector, Prometheus + alerts, Alertmanager, Grafana, Tempo, Loki (Docker)
-```
-
-```bash
-make demo-files    # synthetic files in var/demo: labelled Word memo, bids.csv, scan, photo, Arabic memo, tool.exe
-```
-
-- Sign in to Open WebUI at http://127.0.0.1:8090 as the admin of `.env`, and in a private window as
-  a second user (create one under **Admin Panel → Users**).
-- Open Grafana at http://127.0.0.1:3000, or the port `make obs-up` printed if 3000 was taken (dashboard **Secure Hermes · SLOs and §K alerts**; user `admin`, password in `var/grafana_admin_password`).
-- Keep a terminal in the repository, and open `docs/diagrams/architecture.png`,
-  `docs/EVALUATION.md` §0, `docs/TRACEABILITY.md` and `docs/SUBMISSION.md`.
-
-## Shot list
-
-| Time | Show | Do and say |
+| Time | Scene | What is on screen |
 |---|---|---|
-| 0:00 | `docs/diagrams/architecture.png` | **Problem and idea.** Staff want a frontier model on confidential work and the content must not leave: mask locally, reason globally, restore by code. Walk the request path left to right (Open WebUI → portal → Hermes → gateway → model) and the eight gateway stages. Point at the three colours: plaintext stays on the host, masked text goes to the cloud lane, and the two red arrows are the honest part: Core42 and Foundry in the UAE stand in for the on-prem local model and do receive plaintext, Core42 to classify each turn and Foundry `gpt-5.6-sol` to answer Secret turns (ADR-6, ADR-40). The green box is the model on this machine: Sovereign turns and every turn that fails closed (ADR-41). |
-| 1:00 | Same figure, lower half | **Deployment.** One host, five processes from `make up`; state on disk; the observability stack and the gateway container with its egress proxy in Docker Compose; the CI gate on every push. |
-| 1:30 | Open WebUI, model **Secure Hermes · Agent**; attach `var/demo/award-memo.docx` and `var/demo/bids.csv`; ask *"Compare the bids and make a one-page decision brief as brief.docx and a workbook bids.xlsx with a total."* | **Main workflow 1: files in, files out.** The status line under the answer: level (from the file's Purview label), values masked, cloud lane, cost, time. Open the privacy receipt and **What the cloud model saw**: `[ORG_2]`, `[AMOUNT_1] (lower amount)`, the IBAN as a token. Download `brief.docx` and `bids.xlsx`: they hold the real names and amounts, and the `SUM` is computed; the cloud model only ever wrote tokens (ADR-20, ADR-35). |
-| 3:00 | Ask in Arabic (the Arabic award memo from `var/demo`) | **Workflow 2: Arabic.** Right to left, Arabic names and Arabic-Indic digits masked and restored the same way. |
-| 3:30 | Ask the Secret example (a defence briefing) | **Workflow 3: Secret does not go to the cloud lane.** Status line: Secret, local lane, nothing masked. Read the model on the receipt, `local:foundry:gpt-5.6-sol` (if the provider's content filter refuses the prompt, the receipt shows `local:device:` instead: the device answered, which is the designed fallback; rehearse the prompt once before recording): in this build the stand-in for the on-prem model answered from the unmasked request, in UAE North (ADR-40). Say that `SH_LOCAL_LANE=device` moves this onto the machine and what it costs in latency (EVALUATION §7d). |
-| 4:00 | Click the **Sovereign** shield, ask about a personal record | **Workflow 4: Sovereign.** "On this device only": Qwen3.5-9B on llama.cpp answered; the level came from rules, dictionaries and GLiNER on this machine, and no provider was called, not even to classify (ADR-33). Show the receipt's model, which starts `local:device:`. |
-| 4:30 | **Approve answer** under an answer; then the second user's window | **Review and isolation.** Answers are drafts until approved; the verdict is audited as hashes only. The second user sees none of the first user's chats or files; a direct link to the first user's file returns 404 (ADR-32). |
-| 5:00 | Open WebUI and a terminal, one failure after another | **Failures, live.** (a) Upload `var/demo/tool.exe`: refused before anything is read. (b) `scripts/device_model.sh stop`, then a Sovereign question: an explicit 503, "the on-device model is unavailable … nothing left this machine", and no fallback to a provider (fail closed). `curl -s 127.0.0.1:8787/readyz` shows `"device_model": false`; `scripts/device_model.sh` brings it back. (c) `make demo-failures`: five malformed requests each get a typed 400 (`{"messages": 5}` returned 500 before the final review), then one user sending 125 calls in a minute gets `429 SH_RATE_LIMITED` with `Retry-After` for the calls over 120 while a second user is served (admission control, ADR-34). |
-| 6:15 | Terminal: the last result in `results/adversarial/` (`make adversarial` takes about four minutes; if a run trips the kill switch, as one did on 11 December, `make kill-switch-reset` afterwards) | **Failures, systematically.** The attack battery on the running gateway: evasive layouts, prompt injection at the classifier, another key naming the session, malformed bodies and hostile files, 40 sessions at once, and Core42 or Foundry unreachable. Open the outage cases: with a provider down the turn is answered on this machine, and without the on-device model it is refused, never sent on unmasked (ADR-41). Say what the first run found in November and what the final review found in December (ADR-31, ADR-41). |
-| 6:45 | Grafana dashboard, then one trace in Tempo | **Operations.** Request rate, error ratio, latency percentiles, lanes, guard hits; 18 alert rules: twelve for the reliability rows of the architecture document, plus six operational ones. Open one turn's trace: stage spans with levels and counts, never text (ADR-38). |
-| 7:15 | Terminal: `make backup && make restore-drill`; then `.venv/bin/python scripts/release.py list` and `make verify-release RELEASE=<id>` (three releases are on this host, the deployed one starred; `results/release-2026-12-11.log` has the rollback drill: back to the first release in 52 s) | **Recovery and rollback.** An encrypted backup restored into a temporary folder with the audit chain verified; a signed release manifest checked; `make deploy RELEASE=<id> APPLY=1` is the rollback (about a minute: it restarts the stack, so show the log of the drill instead of running it mid-recording, and say what the drill found: a second release could not be deployed until the fix of 11 December). Mention crash recovery: a turn the process died in is closed as `CRASHED` at the next start. |
-| 7:45 | Terminal: `make check`; then the green CI run on GitHub | **Tests.** Lint, mypy on every module and the offline suite of 892 tests (unit, integration with fake providers, property and contract tests), and the same gate plus a coverage floor, Semgrep, gitleaks, a CVE scan and an SBOM on every push. Name three failure tests and open one: classifier down (`test_classifier_failure_fails_closed`), a fail-closed turn kept off the cloud provider (`tests/test_device_model.py`), a foreign key naming a session (`tests/test_sessions.py`). |
-| 8:15 | `docs/EVALUATION.md` §0 | **Results against the proposal's targets.** Read the met / not met column: leaked values, span recall and precision, utility against the unmasked baseline, level recall, latency p95, the 30-minute load test, cost. Then the targets that are **not** met and why: the held-out leak count on the frozen set, Arabic span recall and the false-positive share on that set, image pixel redaction, the canary, and NFR5 and NFR8 that need a pilot; and the on-device classifier's latency, which is why it is not the default lane. |
-| 9:00 | `docs/TRACEABILITY.md` §0 and §0b | **What changed.** Multi-user front end, the on-device model, office files made by the agent, the sandboxed parser, signed policy, tracing and alerts, the egress proxy and container, releases and backups, the frozen 1,000-request set, the CI gate; and the response to the feedback. |
-| 9:40 | `docs/TRACEABILITY.md` summary | **What is not built**, said plainly: SSO, the secrets manager, the GPU host, image pixel redaction, blind human reviewers; stand-in models. Close. |
+| 0:00 | **About this recording** | Title card: what the recording is, the commit and the release it was recorded on, and how it was made |
+| 0:21 | **Architecture and key decisions** | The final architecture diagram (`docs/diagrams/architecture.png`), followed left to right: the request path, the trust boundary, what each model receives |
+| 1:23 | **Deployment** | The lower half of the diagram: one host, five processes, state on disk, the observability stack and the container option |
+| 1:45 | **Workflow 1: files in, files out** | Open WebUI, live: a Word memo and a CSV attached, a decision brief (`brief.docx`) and a workbook (`bids.xlsx`) asked for; the agent's steps; the answer with real values; the status line |
+| 2:14 | **Workflow 1: what the cloud model saw** | The privacy receipt and the source "masked payload": the text the cloud model saw, with tokens in place of values; then the two files the agent wrote, opened |
+| 2:46 | **Workflow 2: Arabic** | An Arabic memo and an Arabic question: right-to-left answer, Arabic names and Arabic-Indic digits masked and restored |
+| 3:01 | **Workflow 3: Secret stays off the cloud lane** | A Secret request: status line "Secret · local lane only"; the receipt names the model that answered and says the cloud lane was not used |
+| 3:31 | **Workflow 4: Sovereign, on this device only** | The Sovereign switch on: answered by the model on this machine; the receipt says nothing left the machine |
+| 3:51 | **Review and isolation between users** | Approve an answer (the verdict is audited as hashes); then a second user: no chats or files of the first, and the first user's chat link does not open |
+| 4:15 | **Failure 1: a hostile file** | An executable attached; it is refused before anything is read |
+| 4:27 | **Failure 2: a dependency is down (fail closed)** | The on-device model is stopped and a Sovereign question asked; an explicit refusal, nothing sent to a provider; `/readyz` shows the model down, then up again after the restart |
+| 4:53 | **Failure 3: invalid input and overload** | `make demo-failures` replayed: five malformed requests get typed 400s; the 121st call in a minute gets 429 with `Retry-After` while a second user is served |
+| 5:10 | **Failures, systematically: the attack battery** | The attack battery's last result file: 73 cases by family (evasive layouts, injection, isolation, malformed input, concurrency, provider outages) |
+| 5:43 | **Operations: metrics, alerts, traces** | Grafana, live: the SLO dashboard (with its red panels explained), then the trace of the files turn of this recording in Tempo: one span a stage, no request text |
+| 6:13 | **Recovery and rollback** | Terminal replay: encrypted backup, restore drill with the audit chain verified, the signed releases, verification of the deployed one, the rollback drill's log, and the crash drill's 13 checks |
+| 6:48 | **Tests and the CI gate** | Terminal replay of `make check` (lint, mypy, the offline suite), then the green GitHub Actions run on the submitted code |
+| 7:13 | **Results against the proposal's targets** | `docs/EVALUATION.md` §0: each target of the proposal with Met, Not met or Not measurable here, including the targets that are not met and why |
+| 8:19 | **What changed since the Initial Implementation** | `docs/TRACEABILITY.md` §0 and §0b: what changed since the Initial Implementation, and the response table |
+| 8:54 | **What is not built; close** | What is not built, and the summary |
 
-## If something goes wrong during recording
+Mapping to the brief: main workflows end to end, scenes at 1:45 to 3:51; architecture
+and key decisions, 0:21 and 1:23; how failures are handled, 4:15 to
+6:13; test and evaluation results, 6:48 and 7:13; what changed since the Initial
+Implementation, 8:19.
+
+## Narration
+
+**0:00 About this recording.** Secure Hermes: mask locally, reason globally. This is the demonstration of the final implementation and deployment for the AI in Production course. It was recorded automatically on the running system, with the waiting for models shortened, and the narration is a synthesized voice. Every name, number and document on screen is synthetic.
+
+**0:21 Architecture and key decisions.** The problem. Staff want a frontier model for confidential government work, and the content must not leave the organisation. The idea is to mask locally, reason globally, and restore by code. A request goes from Open WebUI to the portal, to Hermes Agent, and to the gateway, which is the agent's only model provider. The gateway runs eight stages. It identifies the session, reads attachments in a sandboxed worker, finds sensitive values, applies the signed policy, replaces each value with a typed token, checks the payload with an egress guard, sends it, and restores the answer from an encrypted vault. The colours are the honest part. Green is masked text to the cloud model. The two red arrows are plain text leaving this machine: Core42 classifies each turn, and Azure AI Foundry in UAE North answers Secret turns. They stand in for the on-premises model of the proposal. The green box is the model on this machine. It answers Sovereign turns and every turn that fails closed.
+
+**1:23 Deployment.** The deployment. One host runs five processes, started by make up. State stays on disk and is never committed. The observability stack runs in Docker Compose, and so does the container option, where the gateway's only way out is an allow-listing proxy. Releases are signed and can be rolled back, and a GitHub Actions gate runs on every push.
+
+**1:45 Workflow 1: files in, files out.** The first workflow: files in, files out. I attach a Word memo that carries a Microsoft Purview label, and a CSV of bids, and ask the agent for a one-page decision brief as a Word file and a workbook with a total. Both files are read on this machine. The status line under the answer shows the level, how many values were masked, the lane, the cost and the time. The agent wrote two files, and the answer is a draft until a person approves it.
+
+**2:14 Workflow 1: what the cloud model saw.** The privacy receipt lists what was masked: amounts, dates, organisations, people, a code name, an ID and an IBAN. This panel shows exactly what the cloud model received: typed tokens in place of each organisation and person, and amounts with a rank tag, so the model can compare the bids without seeing them. Here are the files as the user downloads them. The brief holds the real names and amounts, restored on this machine. In the workbook the total is a formula. The cloud model only ever wrote tokens.
+
+**2:46 Workflow 2: Arabic.** The second workflow is Arabic. The memo is written right to left, with Arabic names, organisations and amounts. They are detected, masked and restored the same way, and the answer comes back in Arabic with the real names.
+
+**3:01 Workflow 3: Secret stays off the cloud lane.** The third workflow: a request labelled Secret. Secret content never goes to the cloud lane. The receipt says so: Secret, local lane, nothing masked, and it names who answered. In this build the stand-in for the on-premises model answered from the unmasked request, in UAE North. That is a deviation from the proposal, and it is why this build uses synthetic data only. One setting moves this lane onto the device, at a cost in latency that the evaluation reports.
+
+**3:31 Workflow 4: Sovereign, on this device only.** The fourth workflow. With the Sovereign switch on, the turn stays on this machine. The level comes from rules, dictionaries and a local name detector, and Qwen, running on llama.cpp, writes the answer. No provider is called, not even to classify. The receipt shows that the device answered.
+
+**3:51 Review and isolation between users.** Review and isolation. Answers are drafts until a person approves them, and the verdict goes into a hash-chained audit log as ids and hashes, never text. Now I sign in as a second user. This user sees none of the first user's chats, and opening the first user's chat by its address does not show it. Sessions, vaults, files and receipts are scoped to each user.
+
+**4:15 Failure 1: a hostile file.** Now failures. First, a hostile file. An executable is refused before anything is read or sent, and the user gets a clear message.
+
+**4:27 Failure 2: a dependency is down (fail closed).** Second, a dependency goes down. I stop the on-device model and ask a Sovereign question. The answer is an explicit refusal: no local model that may answer this turn is available, and it was not sent to the cloud lane. There is no silent fallback to a provider. That is fail closed. The readiness probe reports the device model as down, and when the model is started again the same probe reports ready.
+
+**4:53 Failure 3: invalid input and overload.** Third, invalid input and overload. Five malformed requests each get a typed 400 error, never a 500. Then one user sends more than 120 calls in a minute. The calls over the limit get 429 with a Retry-After header, while a second user is still served.
+
+**5:10 Failures, systematically: the attack battery.** Failures, systematically. The attack battery runs 73 cases against the running gateway: evasive layouts, prompt injection aimed at the classifier, another key naming a session, malformed bodies and hostile files, forty sessions at once, and a provider made unreachable. With a provider down, the turn is answered on this machine or refused. It is never sent on unmasked. All 73 pass on the final build. The first run, in November, found real leaks and crashes, which were fixed.
+
+**5:43 Operations: metrics, alerts, traces.** Operations. Grafana shows request rate, error ratio, latency percentiles, lanes and guard hits, from Prometheus, with 18 alert rules. Two panels are red, and that is honest: availability counts this week's restarts and drills on a development laptop, and the guard hits come from the attack battery. Each turn also leaves one trace, with a span for each gateway stage. Spans carry levels and counts, never request text.
+
+**6:13 Recovery and rollback.** Recovery and rollback. An encrypted backup is restored into a temporary folder, and the audit chain is verified. Releases are signed manifests, and deploying an earlier one is the rollback. The drill is in the log: back to the first release in 52 seconds. That drill also found a real defect. A second release could not be deployed until it was fixed on the 11th of December. Last, a crash drill: a gateway killed in the middle of a streamed answer. After the restart the request is closed as crashed, the audit chain verifies, and the retry is answered and linked to it.
+
+**6:48 Tests and the CI gate.** Tests. Make check runs the formatter, the linter, mypy on every module, and the offline suite: unit tests, integration tests with fake providers, property tests and contract tests, plus a check of every result file. The same gate runs in GitHub Actions on every push, with a coverage floor, Semgrep, gitleaks, a vulnerability scan and a bill of materials.
+
+**7:13 Results against the proposal's targets.** Results against the proposal's targets, on a frozen, held-out set of 1,000 requests. Met: every request at Confidential or above was recognised, 752 of 752. Restoration was exact. Masked answers scored 97.2 percent, against 95.7 for the unmasked baseline. The 95th percentile latency was 4.2 seconds, against a target of 20. And twenty sessions ran for thirty minutes with no errors. Not met: the proposal asked for no disclosure, and 31 of 3,613 values left this machine whole. Most were Arabic names written after an attached and. The rule was fixed, and 9 values still leave on those requests; that figure is post hoc. Arabic span recall was 98.3 percent, under the 99 percent target. False positives were 25 percent on the held-out set. Not built: image pixel redaction and the canary. Two targets need a pilot with users.
+
+**8:19 What changed since the Initial Implementation.** What changed since the Initial Implementation. Then: one user, and Core42 saw every turn. Now: several users in Open WebUI, a model on the device, office files made by the agent, a sandboxed parser, a signed policy, tracing and alerts, the container with its egress proxy, signed releases and backups, the frozen evaluation set, and a wider CI gate. Rows marked not implemented fell from 17 to 5. The response table answers each weakness recorded for the Initial Implementation, and says which are still open.
+
+**8:54 What is not built; close.** What is not built, said plainly: single sign-on, a secrets manager, the GPU host, image pixel redaction, and blind human reviewers. And the models are stand-ins. To sum up. Secure Hermes masks every model call on this machine, sends only tokens to the cloud model, restores the answer by code, and fails closed. Where a target is not met, the documents say so, with the evidence. Thank you.
+
+## Showing it live instead
+
+The same walkthrough can be given by hand: `make up`, `make obs-up` and `make demo-files`, then the
+scenes above in order in Open WebUI at http://127.0.0.1:8090 (the sample files are in `var/demo`),
+`make demo-failures`, `scripts/device_model.sh stop` and `start` for the second failure, and
+Grafana on the port `make obs-up` prints.
 
 | Symptom | What to do |
 |---|---|
 | Open WebUI says the model is unavailable | `make down && make up`; logs in `var/gateway.log`, `var/hermes-api.log`, `var/portal.log`, `var/webui.log` |
 | Every answer is local, Open ones too | Check `config/policy.json` (`egress_enabled`) |
 | Confidential answers are local, Open ones still go to the cloud model | The kill switch tripped (two severe guard hits in an hour); it reroutes only masked turns and a restart does not clear it. Reset it: `make kill-switch-reset` |
-| A turn says no local model may answer it (503) | `/readyz` shows which part is down; `scripts/device_model.sh status`. The message says what was and was not sent (fail closed) |
+| A turn is not answered and says no local model may answer it | `/readyz` shows which part is down; `scripts/device_model.sh status`. The message says what was and was not sent (fail closed) |
 | Grafana is empty | Send a few turns first; `make obs-verify` checks the whole chain |
-
-## After recording
-
-```bash
-make down && make obs-down
-```
-
-Put the recording in `submission/Secure-Hermes-Final/07_Demo/` and run `make submission`.

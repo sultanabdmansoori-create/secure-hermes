@@ -44,7 +44,7 @@ Deliverable; [docs/SUBMISSION.md](docs/SUBMISSION.md) maps every item of the bri
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: the deployed system, trust boundary, state machine, sequence, capacity, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | Contribution and AI-usage declaration |
-| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Shot list for the recorded demo (about 10 minutes), every command checked on the final build |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | The recorded demo: contents with times, the narration, how it was recorded on the running system |
 | [experiments/](experiments/README.md) | The §L validation experiments (EXP-1, EXP-2) and the synthetic dataset generator |
 
 ## Results at a glance
@@ -65,7 +65,7 @@ reason; `make evidence` reruns the batteries.
 | p95 ≤ 20 s end to end; first token ≤ 5 s; local stages ≤ 6 s (NFR3) | **4.2 s**; 3.1 s; 1.3 s on the frozen set (templated sets: 4.5 s; 2.5 s; 1.3 s) | Met on this host |
 | 20 sessions, ≥ 1 request/s for 30 min, < 1% errors (NFR4) | **1,817 / 1,817**, 0 errors, 1.0 req/s (60 started and 58–61 completed a minute), p95 4.7 s | Met |
 | Cost < US$0.08 per request (NFR6) | **US$0.0006** per cloud request | Met for the metered cloud lane |
-| Build gate: tests, static analysis, CVE scan (G1) | 938 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push; green on the final code (GitHub Actions run 48688276805); releases signed, the image not | Met, except image signatures |
+| Build gate: tests, static analysis, CVE scan (G1) | 938 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push; green on the final code (GitHub Actions run 48768792849); releases signed, the image not | Met, except image signatures |
 | False positives ≤ 10% of masked values (G3) | 2.8% on the templated set; 25.4% on the frozen set (15.4% on Confidential+ requests) | Met on one, not on the other |
 | Image pixel redaction (FR2); availability in a pilot (NFR5); task-time study (NFR8); canary (G8) | not built (pixel redaction, canary) or not measurable without a pilot (NFR5, NFR8) | Not implemented; not measurable here |
 
@@ -74,7 +74,9 @@ Also on the final build: agent stress test **12 / 12** and **36 / 36** with 0 le
 (the miss: the provider's filter refuses the prompt-injection document); adversarial battery
 **73 / 73**; multi-user scenarios **37 / 37**;
 monitoring chain 14 / 14; container network rule 28 / 28; backup restored and audit chain valid;
-three signed releases deployed in turn with a rollback in 52 s (`results/release-2026-12-11.log`);
+three signed releases deployed in turn with a rollback in 52 s (`results/release-2026-12-11.log`); the
+release of the submitted code deployed and checked again, smoke 2 / 2, adversarial 73 / 73, scenarios 37 / 37
+(`results/release-final-2026-12-11.log`);
 a gateway killed mid-stream and recovered, 13 / 13 checks (`make crash-drill`).
 
 The same measures on each earlier build (12 November, 7 December, 7–8 December and 8–9 December)
@@ -264,6 +266,14 @@ Open **http://127.0.0.1:8090** and sign in with `SH_WEBUI_ADMIN_EMAIL` and
 `SH_WEBUI_ADMIN_PASSWORD` from `.env`. Add people under **Admin Panel → Users**; there is no self
 sign-up. Each person gets their own chats and their own folder for the agent's files, and cannot
 see anyone else's chats, files or privacy receipts; the admin cannot open users' chats either.
+
+![Open WebUI: a memo and a CSV attached, two files made, the status line and the privacy receipt](docs/images/openwebui-answer.jpg)
+
+![Open WebUI: what the cloud model saw, typed tokens in place of every value](docs/images/openwebui-masked-payload.jpg)
+
+![Open WebUI: a Sovereign turn refused while the on-device model is stopped; nothing was sent to a model](docs/images/openwebui-refused.jpg)
+
+The three pictures are frames of the recorded demo (11 December 2026, release `c6eeda237cb6`).
 
 | Feature | How it works |
 |---|---|

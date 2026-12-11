@@ -327,10 +327,36 @@ async def receipt(r):
     await r.pause(1.0)
     await r.click(r.page.get_by_text("masked payload").last)
     await r.pause(2.0)
-    await r.park()
-    for _ in range(14):  # read down the masked payload
-        await r.page.mouse.wheel(0, 70)
-        await r.pause(0.55)
+    # Past the agent's system prompt, to the user's message: the memo and the bids as tokens.
+    where = await r.page.evaluate(
+        """() => {
+          for (const mark of ['[user]']) {
+            const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+            for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+              const i = n.textContent.indexOf(mark);
+              if (i < 0) continue;
+              const range = document.createRange();
+              range.setStart(n, i);
+              range.setEnd(n, i + mark.length);
+              let box = n.parentElement;
+              while (box && !(box.scrollHeight > box.clientHeight + 20
+                              && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+              if (!box) continue;
+              const top = range.getBoundingClientRect().top - box.getBoundingClientRect().top - 12;
+              box.scrollBy({top, behavior: 'smooth'});
+              return mark;
+            }
+          }
+          return 'not found';
+        }"""
+    )
+    print(f"           masked payload scrolled to {where}", flush=True)
+    await r.pause(2.5)
+    await r.page.mouse.move(W / 2, H / 2)
+    for _ in range(6):  # read down the masked memo, slowly
+        await r.page.mouse.wheel(0, 22)
+        await r.pause(0.9)
+    await r.page.screenshot(path=str(WORK / "mid_s04_receipt.png"))
     await r.page.keyboard.press("Escape")
     await r.pause(0.5)
     await frame.locator("summary").first.click()
@@ -421,8 +447,29 @@ async def device_down(r):
     await r.sovereign_on()
     await r.type("Draft a one-line note that Fatima Al Nuaimi's transfer takes effect on 5 May 2027.")
     await r.send_and_wait(timeout=120)
-    await r.pause(6)
+    await r.pause(3)
     log += ["$ curl -s 127.0.0.1:8787/readyz", readyz()]
+
+    def page() -> None:
+        lines = "".join(
+            f"<div class='{'prompt' if text.startswith('$ ') else 'line'}'>{line}</div>"
+            for text in log
+            for line in text.replace("&", "&amp;").replace("<", "&lt;").split("\n")[-14:]
+        )
+        lines = lines.replace('"device_model": false', '<span class="fail">"device_model": false</span>').replace(
+            '"device_model": true', '<span class="pass">"device_model": true</span>'
+        )
+        (PAGES / "readyz.html").write_text(
+            '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css"></head><body>'
+            '<div class="wrap" style="padding:26px 60px"><h2>The readiness probe while the on-device model is down, and after it is started again</h2>'
+            f'<div class="term" style="font-size:14px"><div class="bar"><i></i><i></i><i></i></div>{lines}</div>'
+            '<p class="caption">Output of these commands during this recording.</p></div></body></html>',
+            encoding="utf-8",
+        )
+
+    page()
+    await r.page.goto((PAGES / "readyz.html").as_uri())
+    await r.pause(3.5)
     r.wait_begin()
     log += ["$ scripts/device_model.sh start", device("start")]
     for _ in range(60):
@@ -431,22 +478,9 @@ async def device_down(r):
         await r.pause(2)
     r.wait_end()
     log += ["$ curl -s 127.0.0.1:8787/readyz", readyz()]
-    lines = "".join(
-        f"<div class='{'prompt' if text.startswith('$ ') else 'line'}'>{line}</div>"
-        for text in log
-        for line in text.replace("&", "&amp;").replace("<", "&lt;").split("\n")[-14:]
-    )
-    lines = lines.replace('"device_model": false', '<span class="fail">"device_model": false</span>').replace(
-        '"device_model": true', '<span class="pass">"device_model": true</span>'
-    )
-    (PAGES / "readyz.html").write_text(
-        '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="demo.css"></head><body>'
-        '<div class="wrap" style="padding:26px 60px"><h2>The readiness probe while the on-device model is down, and after it is started again</h2>'
-        f'<div class="term" style="font-size:14px"><div class="bar"><i></i><i></i><i></i></div>{lines}</div>'
-        '<p class="caption">Output of these commands during this recording.</p></div></body></html>',
-        encoding="utf-8",
-    )
-    await r.page.goto((PAGES / "readyz.html").as_uri())
+    page()
+    await r.page.reload()
+    await r.pause(5)
     await r.hold(s, "s10_device_down", extra=1.0)
 
 
@@ -563,4 +597,5 @@ async def main():
     print("video:", video)
 
 
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())

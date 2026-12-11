@@ -62,7 +62,9 @@ def page(name, body, extra_head="", script=""):
 
 
 def md(text):
-    return subprocess.run(["pandoc", "-f", "gfm", "-t", "html"], input=text, capture_output=True, text=True).stdout
+    return subprocess.run(
+        ["pandoc", "-f", "gfm-tex_math_dollars", "-t", "html"], input=text, capture_output=True, text=True
+    ).stdout
 
 
 def git(*args):
