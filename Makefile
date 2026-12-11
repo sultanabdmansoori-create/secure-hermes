@@ -1,6 +1,6 @@
 PY ?= .venv/bin/python
 
-.PHONY: clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision policy-sign policy-verify obs-up obs-down obs-check obs-verify isolation-check eval-frozen-levels eval-frozen-spans eval-frozen frozen-set load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean release-key release verify-release deploy backup restore-drill typecheck sast audit-deps sbom
+.PHONY: kill-switch-reset demo-failures clean-room setup models hermes-install skills webui-install webui-setup demo-files up up-offline adversarial down device-model test test-live lint format coverage check run portal smoke stress e2e-artifacts scenarios evidence eval eval-quick eval-attachments eval-levels eval-precision policy-sign policy-verify obs-up obs-down obs-check obs-verify isolation-check eval-frozen-levels eval-frozen-spans eval-frozen frozen-set load docker hermes-demo hermes-chat hermes-ui diagrams report submission clean release-key release verify-release deploy backup restore-drill typecheck sast audit-deps sbom
 
 setup:            ## create the venv and install pinned dependencies (CPU-only PyTorch, as in CI and Docker)
 	uv venv --python 3.12 .venv
@@ -55,7 +55,7 @@ lint:             ## ruff lint and format check (rules and exceptions in pyproje
 format:           ## apply ruff's formatter
 	$(PY) -m ruff format secure_hermes tests scripts
 
-typecheck:        ## mypy on the package (settings, and the modules not yet checked, in pyproject.toml)
+typecheck:        ## mypy on the whole package, no module exempt (settings in pyproject.toml)
 	$(PY) -m mypy
 
 coverage:         ## offline tests with line coverage of the secure_hermes package
@@ -87,6 +87,12 @@ portal:           ## start only the portal (needs SH_PORTAL_SESSION and a Hermes
 smoke:            ## one EN streamed + one AR request through a running gateway
 	$(PY) scripts/smoke.py
 
+demo-failures:    ## for the demo: malformed requests get typed 4xx; one user over 120 calls a minute gets 429 with Retry-After (about 125 short real calls)
+	$(PY) scripts/demo_failures.py
+
+kill-switch-reset: ## operator reset of a tripped kill switch on the running gateway (SH_ADMIN_KEYS in .env); it stays tripped across restarts until this
+	@$(PY) -c "import httpx; from dotenv import dotenv_values as v; k = (v('.env').get('SH_ADMIN_KEYS') or '').split(',')[0].strip(); assert k, 'SH_ADMIN_KEYS is not set in .env'; r = httpx.post('http://127.0.0.1:8787/admin/kill-switch/reset', headers={'Authorization': 'Bearer ' + k}); print(r.status_code, r.text)"
+
 stress:           ## end-to-end stress test through portal + Hermes agent + gateway (needs `make up`)
 	$(PY) scripts/stress.py --concurrency 1
 	$(PY) scripts/stress.py --concurrency 4 --repeat 3
@@ -104,7 +110,7 @@ scenarios:        ## multi-user scenarios via the portal's service API: hidden c
 clean-room:       ## install from a clean copy into an empty folder, then lint and test there (log in results/)
 	scripts/clean_room.sh
 
-evidence:         ## every evaluation of docs/EVALUATION.md §0 in sequence (needs `make up`; ~1 h 15 min)
+evidence:         ## every evaluation of docs/EVALUATION.md §0 in sequence (needs `make up`; about 1 h 30 min)
 	scripts/evidence.sh
 
 eval:             ## full 96-item evaluation (real endpoints; about 3 minutes)
@@ -195,10 +201,12 @@ backup:           ## encrypted backup of the gateway's content-free database int
 restore-drill:    ## restore the newest backup into a temp folder, check integrity, counts and the audit chain; log in results/
 	$(PY) scripts/backup.py drill
 
-diagrams:         ## render docs/diagrams/*.mmd to SVG and PNG (needs mermaid-cli)
+diagrams:         ## the one-page architecture figure (SVG, then PNG with rsvg-convert) and the Mermaid diagrams (mermaid-cli; MMDC_ARGS="-p puppeteer.json" to name a browser)
+	$(PY) docs/diagrams/architecture.py
+	rsvg-convert -z 2 docs/diagrams/architecture.svg -o docs/diagrams/architecture.png
 	for n in components state-machine sequence; do \
-	  mmdc -q -i docs/diagrams/$$n.mmd -o docs/diagrams/$$n.svg -b white; \
-	  mmdc -q -i docs/diagrams/$$n.mmd -o docs/diagrams/$$n.png -b white -s 2; \
+	  mmdc -q $(MMDC_ARGS) -i docs/diagrams/$$n.mmd -o docs/diagrams/$$n.svg -b white; \
+	  mmdc -q $(MMDC_ARGS) -i docs/diagrams/$$n.mmd -o docs/diagrams/$$n.png -b white -s 2; \
 	done
 
 report:           ## build the report .docx (+ .pdf with LibreOffice): report, matrix and AI-usage appendices; needs pandoc

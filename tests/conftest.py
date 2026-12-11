@@ -68,6 +68,11 @@ class FakeNer:
 class FakeLocal:
     """Scripted local model. ``level``/``confidence`` drive classification; flags force failures."""
 
+    @property
+    def answers_at_cloud_provider(self) -> bool:
+        """As LocalModel: whether local answers go to the provider that serves the cloud lane."""
+        return self.answer_provider == "foundry"
+
     def __init__(self):
         self.level = Level.CONFIDENTIAL
         self.confidence = 0.99
@@ -77,6 +82,7 @@ class FakeLocal:
         self.answer_error: Exception | None = None
         self.answer_text = "Local answer."
         self.answer_tool_calls = None
+        self.answer_provider = "core42"  # "foundry": local answers at the cloud provider (ADR-40)
         self.assess_calls: list[str] = []
         self.answer_calls: list[list[dict]] = []
 

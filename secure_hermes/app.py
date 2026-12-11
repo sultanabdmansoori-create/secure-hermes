@@ -45,6 +45,7 @@ from .admission import Admission, AdmissionRefused, Ticket
 from .attachments import runtime as docs_runtime
 from .attachments import upload as doc_upload
 from .attachments.convert import Transcriber
+from .attachments.extract import Limits
 from .attachments.jobs import DocumentJobs
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
@@ -59,7 +60,6 @@ from .guard import EgressGuard
 from .levels import Level
 from .local_model import LocalModel
 from .metrics import CONTENT_TYPE as METRICS_CONTENT_TYPE
-from .metrics import Metrics
 from .offline import OfflineCloud, OfflineLocal
 from .policy import Decision, Policy, PolicySigners
 from .retention import UPLOADS_TTL_S, WORKSPACE_TTL_S, purge_hermes_sessions, purge_older_than, purge_webui_chats
@@ -76,12 +76,15 @@ from .sessions import (
     unscoped,
     user_folder,
 )
-from .tracing import TurnTracer
+from .tracing import TurnTracer, current_request
 from .vault import VaultStore
 
 log = logging.getLogger("secure_hermes")
 _SESSION_RE = re.compile(r"^[A-Za-z0-9_.:-]{1,128}$")
 MODEL_ID = "secure-hermes"
+# A chat request carries its attachments inline (base64): room for one file of the document
+# service's size limit, encoded, with its conversation. Larger bodies are refused unread (413).
+MAX_CHAT_BODY = 2 * Limits().max_bytes
 
 
 def build_gateway(settings: Settings) -> Gateway:
@@ -201,6 +204,8 @@ def create_app(gateway: Gateway | None = None, settings: Settings | None = None)
             log.warning("recovered %d request(s) a previous run left unfinished", len(recovered))
             for _, code in recovered:
                 gw.metrics.inc("sh_requests_recovered_total", stage=code.removeprefix("interrupted_"))
+        if await asyncio.to_thread(gw.restore_kill_switch):
+            log.critical("SECURITY: the kill switch tripped before this start and was not reset: still tripped")
         purge = asyncio.create_task(_purge_loop(gw))
         jobs_db = gw.settings.doc_jobs_path or gw.settings.db_path.with_name("documents.db")
         app.state.doc_jobs = DocumentJobs(jobs_db, lambda: gw.documents, job_timeout_s=gw.settings.doc_parse_timeout_s)
@@ -294,8 +299,8 @@ class _Access:
             raise GatewayError(
                 403,
                 "SH_ADMIN_DISABLED",
-                "set SH_ADMIN_KEYS to allow the operator endpoints (kill-switch reset, audit export); "
-                "restarting the gateway also resets the kill switch",
+                "set SH_ADMIN_KEYS and restart the gateway to allow the operator endpoints (kill-switch "
+                "reset, audit export); a restart alone does not reset a tripped kill switch",
                 type_="permission_error",
             )
         if not (key and any(hmac.compare_digest(key, k) for k in admin)):
@@ -338,9 +343,11 @@ def _health_routes(app: FastAPI, access: _Access) -> None:
         else:
             checks["policy_version"] = doc.version
         if g.settings.policy_signers is not None:
-            # Two-person rule (ADR-37): who approved the version in force, and why a newer file on disk
-            # is not in force (the gateway stays ready: the last approved version keeps working).
+            # Two-person rule (ADR-37): who approved the version in force.
             checks["policy_signed_by"] = list(g.policy.signed_by)
+        if g.settings.policy_signers is not None or g.policy.rejected:
+            # Why the file on disk is not in force: unsigned, unreadable or not a valid policy
+            # (ADR-41). The gateway stays ready: the last good version keeps working.
             checks["policy_rejected"] = g.policy.rejected
         ready = checks["ner"] and checks["policy"] and checks["local_model"]
         return JSONResponse({"ready": ready, "mode": mode, "checks": checks}, status_code=200 if ready else 503)
@@ -428,9 +435,22 @@ def _document_routes(app: FastAPI, access: _Access) -> None:
         service = access.gw().documents
         if service is None:
             raise GatewayError(503, "SH_DOCS_DISABLED", "the document service is not configured")
+        # A file attached with the Sovereign switch on (the front ends send this header) is read
+        # like the turn it belongs to: on this machine only, never by the off-device vision model.
+        sovereign = request.headers.get("x-sh-sovereign", "").strip().lower() in ("1", "true")
+        if sovereign:
+            service = access.gw().device_documents
+            if service is None:
+                raise GatewayError(
+                    503,
+                    "SH_LOCAL_ONLY_UNAVAILABLE",
+                    "Sovereign attachments are read on this machine with the on-device model, and none is "
+                    "running. The files were not read, and nothing was sent to any model.",
+                    retryable=True,
+                )
         ticket = await access.admit("documents", owner)  # before the upload is read: a 50 MB body is work
         try:
-            if doc_upload.wants_async(request):
+            if doc_upload.wants_async(request) and not sovereign:  # the queue's workers use the default reader
                 return await doc_upload.submit(request, request.app.state.doc_jobs, owner, service.limits().max_bytes)
             return await _read_documents(request, service)
         finally:
@@ -549,16 +569,79 @@ def _client_session(request: Request, path_session: str) -> tuple[str, bool]:
     return session_id, bool(header_session)
 
 
+async def _capped_body(request: Request) -> bytes:
+    """The raw request body, refused with 413 once it passes MAX_CHAT_BODY: the size is checked
+    while the body arrives, so an oversized request is never held in memory or parsed."""
+    declared = request.headers.get("content-length", "")
+    if declared.isdigit() and int(declared) > MAX_CHAT_BODY:
+        raise _body_too_large()
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > MAX_CHAT_BODY:
+            raise _body_too_large()
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _body_too_large() -> GatewayError:
+    return GatewayError(
+        413,
+        "SH_BODY_TOO_LARGE",
+        f"the request body is over {MAX_CHAT_BODY // 2**20} MiB. Nothing was read or sent.",
+        type_="invalid_request_error",
+    )
+
+
+def _shape_problem(messages: list) -> str | None:
+    """What is wrong with the messages' shape, if anything. The code after this point looks up each
+    ``role`` and content-part ``type`` in sets and reads tool calls as objects, so a list or an
+    object in their place raised TypeError there (a 500). Their text is checked by the sanitizer."""
+    for i, message in enumerate(messages):
+        if not isinstance(message, dict) or not isinstance(message.get("role"), str):
+            return f"message {i} must be an object with a role"
+        content = message.get("content")
+        if not (content is None or isinstance(content, str | list)):
+            return f"message {i}: content must be text or a list of parts"
+        for part in content if isinstance(content, list) else ():
+            if isinstance(part, dict) and not isinstance(part.get("type", ""), str):
+                return f"message {i}: a content part's type must be a string"
+            if isinstance(part, dict) and not isinstance(part.get("text", ""), str):
+                return f"message {i}: a content part's text must be a string"
+        calls = message.get("tool_calls")
+        if calls is not None and not (isinstance(calls, list) and all(_is_tool_call(c) for c in calls)):
+            return f"message {i}: tool_calls must be a list of tool calls"
+    return None
+
+
+def _is_tool_call(call: object) -> bool:
+    """Whether ``call`` has the shape of an assistant tool call: an object whose ``id`` and
+    ``type`` are strings and whose ``function`` is an object with a string name and arguments."""
+    if not isinstance(call, dict) or not isinstance(call.get("type", ""), str):
+        return False
+    function = call.get("function", {})
+    return (
+        isinstance(call.get("id", ""), str)
+        and isinstance(function, dict)
+        and isinstance(function.get("name", ""), str)
+        and isinstance(function.get("arguments", ""), str)
+    )
+
+
 async def _json_body(request: Request) -> dict:
     """The request body as a JSON object; anything else is a 400 (adversarial test, 2026-11-12:
     deep nesting raised RecursionError and a lone surrogate failed later on encoding, both 500s)."""
-    raw = await request.body()
+    raw = await _capped_body(request)
     try:
         body = json.loads(raw)
     except (ValueError, RecursionError) as exc:  # JSONDecodeError and UnicodeDecodeError are ValueErrors
         raise GatewayError(400, "SH_BAD_JSON", "request body is not JSON", type_="invalid_request_error") from exc
     if not isinstance(body, dict):
         raise GatewayError(400, "SH_BAD_JSON", "request body must be a JSON object", type_="invalid_request_error")
+    if not isinstance(body.get("messages"), list):
+        raise GatewayError(400, "SH_BAD_MESSAGES", "messages must be a list", type_="invalid_request_error")
+    if (problem := _shape_problem(body["messages"])) is not None:
+        raise GatewayError(400, "SH_BAD_MESSAGES", problem, type_="invalid_request_error")
     if b"\\ud" in raw.lower():  # a \uD800-\uDFFF escape: valid only as half of a surrogate pair
         try:
             json.dumps(body, ensure_ascii=False).encode("utf-8")
@@ -588,6 +671,9 @@ def _chat_routes(app: FastAPI, access: _Access) -> None:
         def finish() -> None:
             if ticket.release() and turn is not None:
                 gw.metrics.observe("sh_request_duration_seconds", time.perf_counter() - t0, lane=turn.lane)
+                # A client that left mid-answer: the stream is closed without its last event, so
+                # the request would read as in flight until the next start.
+                gw.end_abandoned(turn)
 
         streaming = False
         try:
@@ -605,9 +691,10 @@ def _chat_routes(app: FastAPI, access: _Access) -> None:
             first = await events.__anext__()  # errors before the first event become HTTP errors
             headers = {"x-sh-request-id": turn.request_id, "x-sh-lane": turn.lane, "x-sh-level": turn.level.name}
             if body.get("stream"):
-                include_usage = bool((body.get("stream_options") or {}).get("include_usage"))
+                options = body.get("stream_options")
+                include_usage = isinstance(options, dict) and bool(options.get("include_usage"))
                 response = _AdmittedStream(
-                    _sse(turn, first, events, include_usage, gw.metrics),
+                    _sse(turn, first, events, include_usage, gw),
                     finish,
                     media_type="text/event-stream",
                     headers=headers,
@@ -615,6 +702,13 @@ def _chat_routes(app: FastAPI, access: _Access) -> None:
                 streaming = True
                 return response
             return JSONResponse(await _collect(turn, first, events), headers=headers)
+        except GatewayError:
+            raise  # a refusal: its own checkpoint is already written
+        except Exception:
+            # A bug: the request must still reach a terminal state, or its record reads as in
+            # flight until the next start. The handler above answers 500 and logs the traceback.
+            gw.fail_unexpected(turn.request_id if turn else current_request.get())
+            raise
         finally:
             if not streaming:
                 finish()
@@ -661,8 +755,10 @@ def _chunk(turn: PreparedTurn, model: str, delta: dict, finish: str | None = Non
     return f"data: {json.dumps(payload, ensure_ascii=False)}\n\n"
 
 
-async def _sse(turn: PreparedTurn, first, events, include_usage: bool, metrics: Metrics):
-    model = MODEL_ID
+async def _sse(turn: PreparedTurn, first, events, include_usage: bool, gw: Gateway):
+    """The answer's events as Chat Completions stream chunks. The response has started, so a failure
+    from here on is reported in the stream, as an error frame before ``[DONE]``."""
+    model, metrics = MODEL_ID, gw.metrics
     yield _chunk(turn, model, {"role": "assistant", "content": ""})
     tool_index = 0
 
@@ -727,6 +823,14 @@ async def _sse(turn: PreparedTurn, first, events, include_usage: bool, metrics: 
     except GatewayError as exc:  # e.g. local model failed after a provider fallback
         metrics.inc("sh_refusals_total", code=exc.code)
         yield f"data: {json.dumps(exc.body())}\n\n"
+    except Exception as exc:  # a bug mid-stream: end with a typed error frame, not a dead socket
+        log.exception("unhandled %s while streaming request %s", type(exc).__name__, turn.request_id)
+        gw.fail_unexpected(turn.request_id)
+        metrics.inc("sh_refusals_total", code="SH_INTERNAL")
+        internal = GatewayError(
+            500, "SH_INTERNAL", "internal gateway error", type_="server_error", request_id=turn.request_id
+        )
+        yield f"data: {json.dumps(internal.body())}\n\n"
     yield "data: [DONE]\n\n"
 
 
@@ -796,7 +900,6 @@ def purge_once(gw: Gateway) -> dict[str, int]:
         except Exception as exc:  # noqa: BLE001
             log.error("periodic backup failed: %s", type(exc).__name__)
             gw.metrics.inc("sh_backup_failures_total")
-    gw.prune_sent()
     if any(counts.values()):
         log.info("retention purge: %s", counts)
         gw.audit.event("gateway", "retention.purge", None, counts)
@@ -804,9 +907,17 @@ def purge_once(gw: Gateway) -> dict[str, int]:
 
 
 async def _purge_loop(gw: Gateway, every_s: float = 600.0) -> None:
+    """Retention for as long as the gateway runs. One failed pass (a locked database, a full disk)
+    is logged and counted, and the next pass runs: an exception here used to end the task, and
+    with it retention and the nightly backup, until the next restart."""
     while True:
         await asyncio.sleep(every_s)
-        await asyncio.to_thread(purge_once, gw)
+        try:
+            await asyncio.to_thread(purge_once, gw)
+        except Exception as exc:  # one failed pass must not stop the loop
+            log.exception("retention purge failed: %s", type(exc).__name__)
+            gw.metrics.inc("sh_purge_failures_total")
+        gw.prune_sent()  # on the event loop: the map it prunes is written by requests
 
 
 def main() -> None:  # pragma: no cover - CLI entry point

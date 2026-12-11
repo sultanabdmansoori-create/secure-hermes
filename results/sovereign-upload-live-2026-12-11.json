@@ -1,0 +1,14 @@
+{
+ "sovereign_upload": {
+  "status": 200,
+  "device_vision_calls_before": 0,
+  "device_vision_calls_after": 1,
+  "text_read": true
+ },
+ "ordinary_upload": {
+  "status": 200,
+  "device_vision_calls_before": 1,
+  "device_vision_calls_after": 1,
+  "text_read": true
+ }
+}

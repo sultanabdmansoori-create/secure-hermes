@@ -4,5 +4,9 @@ modules:
     timeout: 5s
     http:
       valid_status_codes: [200]
+      # The portal answers only requests whose Host is a loopback name (ADR-41: a DNS-rebinding
+      # page could otherwise read it). The probes reach the host as host.docker.internal, so
+      # they name it as the browser on this machine does.
+      headers: {Host: localhost}
       preferred_ip_protocol: ip4
       follow_redirects: false

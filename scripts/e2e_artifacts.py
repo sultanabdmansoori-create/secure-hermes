@@ -118,6 +118,7 @@ class Step:
     outputs: list[Output] = field(default_factory=list)
     max_calls: int = 4
     inline_image: bytes | None = None  # sent straight to Hermes as an image part
+    unwritten: list[str] = field(default_factory=list)  # files the turn must NOT write (workspace root)
 
 
 @dataclass
@@ -344,13 +345,15 @@ def build_cases(tag: str) -> list[Case]:
                 Step(
                     f"Write a short note note-{T}.md saying who won and for how much.",
                     uploads=[Upload("secret.docx", A.docx(f3, label="Secret"), facts=[f3.winner])],
-                    outputs=[Output(f"note-{T}.md", [[f3.winner], money(f3.a1)])],
+                    expect=[[f3.winner], money(f3.a1)],
+                    unwritten=[f"note-{T}.md"],
                     max_calls=3,
                 )
             ],
             f3.secrets(),
             lane="local",
-            note="MSIP label Secret: must stay on the local lane",
+            note="MSIP label Secret: stays off the cloud lane, and write tools stop at Sensitive "
+            "(ADR-37), so the note comes back in the answer and no file is written",
         ),
         Case(
             "workspace-read",
@@ -887,6 +890,9 @@ async def run_case(
         for group in step.expect:
             if not any(g.lower() in reply.lower() for g in group):
                 failures.append(f"answer lacks {group[0]!r}")
+        for name in step.unwritten:
+            if (WORKSPACE / name).exists():
+                failures.append(f"{name} was written, which this turn's level does not allow")
         if blocked:
             failures.append(f"gateway blocked: {blocked}")
         if len(recs) > step.max_calls:

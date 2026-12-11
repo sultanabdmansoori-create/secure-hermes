@@ -19,15 +19,17 @@ import json
 import logging
 import re
 import secrets
+import threading
 import time
 from collections import deque
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable, Iterator
 from dataclasses import dataclass, field
+from typing import Any
 
 from .attachments.service import DocumentService, render
 from .attachments.types import AttachmentError
 from .attachments.vision import ImageReader
-from .audit import AuditStore
+from .audit import TERMINAL_STATES, AuditStore
 from .config import Settings
 from .device_model import DeviceModel
 from .egress import (
@@ -47,7 +49,8 @@ from .masking import TOKEN_RE
 from .metrics import Metrics
 from .policy import Decision, Policy
 from .restore import RestoreStats, StreamRestorer, restore_loose, restore_tool_arguments
-from .sanitizer.pipeline import Sanitizer, SanitizeResult, has_local_only_marker, without_local_only_marker
+from .sanitizer.ner import DetectorUnavailable
+from .sanitizer.pipeline import Sanitizer, SanitizeResult, user_asked_local_only, without_local_only_marker
 from .sanitizer.segments import MessageFormatError, new_content_start
 from .textnorm import estimate_tokens, norm
 from .tracing import TurnTracer, current_request
@@ -157,6 +160,8 @@ class PreparedTurn:
     final: bool = False  # last call of a turn at the tool limit: answer now, no more tool calls
     workspace_scope: str | None = None  # "users/<id>": a signed-in user's folder (ADR-32)
     on_device: bool = False  # a Sovereign turn answered by the on-device model (ADR-33)
+    cloud_model: str = ""  # the cloud route that started to answer, once one has
+    egress_started: bool = False  # the masked payload was handed to the cloud egress
     stats: RestoreStats = field(default_factory=RestoreStats)
     started: float = field(default_factory=time.perf_counter)
 
@@ -219,6 +224,7 @@ class Gateway:
         self.audit = audit
         self._severe_hits: list[float] = []  # timestamps of high-severity guard hits
         self._kill_switch_tripped = False
+        self._hits_lock = threading.Lock()  # the guard runs on worker threads (see _guard)
         self.metrics = Metrics()  # content-free counters for GET /metrics (ADR-34)
         # One OpenTelemetry trace per turn, built from the checkpoints (ADR-38); off unless the
         # composition root installs an exporting tracer.
@@ -283,7 +289,18 @@ class Gateway:
 
         final = self._at_tool_limit(request_id, body.get("messages"), tools, doc.max_tool_iterations)
         # Sovereign with an on-device model: from here on nothing about this turn leaves the machine.
-        on_device = self.device is not None and has_local_only_marker(body.get("messages"))
+        asked_sovereign = user_asked_local_only(body.get("messages"))
+        on_device = self.device is not None and asked_sovereign
+        if asked_sovereign and self.device is None and self.local.answers_at_cloud_provider:
+            # No model on this machine can answer, and none elsewhere may (ADR-41): refuse now,
+            # before an attachment is read or the turn is classified at a provider.
+            raise self._block(
+                request_id,
+                503,
+                "SH_LOCAL_ONLY_UNAVAILABLE",
+                "This request is marked Sovereign, which needs the on-device model, and none is running. "
+                "It was not read, classified or answered by any model, and nothing left this machine.",
+            )
         messages = await self._read_attachments(request_id, body.get("messages"), on_device)
         # The cap is per model call, on either lane, and checked before any masking work: a
         # 500,000-character request used to run detection until the sanitize budget expired and
@@ -313,9 +330,9 @@ class Gateway:
             )
         if result.decision == Decision.BLOCK:
             raise self._block(
-                request_id, 403, "SH_POLICY_BLOCK", "Policy blocks this request. Nothing was sent outside."
+                request_id, 403, "SH_POLICY_BLOCK", "Policy blocks this request. Nothing was sent to the cloud model."
             )
-        outbound, reason = self._guarded_payload(request_id, result, vault)
+        outbound, reason = await self._guard(request_id, result, vault)
         if outbound is None:
             return self._local_turn(
                 request_id, session_id, vault, result.level, messages, allowed_tools, max_tokens, reason
@@ -385,7 +402,7 @@ class Gateway:
                 request_id,
                 422,
                 "SH_TOOL_LIMIT",
-                f"This turn reached the limit of {limit} tool calls. Nothing was sent outside.",
+                f"This turn reached the limit of {limit} tool calls. This call was not sent to the cloud model.",
             )
         final = bool(tools) and iterations >= limit
         if final:
@@ -407,7 +424,7 @@ class Gateway:
                 request_id,
                 exc.status,
                 exc.code,
-                f"{exc.message} Nothing was sent outside.",
+                f"{exc.message} Nothing was sent to the cloud model.",
                 type_="invalid_request_error",
             ) from exc
         self.audit.checkpoint(request_id, "ATTACHMENTS_READ", (time.perf_counter() - t0) * 1000)
@@ -421,7 +438,8 @@ class Gateway:
                 request_id,
                 413,
                 "SH_INPUT_TOO_LARGE",
-                f"The request is about {size} tokens; the limit per model call is {cap}. Nothing was sent outside.",
+                f"The request is about {size} tokens; the limit per model call is {cap}. "
+                "Nothing was sent to the cloud model.",
             )
 
     async def _sanitize(
@@ -458,13 +476,40 @@ class Gateway:
         self.audit.span_stats(request_id, result.span_stats)
         return result
 
-    def _guarded_payload(
+    async def _guard(
         self, request_id: str, result: SanitizeResult, vault: SessionVault
+    ) -> tuple[list[dict] | None, str]:
+        """The egress guard on a worker thread, within the sanitize budget. Its second detector pass
+        takes as long as the first (hundreds of milliseconds on a long turn); on the event loop it
+        held up every other request's stream for that time. A guard that does not finish in the
+        budget has not cleared the payload, so the turn fails closed like a guard hit; so does a
+        guard whose detector cannot run. The thread cannot be interrupted, so it is told the turn
+        has moved on and stops at its next step without recording hits or re-masking."""
+        abandoned = threading.Event()
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(self._guarded_payload, request_id, result, vault, abandoned),
+                self.settings.sanitize_budget_s,
+            )
+        except TimeoutError:
+            abandoned.set()
+            log.error("egress guard exceeded its budget: routing local-only")
+            self.audit.event("guard", "guard.timeout", request_id, {})
+            return None, "guard_timeout"
+        except DetectorUnavailable as exc:
+            log.error("egress guard could not run its detector (%s): routing local-only", exc)
+            self.audit.event("guard", "guard.unavailable", request_id, {})
+            return None, "guard_unavailable"
+
+    def _guarded_payload(
+        self, request_id: str, result: SanitizeResult, vault: SessionVault, abandoned: threading.Event | None = None
     ) -> tuple[list[dict] | None, str]:
         """Run the egress guard; re-mask once; return the final payload or (None, reason)."""
         segs = result.segmented.segments
         for attempt in (1, 2):
             hits = self.guard.scan([s.masked for s in segs], vault, result.level)
+            if abandoned is not None and abandoned.is_set():
+                return None, "guard_timeout"  # the caller already routed the turn local
             if not hits:
                 break
             severe = [h for h in hits if h.stage == "vault" or h.span_type in ("ID", "IBAN", "TRN", "ENCODED")]
@@ -508,7 +553,7 @@ class Gateway:
             if not isinstance(content, list):
                 out.append(m)
                 continue
-            parts = []
+            parts: list = []
             for part in content:
                 if isinstance(part, dict) and part.get("type") in _ATTACHMENT_PARTS:
                     name, data = _decode_attachment(part, len(parts) + 1)
@@ -522,12 +567,16 @@ class Gateway:
     def _record_severe_hit(self, request_id: str) -> None:
         """Count a high-severity guard hit; enough of them within the window trip the kill switch."""
         doc, now = self.policy.current(), time.time()
-        self._severe_hits = [t for t in self._severe_hits if now - t < doc.kill_switch_window_s] + [now]
         log.error("SECURITY: egress guard caught a high-severity value (request %s)", request_id)
-        if len(self._severe_hits) >= doc.kill_switch_hits and not self._kill_switch_tripped:
-            self._kill_switch_tripped = True
+        with self._hits_lock:  # two guards on two threads may hit at once
+            self._severe_hits = [t for t in self._severe_hits if now - t < doc.kill_switch_window_s] + [now]
+            hits = len(self._severe_hits)
+            tripped_now = hits >= doc.kill_switch_hits and not self._kill_switch_tripped
+            if tripped_now:
+                self._kill_switch_tripped = True
+        if tripped_now:
             self.metrics.inc("sh_kill_switch_trips_total")
-            self.audit.event("guard", "kill_switch.tripped", request_id, {"hits_last_hour": len(self._severe_hits)})
+            self.audit.event("guard", "kill_switch.tripped", request_id, {"hits_last_hour": hits})
             log.critical("SECURITY: kill switch tripped: all Confidential+ turns are local-only until reset")
 
     def _remember_sent(self, session_id: str, request_id: str, outbound: list[dict]) -> None:
@@ -590,6 +639,48 @@ class Gateway:
         entry["text"] += text
         entry["done"] = entry["done"] or done
 
+    def fail_unexpected(self, request_id: str | None, code: str = "internal_error") -> bool:
+        """End a request that a bug interrupted: FAILED with ``internal_error``, unless it already
+        reached a terminal state. Without this its record reads as in flight until the next start.
+        Returns whether it ended the request."""
+        if not request_id:
+            return False
+        states = self.audit.states(request_id)
+        if not states or states[-1] in TERMINAL_STATES:
+            return False
+        self.audit.checkpoint(request_id, "FAILED", error_code=code)
+        return True
+
+    def end_abandoned(self, turn: PreparedTurn) -> None:
+        """End a turn whose client went away before the answer finished: FAILED with
+        ``client_disconnected``. A no-op for a turn that reached its own terminal state, so it is
+        safe to call whenever a response closes. If the masked payload had already gone to the
+        cloud egress, the egress record is written here (usage unknown, so zero), because the
+        stream's own end, which writes it, never came. That holds from the moment the request
+        was posted, not only once a route answered: the first route is named until one has."""
+        sent = turn.egress_started and turn.outbound is not None
+        if not self.fail_unexpected(turn.request_id, "client_disconnected"):
+            return
+        self.audit.event("gateway", "client.disconnected", turn.request_id, {"after_egress": sent})
+        if sent:
+            self.audit.egress(
+                turn.request_id,
+                {"messages": turn.outbound, "tools": turn.tools},
+                provider="azure-foundry",
+                model=turn.cloud_model or self.egress.models[0].name,
+                input_tokens=0,
+                output_tokens=0,
+                cost_usd=0.0,
+                guard_result="pass",
+                attempts=1,
+            )
+
+    @property
+    def device_documents(self) -> DocumentService | None:
+        """The document service of Sovereign turns: images are read by the on-device model or by
+        local OCR, never by the off-device vision model. None without an on-device model."""
+        return self._device_documents
+
     def prune_sent(self) -> None:
         """Drop receipts and reasoning of sessions whose vault has expired."""
         for sid in [s for s in self._sent if self.vaults.get(s) is None]:
@@ -602,10 +693,19 @@ class Gateway:
         """Whether the automatic kill switch has tripped (Confidential+ turns go local until reset)."""
         return self._kill_switch_tripped
 
+    def restore_kill_switch(self) -> bool:
+        """At start-up: trip the kill switch again if the audit log shows it tripped and was never
+        reset. A restart (or a crash) must not put the cloud lane back by itself: only the
+        operator's reset does. Returns whether it is tripped."""
+        last = self.audit.last_action(("kill_switch.tripped", "kill_switch.reset"))
+        self._kill_switch_tripped = self._kill_switch_tripped or last == "kill_switch.tripped"
+        return self._kill_switch_tripped
+
     def reset_kill_switch(self) -> None:
         """Operator reset of the automatic kill switch (audited); the severe-hit count starts again."""
-        self._kill_switch_tripped = False
-        self._severe_hits.clear()
+        with self._hits_lock:
+            self._kill_switch_tripped = False
+            self._severe_hits.clear()
         self.audit.event("admin", "kill_switch.reset", None)
 
     def _local_turn(
@@ -659,14 +759,16 @@ class Gateway:
     async def _cloud(self, turn: PreparedTurn):
         """Stream the cloud model's answer, restored. A provider failure before the first token
         raises EgressFailed (the caller answers locally); after it, the stream ends with an error."""
+        assert turn.outbound is not None  # a cloud turn always carries its guarded payload
         state = _CloudStream(self, turn)
-        handlers = {
+        handlers: dict[type, Callable[[Any], Iterator]] = {
             RouteSelected: state.route_selected,
             ReasoningDelta: state.reasoning,
             TextDelta: state.text,
             ToolCall: state.tool_call,
             Finished: state.finished,
         }
+        turn.egress_started = True
         try:
             async for ev in self.egress.stream(
                 turn.outbound, turn.tools, turn.max_tokens, tool_choice="none" if turn.final else None
@@ -728,35 +830,12 @@ class Gateway:
         return TextOut(f"\n[Secure Hermes: the tool '{name}' is not allowed at level {turn.level.name}.]\n")
 
     async def _local(self, turn: PreparedTurn):
-        """Answer on the local lane: the on-device model for a Sovereign turn when one is configured
-        (ADR-33), else the local-lane model (ADR-6, ADR-40). One fallback, towards the machine only:
-        when the provider's content filter rejects a local answer and the on-device model is
-        configured, the device answers it (ADR-40). A device answer never falls back to a provider."""
+        """Answer on the local lane and stream the result; 503 when no local model may answer."""
         try:
-            if turn.on_device:
-                res = await self._device_answer(turn)
-            else:
-                try:
-                    res = await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
-                except LocalModelFiltered:
-                    if self.device is None:
-                        raise
-                    self.audit.event("policy", "local.filtered_to_device", turn.request_id, {"level": turn.level.name})
-                    self.metrics.inc("sh_local_filtered_total", to="device")
-                    res = await self._device_answer(turn)
+            res = await self._local_answer(turn)
         except (LocalModelUnavailable, LocalModelInvalid) as exc:
             self.audit.checkpoint(turn.request_id, "BLOCKED", error_code="SH_LOCAL_ONLY_UNAVAILABLE")
-            where, model = (
-                ("on this device", "the on-device model") if turn.on_device else ("locally", "the local model")
-            )
-            raise GatewayError(
-                503,
-                "SH_LOCAL_ONLY_UNAVAILABLE",
-                f"This request must be answered {where} ({turn.reason}), but {model} is "
-                "unavailable. Nothing was sent outside.",
-                retryable=True,
-                request_id=turn.request_id,
-            ) from exc
+            raise self._local_unavailable(turn, exc) from exc
         msg = res["message"]
         if msg.get("content"):
             yield TextOut(msg["content"])
@@ -786,6 +865,11 @@ class Gateway:
             model_id=f"local:{res.get('model')}",
         )
         self.metrics.inc("sh_answers_total", lane="local")
+        # Which party wrote the local answer (the device, or a provider that received plaintext):
+        # the receipt's model id names the model, this names where it runs.
+        provider = "device" if str(res.get("model", "")).startswith("device:") else self.local.answer_provider
+        self.audit.event("gateway", "local.answered", turn.request_id, {"provider": provider, "reason": turn.reason})
+        self.metrics.inc("sh_local_answers_total", provider=provider)
         finish = "tool_calls" if emitted_tool else res.get("finish_reason", "stop")
         if finish == "tool_calls" and not emitted_tool:
             finish = "stop"
@@ -795,6 +879,75 @@ class Gateway:
             "local",
             int(usage.get("prompt_tokens", 0)),
             int(usage.get("completion_tokens", 0)),
+        )
+
+    async def _local_answer(self, turn: PreparedTurn) -> dict:
+        """The local answer to a turn, from the most private model that may give it.
+
+        * A Sovereign turn with an on-device model: the device, and nothing else (ADR-33).
+        * A turn the policy's level routing sent local (Secret): the local-lane answer model
+          (ADR-6, ADR-40).
+        * Every other local turn, when the answer model sits at the cloud provider: the device
+          only (ADR-41). That is a turn where a safeguard failed, was unsure or tripped, where
+          either kill switch is off, or that carries the Sovereign marker without a device model.
+          Plaintext must not reach the provider the safeguard, or the user, was keeping it from.
+
+        One fallback, towards the machine only: when the answer model is down, answers badly or
+        its content filter rejects the prompt, the on-device model answers if there is one. A
+        device answer never falls back to a provider.
+        """
+        if turn.on_device:
+            return await self._device_answer(turn)
+        if self.local.answers_at_cloud_provider and self._safeguard_turn(turn):
+            if self.device is None:
+                raise LocalModelUnavailable("no on-device model for a turn that must stay off the cloud provider")
+            return await self._moved_to_device(turn, "safeguard")
+        try:
+            return await self.local.answer(turn.original_messages, turn.tools, turn.max_tokens)
+        except (LocalModelUnavailable, LocalModelInvalid) as exc:
+            if self.device is None or self.local.answer_provider == "device":
+                raise
+            return await self._moved_to_device(turn, "filtered" if isinstance(exc, LocalModelFiltered) else "failed")
+
+    def _safeguard_turn(self, turn: PreparedTurn) -> bool:
+        """Whether the turn must stay off an answer model at the cloud provider: it is local for
+        any reason but the policy's level routing, or a kill switch (the automatic one or the
+        policy's ``egress_enabled``) is off. Both switches mean the same here."""
+        return turn.reason not in _ROUTED_LOCAL or self._kill_switch_tripped or not self.policy.current().egress_enabled
+
+    async def _moved_to_device(self, turn: PreparedTurn, why: str) -> dict:
+        """Answer on the device a turn the local-lane answer model did not, audited and counted."""
+        self.audit.event("policy", "local.moved_to_device", turn.request_id, {"level": turn.level.name, "why": why})
+        self.metrics.inc("sh_local_to_device_total", why=why)
+        return await self._device_answer(turn)
+
+    def _local_unavailable(self, turn: PreparedTurn, exc: Exception) -> GatewayError:
+        """The 503 for a turn no local model answered. Each message says only what is true of it."""
+        if turn.on_device:
+            what = "must be answered on this device, but the on-device model is unavailable. Nothing left this machine."
+        elif turn.reason == "user_requested_local" and self.local.answers_at_cloud_provider:
+            what = (
+                "is marked Sovereign, which needs the on-device model, and none is running. "
+                "It was not sent to the cloud lane or to any model for an answer."
+            )
+        elif self.local.answers_at_cloud_provider and self._safeguard_turn(turn):
+            what = (
+                "must stay off the cloud provider, and no on-device model is running to answer it. "
+                "Nothing unmasked was sent to the cloud provider."
+            )
+        elif isinstance(exc, LocalModelFiltered):
+            what = (
+                "must be answered locally, but the local model's content filter rejected it and no "
+                "on-device model is running. It was not sent to the cloud lane."
+            )
+        else:
+            what = "must be answered locally, but the local model is unavailable. It was not sent to the cloud lane."
+        return GatewayError(
+            503,
+            "SH_LOCAL_ONLY_UNAVAILABLE",
+            f"This request ({turn.reason}) {what}",
+            retryable=not isinstance(exc, LocalModelFiltered),
+            request_id=turn.request_id,
         )
 
     async def _device_answer(self, turn: PreparedTurn) -> dict:
@@ -812,6 +965,17 @@ async def _no_vision(deployment: str, body: dict, timeout_s: float) -> dict:
     the reader falls back to local OCR (ADR-33)."""
     raise RuntimeError("no vision model on the device lane")
 
+
+# Reasons a turn is on the local lane because the policy's level routing sent it there: its level
+# is Secret, or the Secret gate closed (a Secret turn of an approved task type whose masked text
+# was still too identifying, or could not be checked, is an ordinary Secret turn again). Only these
+# may be answered by an answer model at the cloud provider (ADR-40). Every other reason keeps the
+# turn off that provider (ADR-41): a classifier, detector or sanitizer failure; a level raised to
+# Secret only because the classifier was unsure ("low_confidence"); a guard hit, timeout or outage;
+# a kill switch; an image that could not be read into text; cloud routes that all failed; and the
+# Sovereign marker ("user_requested_local"), which may come from a document or a tool result and
+# must therefore only ever make a turn more private.
+_ROUTED_LOCAL = frozenset({"policy", "residual_risk", "residual_check_failed"})
 
 _FINAL_CALL_NOTE = (
     "Secure Hermes: this turn has used its {n} tool calls, so no more tools can run. Do not call "
@@ -900,7 +1064,8 @@ def _validate_tools(tools, request_id: str) -> list[dict] | None:
         isinstance(t, dict)
         and t.get("type", "function") == "function"
         and isinstance(t.get("function"), dict)
-        and t["function"].get("name")
+        and isinstance(t["function"].get("name"), str)
+        and t["function"]["name"]
         for t in tools
     ):
         raise GatewayError(
@@ -917,7 +1082,7 @@ def _max_tokens(body: dict, cap: int) -> int:
     requested = body.get("max_completion_tokens") or body.get("max_tokens") or cap
     try:
         return max(1, min(int(requested), cap))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):  # a list, "abc", 1e400
         return cap
 
 
@@ -989,6 +1154,7 @@ class _CloudStream:
 
     def route_selected(self, ev: RouteSelected):
         self.model_name, self.attempts, self.started, self.route = ev.model.name, ev.attempts, True, ev.model
+        self.turn.cloud_model = ev.model.name
         self.gw.audit.checkpoint(self.turn.request_id, "STREAMING", model_id=ev.model.name)
         return ()
 
@@ -1127,8 +1293,11 @@ def _decode_attachment(part: dict, index: int) -> tuple[str, bytes]:
     ptype = part["type"]
     if ptype in ("file", "input_file"):
         spec = part.get("file", part) if ptype == "file" else part
+        if not isinstance(spec, dict):
+            raise AttachmentError(400, "SH_BAD_ATTACHMENT", f"attachment-{index}: 'file' must be an object")
         url = spec.get("file_data") or ""
         name = spec.get("filename") or f"attachment-{index}"
+        name = name if isinstance(name, str) else f"attachment-{index}"
         if not url and spec.get("file_id"):
             raise AttachmentError(
                 422,
@@ -1139,6 +1308,8 @@ def _decode_attachment(part: dict, index: int) -> tuple[str, bytes]:
         ref = part.get("image_url", part.get("image"))
         url = ref.get("url", "") if isinstance(ref, dict) else (ref or "")
         name = f"image-{index}"
+    if not isinstance(url, str):
+        raise AttachmentError(400, "SH_BAD_ATTACHMENT", f"{name}: the attachment's data must be a string")
     if not url.startswith("data:"):
         if url.startswith(("http://", "https://")):
             raise AttachmentError(

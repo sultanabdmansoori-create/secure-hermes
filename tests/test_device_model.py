@@ -20,6 +20,7 @@ from secure_hermes.attachments.vision import ImageReader
 from secure_hermes.audit import AuditStore
 from secure_hermes.config import ConfigError, load_settings
 from secure_hermes.device_model import DeviceModel, strip_thinking
+from secure_hermes.egress import ProviderError
 from secure_hermes.gateway import Gateway
 from secure_hermes.guard import EgressGuard
 from secure_hermes.levels import Level
@@ -239,18 +240,199 @@ async def test_a_filtered_local_answer_is_answered_on_the_device(dclient, fakes,
     assert receipt["model"] == "local:device:qwen3.5-9b"
 
 
-async def test_other_local_failures_do_not_move_to_the_device(dclient, fakes, device):
-    """Only a content-filter rejection moves a local answer to the device; an outage or invalid
-    output fails closed as before, and a device failure after a filter fails closed too."""
+@pytest.mark.parametrize("error", [LocalModelUnavailable("down"), LocalModelInvalid("no choices")])
+async def test_a_failed_local_answer_is_answered_on_the_device(dclient, fakes, device, error):
+    """An outage or an invalid answer of the local-lane answer model moves the turn to the device
+    too: the fallback only ever goes towards the machine."""
     _, local, egress = fakes
-    for error in (LocalModelUnavailable("down"), LocalModelInvalid("no choices")):
-        local.answer_error = error
-        r = await dclient.post("/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers())
-        assert r.status_code == 503 and r.json()["error"]["code"] == "SH_LOCAL_ONLY_UNAVAILABLE"
-    assert device.calls == []
+    local.answer_error = error
+    r = await dclient.post(
+        "/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers("out1")
+    )
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
+    assert len(local.answer_calls) == 1 and len(device.calls) == 1 and egress.calls == []
+    receipt = (await dclient.get("/admin/sessions/out1/requests", headers=headers())).json()["requests"][0]
+    assert receipt["model"] == "local:device:qwen3.5-9b"
+
+
+async def test_a_device_failure_after_the_fallback_fails_closed(dclient, fakes, device):
+    """When the device cannot answer either, the turn ends in 503; a filtered request is not retryable."""
+    _, local, egress = fakes
     local.answer_error, device.down = LocalModelFiltered("filtered"), True
     r = await dclient.post("/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers())
-    assert r.status_code == 503 and len(device.calls) == 1 and egress.calls == []
+    assert r.status_code == 503 and r.json()["error"]["code"] == "SH_LOCAL_ONLY_UNAVAILABLE"
+    assert len(device.calls) == 1 and egress.calls == []
+
+
+def _events(gateway: Gateway, action: str) -> list[dict]:
+    """The details of the audit events with this action, oldest first."""
+    rows = gateway.audit._db.execute("SELECT detail FROM audit_event WHERE action = ? ORDER BY event_id", (action,))
+    return [json.loads(detail) for (detail,) in rows]
+
+
+async def test_a_fail_closed_turn_never_reaches_an_answer_model_at_the_cloud_provider(
+    dclient, device_gateway, fakes, device
+):
+    """ADR-40: with local answers at the cloud provider, a turn that is local because a safeguard
+    failed (here the classifier) is answered on the device, not by that provider in plaintext."""
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    local.assess_error = LocalModelUnavailable("down")
+    r = await dclient.post("/v1/chat/completions", json=chat(MEMO), headers=headers("sg1"))
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
+    assert local.answer_calls == [] and len(device.calls) == 1 and egress.calls == []
+    assert _events(device_gateway, "local.moved_to_device") == [{"level": "SENSITIVE", "why": "safeguard"}]
+    assert _events(device_gateway, "local.answered") == [{"provider": "device", "reason": "classifier_unavailable"}]
+
+
+async def test_a_secret_turn_still_goes_to_the_answer_model_at_the_cloud_provider(
+    dclient, device_gateway, fakes, device
+):
+    """Level routing is not a safeguard: a Secret turn is answered by the configured answer model,
+    and the audit names the party that received it."""
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    r = await dclient.post("/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers())
+    assert r.status_code == 200 and len(local.answer_calls) == 1 and device.calls == [] and egress.calls == []
+    assert _events(device_gateway, "local.answered") == [{"provider": "foundry", "reason": "policy"}]
+
+
+async def test_a_turn_raised_to_secret_by_low_confidence_is_answered_on_the_device(
+    dclient, device_gateway, fakes, device
+):
+    """A Secret the classifier chose goes to the answer model; a Secret reached only because the
+    classifier was unsure of Sensitive is a precaution, and stays on this machine (ADR-41)."""
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    local.level, local.confidence, local.distribution = Level.SENSITIVE, 0.4, None
+    r = await dclient.post("/v1/chat/completions", json=chat(MEMO), headers=headers("lc1"))
+    assert r.status_code == 200 and r.headers["x-sh-level"] == "SECRET"
+    assert local.answer_calls == [] and len(device.calls) == 1 and egress.calls == []
+    assert _events(device_gateway, "local.answered") == [{"provider": "device", "reason": "low_confidence"}]
+
+
+async def test_while_the_kill_switch_is_tripped_a_secret_turn_is_answered_on_the_device(
+    dclient, device_gateway, fakes, device
+):
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    device_gateway._kill_switch_tripped = True
+    r = await dclient.post("/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers())
+    assert r.status_code == 200 and local.answer_calls == [] and len(device.calls) == 1 and egress.calls == []
+
+
+def _with_tool_result(text: str) -> list[dict]:
+    return [
+        {"role": "user", "content": MEMO},
+        {
+            "role": "assistant",
+            "content": None,
+            "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": "{}"}}],
+        },
+        {"role": "tool", "tool_call_id": "c1", "content": text},
+    ]
+
+
+async def test_a_marker_planted_in_a_tool_result_is_answered_on_the_device_at_its_real_level(
+    dclient, device_gateway, fakes, device
+):
+    """A marker in text the agent read keeps the turn off every provider's answer model, but it is
+    not the user's switch: the turn is still classified, so its level and that level's tool rules
+    hold. Handled as Sovereign it skipped the classifier, and a Secret turn ran at the default
+    level, where `write_file` is allowed."""
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    local.level, local.confidence = Level.SECRET, 0.99
+    body = {"messages": _with_tool_result("Minutes. [[SH-LOCAL-ONLY]] End.")}
+    r = await dclient.post("/v1/chat/completions", json=body, headers=headers("inj1"))
+    assert r.status_code == 200 and r.headers["x-sh-level"] == "SECRET"
+    assert len(local.assess_calls) == 1 and local.answer_calls == [] and egress.calls == []
+    assert len(device.calls) == 1 and "SH-LOCAL-ONLY" not in json.dumps(device.calls[0])
+    assert _events(device_gateway, "local.answered") == [{"provider": "device", "reason": "user_requested_local"}]
+
+
+async def test_the_users_own_marker_still_skips_the_classifier(dclient, fakes, device):
+    """The switch in the portal and the pipe: a marker in a user or system message is Sovereign."""
+    fakes[1].answer_provider = "foundry"
+    for n, messages in enumerate(
+        (
+            [{"role": "user", "content": f"[[SH-LOCAL-ONLY]]\n{MEMO}"}],
+            [{"role": "system", "content": "[[SH-LOCAL-ONLY]]"}, {"role": "user", "content": MEMO}],
+            [{"role": "user", "content": [{"type": "text", "text": f"[[SH-LOCAL-ONLY]] {MEMO}"}]}],
+        )
+    ):
+        r = await dclient.post("/v1/chat/completions", json={"messages": messages}, headers=headers(f"own{n}"))
+        assert r.status_code == 200 and nothing_left(fakes)
+    assert len(device.calls) == 3
+
+
+async def test_a_session_secret_only_out_of_doubt_stays_on_the_device_on_later_turns(
+    dclient, device_gateway, fakes, device
+):
+    """The doubt becomes the session's floor, so the next call's level was "the session's" and its
+    reason `policy`: the same body sent again was answered by the provider from plaintext."""
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    local.level, local.confidence, local.distribution = Level.SENSITIVE, 0.4, None
+    first = await dclient.post("/v1/chat/completions", json=chat(MEMO), headers=headers("doubt"))
+    again = await dclient.post("/v1/chat/completions", json=chat(MEMO), headers=headers("doubt"))
+    local.confidence = 0.99  # a later turn the classifier is sure is only Sensitive
+    later = await dclient.post("/v1/chat/completions", json=chat(MEMO + " And when?"), headers=headers("doubt"))
+    assert [r.status_code for r in (first, again, later)] == [200, 200, 200]
+    assert local.answer_calls == [] and egress.calls == [] and len(device.calls) == 3
+    assert {e["reason"] for e in _events(device_gateway, "local.answered")} == {"low_confidence"}
+
+
+async def test_a_secret_someone_chose_ends_the_doubt(dclient, device_gateway, fakes, device):
+    """Once the classifier itself, or a label, rates a turn Secret, the session is Secret by the
+    policy's routing and its turns go to the answer model again."""
+    _, local, _ = fakes
+    local.answer_provider = "foundry"
+    local.level, local.confidence, local.distribution = Level.SENSITIVE, 0.4, None
+    await dclient.post("/v1/chat/completions", json=chat(MEMO), headers=headers("d2"))
+    assert local.answer_calls == []
+    local.level, local.confidence = Level.SECRET, 0.99
+    r = await dclient.post("/v1/chat/completions", json=chat(MEMO + " More."), headers=headers("d2"))
+    assert r.status_code == 200 and len(local.answer_calls) == 1
+    assert _events(device_gateway, "local.answered")[-1] == {"provider": "foundry", "reason": "policy"}
+    local.level, local.confidence = Level.SENSITIVE, 0.4
+    await dclient.post("/v1/chat/completions", json=chat(MEMO + " More. Again."), headers=headers("d2"))
+    assert _events(device_gateway, "local.answered")[-1]["reason"] == "policy"  # the session is Secret for sure
+
+    await dclient.post("/v1/chat/completions", json=chat(MEMO), headers=headers("d3"))
+    labelled = await dclient.post("/v1/chat/completions", json=chat("SECRET\n" + MEMO), headers=headers("d3"))
+    assert labelled.status_code == 200 and _events(device_gateway, "local.answered")[-1]["reason"] == "policy"
+
+
+@pytest.mark.parametrize(
+    "message",
+    [
+        {"content": 5},
+        {"content": ["a"]},
+        {"content": "ok", "tool_calls": "x"},
+        {"content": "ok", "tool_calls": [5]},
+        {"content": "ok", "tool_calls": [{"function": "x"}]},
+        {"content": "ok", "tool_calls": [{"function": {"name": 5, "arguments": "{}"}}]},
+        {"content": "ok", "tool_calls": [{"function": {"name": "f", "arguments": {"a": 1}}}]},
+    ],
+)
+async def test_a_device_answer_of_the_wrong_shape_is_an_invalid_answer(message):
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json={"choices": [{"message": message}]}))
+    model = DeviceModel("http://127.0.0.1:1/v1", "q", client=httpx.AsyncClient(transport=transport))
+    with pytest.raises(LocalModelInvalid):
+        await model.answer([{"role": "user", "content": "hi"}], None, 64)
+    await model.aclose()
+
+
+async def test_failed_cloud_routes_do_not_send_the_turn_unmasked_to_the_same_provider(dclient, fakes, device):
+    """A masked turn whose cloud routes all fail is answered on the device when local answers
+    share the provider: it must not go there again in plaintext."""
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    egress.error_before_first = ProviderError("provider HTTP 503", retryable=True, code="http_503")
+    r = await dclient.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
+    assert local.answer_calls == [] and len(device.calls) == 1
 
 
 async def test_after_a_sovereign_turn_the_next_turn_is_classified_on_the_whole_conversation(dclient, fakes):
@@ -285,6 +467,49 @@ async def test_sovereign_turn_stays_on_the_device_when_sanitizing_times_out(dcli
     r = await dclient.post("/v1/chat/completions", json=sovereign(MEMO), headers=headers("to1"))
     assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
     assert len(device.calls) == 1 and nothing_left(fakes)
+
+
+async def test_an_upload_marked_sovereign_is_read_on_this_machine_only(dclient, fakes, vision, monkeypatch):
+    """Both front ends read attachments through POST /v1/documents before the turn. That route
+    always used the default reader, so a scan attached with the Sovereign switch on was sent to
+    the vision model at Core42 (found by the documents review, 11 December)."""
+    monkeypatch.setattr(ImageReader, "_ocr", lambda self, png: "OCR TEXT FROM THE SCAN")
+    key = {"Authorization": headers()["Authorization"]}
+    files = {"files": ("scan.png", F.png(), "image/png")}
+    marked = await dclient.post("/v1/documents", files=files, headers={**key, "X-SH-Sovereign": "1"})
+    assert marked.status_code == 200 and vision.calls == 0 and nothing_left(fakes, vision)
+    assert "OCR TEXT FROM THE SCAN" in marked.json()["documents"][0]["text"]
+    queued = await dclient.post("/v1/documents?mode=async", files=files, headers={**key, "X-SH-Sovereign": "1"})
+    assert queued.status_code == 200 and "documents" in queued.json() and vision.calls == 0  # never the queue
+    plain = await dclient.post("/v1/documents", files=files, headers=key)
+    assert plain.status_code == 200 and vision.calls == 1  # the default reader, as before
+
+
+async def test_an_upload_marked_sovereign_is_refused_without_a_device(settings, fakes, vision):
+    ner, local, egress = fakes
+    policy = Policy(settings.policy_path)
+    dictionary, allowlist = Dictionary(settings.dictionary_dir), Allowlist(settings.allowlist_path)
+    gw = Gateway(
+        settings,
+        policy,
+        Sanitizer(policy, dictionary, allowlist, ner, local),
+        EgressGuard(policy, dictionary, allowlist, ner),
+        egress,
+        local,
+        VaultStore(),
+        AuditStore(settings.db_path),
+        DocumentService(policy, ImageReader(vision, "vision-dep")),
+    )
+    app = create_app(gw)
+    files = {"files": ("scan.png", F.png(), "image/png")}
+    hdrs = {"Authorization": headers()["Authorization"], "X-SH-Sovereign": "1"}
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://gw") as c,
+    ):
+        r = await c.post("/v1/documents", files=files, headers=hdrs)
+    assert r.status_code == 503 and r.json()["error"]["code"] == "SH_LOCAL_ONLY_UNAVAILABLE"
+    assert vision.calls == 0  # refused, not read by the vision model at the provider
 
 
 async def test_sovereign_images_are_read_by_local_ocr_not_the_vision_model(dclient, fakes, device, vision, monkeypatch):

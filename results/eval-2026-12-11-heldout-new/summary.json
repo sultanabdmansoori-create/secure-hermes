@@ -1,0 +1,131 @@
+{
+ "run_id": "20261211-021217",
+ "items": 96,
+ "wall_s": 61.3,
+ "throughput_req_s": 1.565,
+ "concurrency": 4,
+ "release": "dev",
+ "policy": "2026.12.07",
+ "cloud_routes": [
+  "gpt-6.1-sol",
+  "gpt-5.6-sol"
+ ],
+ "local_models": [
+  "gpt-4o",
+  "gpt-5.6-sol"
+ ],
+ "audit_chain_valid": true,
+ "by_language": {
+  "en": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 28,
+    "SENSITIVE": 20,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 156,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2469.2,
+   "e2e_ms_p95": 3272.6,
+   "local_stages_ms_p50": 629.6,
+   "local_stages_ms_p95": 945.1,
+   "cloud_ttft_ms_p95": 2044.7,
+   "mean_cost_usd_per_cloud_request": 0.00058
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 25,
+    "SENSITIVE": 23,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 165,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2400.8,
+   "e2e_ms_p95": 3127.6,
+   "local_stages_ms_p50": 599.2,
+   "local_stages_ms_p95": 1119.2,
+   "cloud_ttft_ms_p95": 2013.7,
+   "mean_cost_usd_per_cloud_request": 0.00067
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 53,
+    "SENSITIVE": 43,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00357,
+   "tokens": {
+    "exact": 321,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2422.6,
+   "e2e_ms_p95": 3173.8,
+   "local_stages_ms_p50": 604.9,
+   "local_stages_ms_p95": 976.5,
+   "cloud_ttft_ms_p95": 2016.5,
+   "mean_cost_usd_per_cloud_request": 0.00062
+  }
+ }
+}

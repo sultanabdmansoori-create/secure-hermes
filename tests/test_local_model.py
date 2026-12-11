@@ -165,7 +165,7 @@ async def test_answer_sends_only_known_message_fields():
         {"role": "user", "content": "SECRET\nDrill plan."},
     ]
     assert body["tools"] == tools and body["max_completion_tokens"] == 256  # never below 256
-    assert got["message"]["content"] == "Local answer." and got["model"] == "gpt-5.1"
+    assert got["message"]["content"] == "Local answer." and got["model"] == "core42:gpt-5.1"
 
 
 async def test_answer_without_choices_is_invalid():

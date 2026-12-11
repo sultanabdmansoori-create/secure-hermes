@@ -55,6 +55,7 @@ import httpx
 from dotenv import dotenv_values
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from starlette.datastructures import UploadFile  # what request.form() yields (FastAPI's is a subclass)
 
 from .. import __version__
 from ..attachments.extract import Limits
@@ -106,6 +107,9 @@ MAX_SCOPED_CONVERSATION = 64 - 17  # "<user id>-" is prefixed to a scoped chat's
 THINKING_POLL_S = 0.8
 
 
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+
+
 @dataclass(frozen=True)
 class PortalSettings:
     """Where the portal finds Hermes and the gateway, and the keys it uses for them (never sent to the browser)."""
@@ -117,6 +121,9 @@ class PortalSettings:
     session: str  # the runtime-level gateway session id Hermes uses (?sh_session=)
     workspace: Path = REPO_ROOT / "var" / "workspace"  # Hermes TERMINAL_CWD: where its file tools write
     service_key: str = field(default="", repr=False)  # for multi-user front ends (ADR-32); "" = off
+    # Host names the portal answers to (the Host header, without the port). Loopback only by
+    # default; SH_PORTAL_HOSTS adds names, e.g. the one a reverse proxy forwards.
+    hosts: tuple[str, ...] = LOOPBACK_HOSTS
 
     @classmethod
     def from_env(cls) -> PortalSettings:
@@ -137,6 +144,7 @@ class PortalSettings:
             gateway_key=get("SH_GATEWAY_KEYS").split(",")[0].strip(),
             session=get("SH_PORTAL_SESSION"),
             service_key=get("SH_PORTAL_SERVICE_KEY"),
+            hosts=LOOPBACK_HOSTS + tuple(h.strip().lower() for h in get("SH_PORTAL_HOSTS").split(",") if h.strip()),
         )
 
 
@@ -175,7 +183,7 @@ def create_portal_app(settings: PortalSettings | None = None, client: httpx.Asyn
             await http.aclose()
 
     app = FastAPI(title="Secure Hermes portal", version=__version__, docs_url=None, redoc_url=None, lifespan=lifespan)
-    _guard_routes(app)
+    _guard_routes(app, cfg.hosts)
     _page_routes(app)
     _status_routes(app, cfg, http)
     _gateway_routes(app, cfg, http)
@@ -198,16 +206,23 @@ _SECURITY_HEADERS = {
 }
 
 
-def _guard_routes(app: FastAPI) -> None:
-    """Security headers on every response, and a same-origin check on every state-changing call.
+def _guard_routes(app: FastAPI, hosts: tuple[str, ...]) -> None:
+    """Security headers on every response, a Host check on every request, and a same-origin check
+    on every state-changing call.
 
     There is no login (the portal binds to 127.0.0.1), so another site open in the same browser
     could otherwise post a chat or an upload to it (CSRF; the architecture's I1 asks for CSRF
     protection). A browser always sends ``Origin`` on a cross-origin POST; it must name this host.
+
+    The Host check closes the other way in: a page on a name the attacker controls, re-pointed at
+    127.0.0.1 (DNS rebinding), is same-origin to the browser and could read the chats, files and
+    receipts the GET routes return. Its requests carry the attacker's host name, which is refused.
     """
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
+        if _host_name(request.headers.get("host", "")) not in hosts:
+            return JSONResponse({"detail": "unknown host"}, status_code=421, headers=_SECURITY_HEADERS)
         if request.method not in ("GET", "HEAD", "OPTIONS"):
             origin = request.headers.get("origin")
             fetch_site = request.headers.get("sec-fetch-site")
@@ -218,6 +233,14 @@ def _guard_routes(app: FastAPI) -> None:
         for name, value in _SECURITY_HEADERS.items():
             response.headers.setdefault(name, value)
         return response
+
+
+def _host_name(host: str) -> str:
+    """The Host header without its port, lower-cased ("[::1]:8080" -> "[::1]")."""
+    host = host.strip().lower()
+    if host.startswith("["):
+        return host[: host.find("]") + 1]
+    return host.rsplit(":", 1)[0] if ":" in host else host
 
 
 def _page_routes(app: FastAPI) -> None:
@@ -260,15 +283,18 @@ def _status_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) -
 
     @app.get("/api/models")
     async def models():
-        """What answers: the cloud route (masked text only) and the local lane (sovereign)."""
+        """What answers: the cloud routes (masked text only) and the local-lane answer model, with
+        the provider that model runs at (it receives the request unmasked; ADR-40)."""
         try:
             cfg_models = json.loads((REPO_ROOT / "config" / "models.json").read_text())
         except (OSError, ValueError):
             cfg_models = {"cloud": [], "local": {}}
+        local = cfg_models.get("local", {})
+        providers = {"core42": "Core42 (UAE)", "foundry": "Azure AI Foundry (UAE North)"}
         return {
             "cloud": [m["name"] for m in cfg_models.get("cloud", [])],
-            "local": cfg_models.get("local", {}).get("answer"),
-            "local_provider": "Core42 (UAE)",
+            "local": local.get("answer"),
+            "local_provider": providers.get(local.get("answer_provider", "core42"), "Core42 (UAE)"),
             "cloud_provider": "Azure AI Foundry",
         }
 
@@ -358,7 +384,7 @@ def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) 
     @app.post("/api/upload")
     async def upload(request: Request):
         form = await request.form()
-        uploads = [f for f in form.getlist("files") if hasattr(f, "read")]
+        uploads = [f for f in form.getlist("files") if isinstance(f, UploadFile)]
         if len(uploads) > MAX_FILES:
             raise HTTPException(413, f"attach at most {MAX_FILES} files at a time ({len(uploads)} were sent)")
         files = []
@@ -369,15 +395,15 @@ def _gateway_routes(app: FastAPI, cfg: PortalSettings, http: httpx.AsyncClient) 
             files.append(("files", (f.filename or "upload", data, "application/octet-stream")))
         if not files:
             raise HTTPException(400, "no files")
+        headers = {"Authorization": f"Bearer {cfg.gateway_key}"}
+        if str(form.get("sovereign") or "").lower() in ("1", "true"):
+            headers["X-SH-Sovereign"] = "1"  # read on this machine only, like the turn (ADR-33)
         try:
-            r = await http.post(
-                f"{cfg.gateway_url}/v1/documents",
-                files=files,
-                headers={"Authorization": f"Bearer {cfg.gateway_key}"},
-                timeout=600,
-            )
+            r = await http.post(f"{cfg.gateway_url}/v1/documents", files=files, headers=headers, timeout=600)
         except httpx.HTTPError as exc:
             raise HTTPException(502, f"document service unreachable: {type(exc).__name__}") from exc
+        if r.status_code == 503 and "SH_LOCAL_ONLY_UNAVAILABLE" in r.text:
+            raise HTTPException(503, "Sovereign is on, and no model runs on this device to read attachments")
         if r.status_code != 200:
             raise HTTPException(502, f"document service returned HTTP {r.status_code}")
         return JSONResponse(r.json())
@@ -468,7 +494,7 @@ def _library_routes(app: FastAPI, cfg: PortalSettings) -> None:
         """Files Hermes created in its workspace (or in the user's folder), newest first."""
         scope = _scope(request, cfg, user, None)
         root = _library_root(cfg, scope)
-        items = []
+        items: list[dict] = []
         for path in root.rglob("*"):
             rel = path.relative_to(root)
             if path.is_file() and _listed(rel, scope):
@@ -509,9 +535,9 @@ _STOPPED = {
     "SH_TOOL_LIMIT": "The agent reached its tool-call limit for this turn before it answered. Nothing more was "
     "sent outside. Ask again, or narrow the request.",
     "SH_INPUT_TOO_LARGE": "This conversation is now too long for one model call. Start a new chat, or attach less.",
-    "SH_LOCAL_ONLY_UNAVAILABLE": "This turn has to be answered locally, but the local model is unavailable. Nothing "
-    "was sent outside. Try again shortly.",
-    "SH_POLICY_BLOCK": "Policy blocks this request. Nothing was sent outside.",
+    "SH_LOCAL_ONLY_UNAVAILABLE": "This turn may not go to the cloud lane, and no local model that may answer it "
+    "is available. It was not sent to the cloud lane. Try again shortly.",
+    "SH_POLICY_BLOCK": "Policy blocks this request. Nothing was sent to the cloud model.",
 }
 
 
@@ -533,7 +559,9 @@ async def _why_empty(
         recs = []
     code = next((x.get("error_code") for x in reversed(recs) if x.get("error_code")), None)
     if code:
-        return _STOPPED.get(code, f"The agent stopped without an answer ({code}). Nothing more was sent outside.")
+        return _STOPPED.get(
+            code, f"The agent stopped without an answer ({code}). Nothing more was sent to the cloud model."
+        )
     return "The agent finished without an answer. Please try again."
 
 
@@ -617,7 +645,7 @@ def _new_files(cfg: PortalSettings, scope: Scope, since: float, written: list[st
     Only files a write step of this turn names: in the browser check (2026-12-07) a Chat-mode
     answer listed two CSV files another session's agent had written at the same moment."""
     root = _library_root(cfg, scope)
-    out = []
+    out: list[dict] = []
     for path in root.rglob("*"):
         rel = path.relative_to(root)
         if path.is_file() and _listed(rel, scope) and path.stat().st_mtime >= since and named_by(str(rel), written):

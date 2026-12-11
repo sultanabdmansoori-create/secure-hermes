@@ -83,6 +83,15 @@ _REASONS = {
     "classifier_invalid": "classifier could not judge it (failed closed)",
     "detector_unavailable": "detector unavailable (failed closed)",
     "provider_unavailable": "cloud model unavailable",
+    "sanitize_timeout": "masking took too long (failed closed)",
+    "vault_error": "token vault unavailable (failed closed)",
+    "guard_hit": "egress guard stopped it (failed closed)",
+    "guard_hit_final": "egress guard stopped it (failed closed)",
+    "guard_timeout": "egress guard took too long (failed closed)",
+    "guard_unavailable": "egress guard unavailable (failed closed)",
+    "low_confidence": "classifier unsure, treated as Secret (kept on this machine)",
+    "residual_check_failed": "re-identification check unavailable (kept local)",
+    "residual_risk": "masked text still too identifying (kept local)",
     "images_not_redacted": "images are not sent to the cloud",
 }
 _TOOL_WORDS = {
@@ -203,8 +212,8 @@ def summarise(receipts: list[dict]) -> dict:
     if local and not on_device and len(local) != len(models):
         lane = "cloud + local"
     masked = _distinct_masked(calls)
-    reasons = sorted({r.get("reason") for r in calls if r.get("reason")})
-    sources = sorted({r.get("level_source") for r in calls if r.get("level_source")})
+    reasons = sorted({str(r["reason"]) for r in calls if r.get("reason")})
+    sources = sorted({str(r["level_source"]) for r in calls if r.get("level_source")})
     errors = [r.get("error_code") for r in calls if r.get("error_code")]
     durations = [r.get("duration_ms") for r in calls if isinstance(r.get("duration_ms"), (int, float))]
     return {
@@ -246,13 +255,27 @@ def status_line(s: dict, wall_s: float, draft: bool = False) -> str:
     return "🔒 " + " · ".join(parts)
 
 
+_LOCAL_PARTIES = {
+    "core42": "Core42 (UAE)",
+    "foundry": "Azure AI Foundry (UAE North)",
+    "offline": "a simulated model",
+}
+
+
+def _local_party(models: list[str]) -> str:
+    """Where the local-lane models of a turn run, from their ids (``local:<provider>:<name>``)."""
+    parties = sorted({_LOCAL_PARTIES.get(m.split(":")[1], "") for m in models if m.count(":") >= 2} - {""})
+    return " and ".join(parties) or "the local-lane model"
+
+
 def receipt_html(s: dict, wall_s: float) -> str:
     """The privacy receipt as a small self-contained card (Open WebUI shows it in a sandboxed frame)."""
     e = html.escape
     lane_note = {
         "cloud": "Sensitive values were replaced with tokens on this machine; the cloud model saw only the masked "
         "text below, and the answer was restored here.",
-        "local": "Answered by the local lane: nothing was sent to the cloud model.",
+        "local": f"Answered on the local lane by {_local_party(s.get('models', []))}, which received the request "
+        "as written (not masked). The cloud lane was not used.",
         "on-device": "Answered on this device: nothing left this machine.",
         "cloud + local": "Some calls went to the cloud model (masked), others stayed on the local lane.",
     }.get(s.get("lane", ""), "")
@@ -441,17 +464,22 @@ class Pipe:
     # ------------------------------------------------------------------ attachments
 
     async def _read_attachments(
-        self, http: httpx.AsyncClient, uid: str, files: list[tuple[str, str, bytes]]
+        self, http: httpx.AsyncClient, uid: str, files: list[tuple[str, str, bytes]], sovereign: bool = False
     ) -> tuple[list[dict], list[str]]:
         """Read new files through the portal (the gateway's local document service). Returns the
-        read results and any error lines to show."""
+        read results and any error lines to show. ``sovereign``: read on this machine only (images
+        by the on-device model, never by the local lane's vision model at a provider)."""
         results, errors = [], []
         for i in range(0, len(files), MAX_FILES_PER_UPLOAD):
             batch = files[i : i + MAX_FILES_PER_UPLOAD]
             form = [("files", (name, data, "application/octet-stream")) for _, name, data in batch]
             try:
                 r = await http.post(
-                    f"{self.valves.SERVICE_URL}/api/upload", files=form, headers=self._headers(), timeout=600
+                    f"{self.valves.SERVICE_URL}/api/upload",
+                    files=form,
+                    data={"sovereign": "1"} if sovereign else None,
+                    headers=self._headers(),
+                    timeout=600,
                 )
             except httpx.HTTPError as exc:
                 errors.append(f"Could not read the attachments locally ({type(exc).__name__}).")
@@ -475,7 +503,13 @@ class Pipe:
         return results, errors
 
     async def _attachments(
-        self, http: httpx.AsyncClient, body: dict, files: list[dict], owui_user_id: str, uid: str
+        self,
+        http: httpx.AsyncClient,
+        body: dict,
+        files: list[dict],
+        owui_user_id: str,
+        uid: str,
+        sovereign: bool = False,
     ) -> tuple[list[dict], list[str]]:
         """Every attachment of the chat (files from any message, and images in the last user message),
         read locally once and remembered, so later turns still see them."""
@@ -493,7 +527,7 @@ class Pipe:
             got = await self._file_bytes(fid, owui_user_id)
             if got:
                 todo.append((fid, got[0], got[1]))
-        last_user = next((m for m in reversed(body.get("messages", [])) if m.get("role") == "user"), {})
+        last_user: dict = next((m for m in reversed(body.get("messages", [])) if m.get("role") == "user"), {})
         for n, url in enumerate(_images(last_user.get("content")), start=1):
             m = _DATA_URL.match(url)
             if not m:
@@ -507,7 +541,7 @@ class Pipe:
             wanted[key] = {}
             if f"{uid}:{key}" not in self._docs:
                 todo.append((key, f"image-{n}.{ext}", data))
-        _, errors = await self._read_attachments(http, uid, todo) if todo else ([], [])
+        _, errors = await self._read_attachments(http, uid, todo, sovereign) if todo else ([], [])
         docs = [self._docs[f"{uid}:{k}"] for k in wanted if f"{uid}:{k}" in self._docs]
         return docs, errors
 
@@ -603,7 +637,7 @@ class Pipe:
                 await self._status(emitter, "Secure Hermes unreachable", done=True)
                 return
             await self._status(emitter, "Reading attachments on this machine…" if files else "Checking sensitivity…")
-            docs, errors = await self._attachments(http, body, files, str(owui_user.get("id") or ""), uid)
+            docs, errors = await self._attachments(http, body, files, str(owui_user.get("id") or ""), uid, sovereign)
             for line in errors:
                 yield f"> ⚠️ {line}\n\n"
             if docs:
@@ -625,13 +659,13 @@ class Pipe:
                 "inline": True,
             }
             await self._status(
-                emitter, "Sovereign: answering on the local lane only…" if sovereign else "Masking locally…"
+                emitter, "Sovereign: answering on this device only…" if sovereign else "Masking locally…"
             )
             async for out in self._relay(http, payload, emitter, uid, owui_user, request, started, turn):
                 yield out
 
     async def _relay(self, http, payload, emitter, uid, owui_user, request, started, turn: dict | None = None):
-        state = {"summary": {}}
+        state: dict[str, dict] = {"summary": {}}
         try:
             async with http.stream(
                 "POST", f"{self.valves.SERVICE_URL}/api/chat", json=payload, headers=self._headers()

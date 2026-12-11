@@ -1,0 +1,18 @@
+Secure Hermes restore drill, 2026-12-10T23:28:28+00:00
+backup            secure_hermes-20261210T232827378769Z.db.enc (made 2026-12-10T23:28:27+00:00, 0.0 h before the drill)
+source            dev.db, SQLite 3.50.4, online backup in 114.3 ms
+size              30847488 bytes encrypted, 30846976 bytes restored
+decrypt           16.8 ms (AES-256-GCM; the tag covers header and data)
+sha256            match (e829371260d7ef8d...)
+write             46.6 ms
+integrity_check   ok (155.5 ms)
+row counts        match the backup record (2.8 ms)
+  answer_review   0 (recorded 0)
+  audit_event     83641 (recorded 83641)
+  egress_record   6931 (recorded 6931)
+  request         7381 (recorded 7381)
+  request_state   36204 (recorded 36204)
+  span_stat       42427 (recorded 42427)
+audit chain       valid over 83641 events, head event 83641 (269.6 ms)
+total             493.3 ms
+result            PASS

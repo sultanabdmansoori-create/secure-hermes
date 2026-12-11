@@ -238,7 +238,7 @@ def owui(tmp_path):
 
     pipe, action = Pipe(), Action()
     for fn in (pipe, action):
-        fn.valves.SERVICE_URL = "http://portal"
+        fn.valves.SERVICE_URL = "http://127.0.0.1:8080"
         fn.valves.SERVICE_KEY = "svc-secret"
         fn._client = client
     return pipe, action, up

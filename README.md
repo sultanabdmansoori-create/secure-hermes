@@ -10,34 +10,74 @@ gateway as if it were OpenAI. Each turn, the gateway:
 5. sends only that masked text to the cloud model;
 6. restores the original values in the answer, by code, from an encrypted session vault.
 
-Secret turns, Sovereign turns, and any turn where a detector or check fails are answered on the
-local lane instead; nothing is sent out unmasked. Hermes writes output files with its own file
-tools, and the files hold the real values; the cloud model only ever wrote tokens.
+Secret turns are not masked and sent to the cloud lane: the local lane's answer model answers
+them. A Sovereign turn, and a turn where a detector or check fails or is unsure, is answered by
+the model on this machine, or refused with an explicit error; it is never sent on unmasked. Hermes writes output files with its own
+file tools, and the files hold the real values; the cloud model only ever wrote tokens.
 
 This repository implements the architecture document *Mask Locally, Reason Globally: Secure
-Hermes Production Architecture* (25 Oct 2026).
+Hermes Production Architecture* (25 Oct 2026). It is the Final Implementation and Deployment
+Deliverable; [docs/SUBMISSION.md](docs/SUBMISSION.md) maps every item of the brief to its file.
 
-> **Use synthetic data only.** Two managed services stand in for parts of the architecture.
-> Core42 (a UAE sovereign cloud) replaces the on-prem local model and **receives plaintext**.
-> Azure AI Foundry (GPT-6.1 Sol) replaces the Anthropic/OpenAI APIs and receives masked text
-> only. See [ADR-6 and ADR-7](docs/DECISIONS.md).
+> **Use synthetic data only.** Two managed services in the UAE stand in for parts of the
+> architecture, and both can receive plaintext in the shipped configuration:
+>
+> | Model | Receives | For which turns |
+> |---|---|---|
+> | Core42 `gpt-4o` (local lane) | **plaintext** | classification and residual spans of every turn that is not Sovereign on the device; images and scans |
+> | Azure AI Foundry `gpt-6.1-sol`, fallback `gpt-5.6-sol` (cloud lane) | **masked text only** | Confidential and Sensitive turns; Open turns as written (only the agent's system prompt is masked) |
+> | Azure AI Foundry `gpt-5.6-sol` (local answers) | **plaintext** | Secret turns only: a turn the classifier or a document label rated Secret (ADR-40) |
+> | Qwen3.5-9B on this machine (llama.cpp) | plaintext that never leaves the machine | Sovereign turns, every turn that fails closed or was raised to Secret out of doubt, every local turn while a kill switch is off, and any local answer `gpt-5.6-sol` does not give (ADR-33, ADR-41) |
+>
+> `SH_LOCAL_LANE=device` moves the whole local lane onto this machine, so that providers receive
+> masked text only (ADR-36): that is the proposal's design, and it is slower on a laptop
+> ([EVALUATION §7d](docs/EVALUATION.md)). See [ADR-6, ADR-7, ADR-40 and ADR-41](docs/DECISIONS.md).
 
 | Document | Contents |
 |---|---|
-| [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every required artifact and rubric criterion mapped to its file |
-| [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The implementation report (9 sections), also as `docs/Secure_Hermes_Implementation_Report.docx` |
+| [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every item and requirement of the final brief mapped to its file |
+| [docs/diagrams/architecture.png](docs/diagrams/architecture.png) | **The final architecture diagram** of the deployed system: components, interfaces, data flows and where each runs |
+| [docs/IMPLEMENTATION_REPORT.md](docs/IMPLEMENTATION_REPORT.md) | The Initial Implementation's report (12 Nov 2026), kept for the history. The final report is a separate document written by the author (see SUBMISSION.md) |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
-| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-39): what changed, why, what it costs |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: components and trust boundary, state machine, sequence, code map |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-41): what changed, why, what it costs |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: the deployed system, trust boundary, state machine, sequence, capacity, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | Contribution and AI-usage declaration |
-| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Shot list for the demo video |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | Shot list for the recorded demo (about 10 minutes), every command checked on the final build |
 | [experiments/](experiments/README.md) | The §L validation experiments (EXP-1, EXP-2) and the synthetic dataset generator |
 
 ## Results at a glance
 
-Final build, 12 November 2026, real models end to end, synthetic bilingual data
-([EVALUATION.md §0](docs/EVALUATION.md)); `make evidence` reruns all of it:
+Final build, 11 December 2026: real models end to end, synthetic bilingual data, one laptop.
+[EVALUATION.md §0](docs/EVALUATION.md) has every target of the proposal with its status and the
+reason; `make evidence` reruns the batteries.
+
+| Target of the proposal | Result | Status |
+|---|---|---|
+| Classifier recall on Confidential+ ≥ 99% (FR1) | **752 / 752** on the frozen set of 1,000 held-out requests (95% lower bound 99.6%) | Met |
+| Span recall ≥ 99% per language (FR2, text) | 100% on the three templated sets; on the frozen set, held out, **English 99.7%, Arabic 98.3%** (99.7% after a fix the run led to, post hoc) | Met in English, not in Arabic |
+| No disclosure in 1,000 held-out requests (NFR1) | **31 of 3,613 values left whole** on the frozen set: 25 Arabic names written after an attached "and" (fixed after the run; 9 values still leave on those requests, post hoc) and 6 place names in one template (open) | **Not met** |
+| Sensitive values in cloud payloads, other sets | **0 / 2,520** on three text sets, **0 / 2,736** across 288 attachments, 0 in every agent, file, scenario and adversarial run | |
+| Exact restoration 100%, none across sessions (FR3) | **972 / 972** tokens on the templated sets, 1,731 / 1,731 on the frozen set; another session or user gets `[withheld]` | Met |
+| Fail closed on any failed safeguard (FR4) | a failed turn is answered on this machine or refused; provider outages 4 / 4 | Met |
+| Utility ≥ 90% of the unmasked baseline (NFR2) | frozen set: answers correct **97.2% masked against 95.7% unmasked** (ratio 1.016), LLM judges 0.98; 288 / 288 on the templated sets | Met (automatic score and LLM judges; no human reviewers) |
+| p95 ≤ 20 s end to end; first token ≤ 5 s; local stages ≤ 6 s (NFR3) | **4.2 s**; 3.1 s; 1.3 s on the frozen set (templated sets: 4.6 s; 2.6 s; 1.3 s) | Met on this host |
+| 20 sessions, ≥ 1 request/s for 30 min, < 1% errors (NFR4) | **1,817 / 1,817**, 0 errors, 1.0 req/s, p95 4.7 s | Met |
+| Cost < US$0.08 per request (NFR6) | **US$0.0006** per cloud request | Met for the metered cloud lane |
+| Build gate: tests, static analysis, CVE scan (G1) | 890 offline tests, mypy, ruff, Semgrep, gitleaks, CVE scan, SBOM on every push | Met |
+| False positives ≤ 10% of masked values (G3) | 2.8% on the templated set; 25.4% on the frozen set (15.4% on Confidential+ requests) | Met on one, not on the other |
+| Image pixel redaction (FR2); availability in a pilot (NFR5); task-time study (NFR8); canary (G8) | not built or not measurable without a pilot | Not implemented |
+
+Also on the final build: agent stress test **12 / 12** and **36 / 36** with 0 leaks; files in
+(22 formats) and out (Word, PDF, Excel, PowerPoint, HTML) **30 / 31** and **29 / 30** with 0 leaks
+(the miss: the provider's filter refuses the prompt-injection document); adversarial battery
+**73 / 73**; multi-user scenarios **37 / 37**;
+monitoring chain 14 / 14; container network rule 28 / 28; backup restored and audit chain valid.
+
+The tables below are the history: the same measures on each earlier build.
+
+Initial Implementation build, 12 November 2026
+([EVALUATION.md §0](docs/EVALUATION.md)):
 
 | Measure | Result | Target |
 |---|---|---|
@@ -85,10 +125,10 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 
 | Measure | Result |
 |---|---|
-| Automated tests | **935 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules exempt in `pyproject.toml`) |
+| Automated tests | **935 offline** passed (3 live tests deselected); ruff clean; mypy clean on 59 files (four modules were exempt on that build; none is on the final build) |
 | Frozen set, levels (FR1), device classifier | **Confidential+ recall 752 / 752** (one-sided 95% lower bound 99.6%); exact level 74.5%; 21 of 145 Secret rated lower and sent masked; 132 of 248 Open over-raised |
 | Frozen set, spans (FR2 text) | 96.9% of gold values in cloud-lane items masked (English 97.8%, Arabic 95.9%); 100% for every type with a rule; identifiers 71.8%, since fixed by a rule (not yet measured held-out) |
-| Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers), **5 after the identifier rule** (post hoc) |
+| Frozen set, end to end (NFR1, NFR2), held out | utility: answers correct 96.9% masked vs 96.2% unmasked (ratio 1.007); privacy: **73 of 3,007 gold values leaked** (68 identifiers; 86 by the checker as corrected on 11 December), **5 after the identifier rule** (post hoc) |
 | On-device classifier latency | p50 2.4 s, p95 8.0 s per request on the laptop; 10% of requests ran past the 8 s budget and failed closed |
 | CI gate on GitHub | passed (lint, mypy, tests, Semgrep, gitleaks, CVE scan, SBOM) |
 | Restore drill of an encrypted backup | passed, audit chain valid (`results/restore-drill-2026-12-08.log`) |
@@ -107,12 +147,29 @@ sandboxed document parser, review of answers, crash recovery, releases, backups,
 | **Hermes Agent v0.14.0** at the pinned commit, and git | `make up`, `make hermes-chat`, `make hermes-ui` | `make hermes-install` |
 | LibreOffice, ffmpeg, Tesseract with Arabic | legacy Office/OpenDocument/RTF, audio/video, OCR fallback; PDFs and computed formulas in files the agent makes | macOS: `brew install --cask libreoffice && brew install ffmpeg tesseract tesseract-lang`; Ubuntu: `sudo apt install libreoffice-core ffmpeg tesseract-ocr tesseract-ocr-ara` |
 | Open WebUI 0.13.5 (optional) | the multi-user interface on :8090 | `make webui-install` (its own environment, `.venv-webui`) |
-| llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional) | strict Sovereign turns on this machine (ADR-33) and local answers a provider's content filter rejects (ADR-40); with `SH_LOCAL_LANE=device`, the whole local lane (ADR-36) | macOS: `brew install llama.cpp`; put the GGUF file in `models/` |
+| llama.cpp and `models/Qwen3.5-9B-Q4_K_M.gguf` (5.7 GB), about 8 GB of free memory (optional, recommended) | strict Sovereign turns on this machine (ADR-33); turns that fail closed and local answers the answer model does not give (ADR-41), which are refused with 503 without it; with `SH_LOCAL_LANE=device`, the whole local lane (ADR-36) | macOS: `brew install llama.cpp`, then `hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf --local-dir models` (add `Qwen3.5-9B-mmproj-F16.gguf`, 918 MB, for images on the device) |
 | ClamAV's `clamd` (optional) | a malware scan of every upload before it is parsed (`SH_CLAMD_URL`) | macOS: `brew install clamav`; Ubuntu: `sudo apt install clamav-daemon` |
 | Docker (optional) | the gateway container behind the egress proxy; the observability stack | — |
 
 No GPU is needed (the optional on-device model uses Apple silicon's GPU through Metal). Without the two API keys the gateway refuses to start, unless it runs in
 **offline mode** with simulated models (below); the offline tests need no keys either.
+
+What a first run costs, measured on the build machine (MacBook Pro, Apple M4 Max, 36 GB, macOS;
+the only platform the whole stack was run on, while CI runs the tests on Ubuntu):
+
+| Step | Time | Disk |
+|---|---|---|
+| `make setup` | about 1 min | `.venv` 1.4 GB |
+| `make models` | 2–5 min (download) | about 2 GB in the Hugging Face cache |
+| `make hermes-install` | about 2 min | Hermes Agent under `~/.hermes` |
+| `make webui-install` (optional) | about 3 min | `.venv-webui` 1.9 GB |
+| On-device model (optional) | download of 5.7 GB (+ 0.9 GB) | `models/` 6.1 GB |
+| `make check` | about 1 min 45 s (890 tests and a check of every result file, in about 1 min) | — |
+| `make up` | about 1 min | state under `var/` |
+
+The deployments the code expects are named in `config/models.json`: `gpt-4o` on Core42 (classify,
+vision), `gpt-6.1-sol` and `gpt-5.6-sol` on the Foundry resource. Change the names there if yours
+differ.
 
 ## Quick start without provider keys (offline mode)
 
@@ -146,7 +203,7 @@ from `.env.example` and fills the local keys with random values: `SH_GATEWAY_KEY
 `WEBUI_SECRET_KEY` and the admin's `SH_WEBUI_ADMIN_PASSWORD` (`scripts/init_env.py`; a value
 already set is kept). Without uv: `python3.12 -m venv .venv && .venv/bin/pip install -r
 requirements.lock --extra-index-url https://download.pytorch.org/whl/cpu && .venv/bin/pip install
--e . --no-deps`.
+-e . --no-deps && .venv/bin/python scripts/init_env.py`.
 
 ```bash
 make hermes-install
@@ -181,7 +238,7 @@ Fetch the NER and speech models once (the gateway then runs with `HF_HUB_OFFLINE
 make models
 ```
 
-Edit `.env` (the last three are already random after `make setup`):
+Edit `.env` (only the first two rows need your values; the other five are already random after `make setup`):
 
 | Variable | Value |
 |---|---|
@@ -204,10 +261,12 @@ Optional settings, in the environment or `.env` (the defaults suit `make up`):
 | Variable | Default | Effect |
 |---|---|---|
 | `SH_LOCAL_LANE` | `core42` | Which model classifies, finds residual spans and reads images: `core42` (ADR-40; local-only answers then come from `config/models.json` `local.answer`, Foundry's `gpt-5.6-sol`), `device` (the on-device model does all of it, ADR-36; refuses to start without a device URL) or `auto` (device when `SH_DEVICE_MODEL_URL` is set, else Core42) |
+| `SH_DEVICE_MODEL_URL` | unset; `make up` sets `http://127.0.0.1:8089/v1` when it starts the device model | The on-device model (any OpenAI-compatible server on this machine). It answers Sovereign turns, turns that fail closed and local answers the answer model does not give. `SH_NO_DEVICE=1 make up` runs without it |
 | `SH_DEVICE_ASSESS_TIMEOUT_S` | `20` | Seconds for one classification on the device model |
 | `SH_DEVICE_PARALLEL` | `3` | Requests llama-server serves at once (`scripts/device_model.sh`); answers may hold all but one, so classification never waits |
 | `SH_DEVICE_VISION` | off | `1`: the device model reads images too (Sovereign turns' included). Needs llama-server started with a vision projector; `make up` sets it when the running server reports one |
 | `SH_DEVICE_MMPROJ` | `models/Qwen3.5-9B-mmproj-F16.gguf` | The vision projector `scripts/device_model.sh` loads (`--mmproj`) when the file is present |
+| `SH_PORTAL_HOSTS` | unset | Extra `Host` names the classic page and service API answer to; requests for any name but `127.0.0.1`, `localhost` and `[::1]` are refused with 421 (ADR-41) |
 | `SH_GRAFANA_PORT` | 3000 | Grafana's loopback port for `make obs-up`; it refuses to start on a taken 3000 |
 | `SH_POLICY_SIGNERS`, `SH_POLICY_MIN_SIGNERS` | unset, `2` | Two-person rule (ADR-37): an OpenSSH allowed-signers file naming the data owners (a relative path is read from `config/`); `policy.json` is then used only with at least that many valid signatures (2 or more) in `config/policy.sigs/` |
 | `SH_OTEL_ENDPOINT` | unset | OTLP/HTTP base URL of an OpenTelemetry Collector (`http://127.0.0.1:4318`); one content-free trace per turn, and the process's log records (ADR-38). `OTEL_EXPORTER_OTLP_ENDPOINT` also works; `make up` sets it for the gateway and the portal when a collector answers on :4318 |
@@ -252,7 +311,7 @@ WebUI's first start take most of it):
 | Hermes Agent API server | :8642 | Isolated `HERMES_HOME` under `var/`; your `~/.hermes` is untouched |
 | Portal | :8080 | The classic single-user page, and the API Open WebUI calls (with the service key) |
 | Open WebUI | :8090 | The multi-user interface (ADR-32); its data in `var/webui`. Skipped if not installed, or with `SH_NO_WEBUI=1` |
-| On-device model (llama-server) | :8089 | Qwen3.5-9B for Sovereign turns (ADR-33). Started when llama.cpp and the model file are present; `SH_NO_DEVICE=1` skips it |
+| On-device model (llama-server) | :8089 | Qwen3.5-9B for Sovereign turns (ADR-33) and turns that fail closed (ADR-41). Started when llama.cpp and the model file are present; `SH_NO_DEVICE=1` skips it |
 
 #### Open WebUI (multi-user)
 
@@ -267,9 +326,9 @@ see anyone else's chats, files or privacy receipts; the admin cannot open users'
 | **Status line** | Under each answer: level, how many values were masked, the lane (cloud model, local lane, this device), cost, time |
 | **Privacy receipt** | A card under each answer: level and why, what was masked by type, the lane, model calls, tokens and cost. "What the cloud model saw" opens exactly the masked text that left |
 | **Thinking** | The model's reasoning, restored on this machine, in Open WebUI's thinking panel; each tool step shows as a status |
-| **Attachments** | Files and images are read and masked on this machine by the gateway's document service (every type in the table below), not by Open WebUI |
+| **Attachments** | Files are parsed and masked on this machine by the gateway's document service (every type in the table below), not by Open WebUI. Images and scans are read by the local lane's vision model: Core42 by default; on this machine only (the on-device model, or local OCR) when the file is attached while the Sovereign switch is on |
 | **Files the agent writes** | Attached to the answer for download, and kept in the user's folder (`var/workspace/users/<id>/`) |
-| **Sovereign** (shield in the message box) | The turn is answered on the local lane only; nothing goes to the cloud model. With the on-device model running, nothing leaves this machine at all: the status line says "on this device only" |
+| **Sovereign** (shield in the message box) | With the on-device model running (the default with `make up`), nothing in the turn leaves this machine, not even for classification: the status line says "on this device only". Without it the turn is refused with 503 (ADR-41): Sovereign never falls back to a provider |
 | **Review** (buttons under each answer) | Each answer is a draft until you approve it ("Approve answer"; if you edited it first, the approval is recorded as an edit), or choose "Ask for a local answer", which asks again with Sovereign on. Verdicts go to the gateway's audit chain as ids and hashes, never text. Switching off the Secure Hermes function's `REQUIRE_REVIEW` valve (on by default) stops the drafts. Approving never lets a Secret turn leave |
 | Titles, tags, follow-up suggestions | Made on this machine without any model call, so nothing about a chat leaves for them |
 
@@ -291,7 +350,7 @@ Open **http://127.0.0.1:8080**. The interface follows the AIN Agentic Platform's
 | **Thinking** | The model's reasoning, restored on this machine, and each Hermes tool step (ADR-21) |
 | **How was this built?** | For every model call: the level and why, what was masked, and **exactly what the cloud model saw** |
 | **Output files** | Ask for a file ("save a brief as brief.md"); Hermes writes it into `var/workspace`, a link appears, and the **Library** lists it |
-| **Sovereign** | Answered on the local lane only; nothing goes to the cloud model. With the on-device model running (`make up` starts it when it can), nothing leaves the machine: no provider is called, Qwen3.5-9B on llama.cpp answers, and the receipt names `local:device:qwen3.5-9b` (ADR-33); otherwise the local-lane answer model (`gpt-5.6-sol`, UAE North) answers |
+| **Sovereign** | Answered on the local lane only; nothing goes to the cloud model. With the on-device model running (`make up` starts it when it can), nothing leaves the machine: no provider is called, Qwen3.5-9B on llama.cpp answers, and the receipt names `local:device:qwen3.5-9b` (ADR-33); without it a Sovereign turn is refused with 503 (ADR-41) |
 | **Temporary** | The chat is not saved (others are kept in this browser only) |
 | **ع / ◐** | Arabic interface (right to left) and light/dark theme |
 
@@ -306,13 +365,13 @@ in `var/demo`). Stop everything with `make down`.
 
 | Type | Read with |
 |---|---|
-| PDF (text and scanned), Word, Excel, PowerPoint | pypdf / python-docx / openpyxl / python-pptx; scans by the local vision model |
+| PDF (text and scanned), Word, Excel, PowerPoint | pypdf / python-docx / openpyxl / python-pptx; scans by the local lane's vision model |
 | .doc, .xls, .ppt, OpenDocument, RTF | converted locally by LibreOffice |
 | E-mail (.eml, Outlook .msg) | headers, body and attachments, recursively |
 | HTML, XML, SVG, JSON, CSV, Markdown, code, text, EPUB | text extraction (scripts dropped, entities never expanded) |
 | SQLite databases, Parquet | schema and the first rows of each table, read-only |
 | ZIP, TAR, gzip | unpacked in memory with zip-bomb, member and depth limits |
-| Images and photos | local vision model: exact text, a description, and flags for faces, signatures, stamps and ID documents; Tesseract fallback |
+| Images and photos | the local lane's vision model (Core42 `gpt-4o` by default; the on-device model for Sovereign turns and with `SH_LOCAL_LANE=device`): exact text, a description, and flags for faces, signatures, stamps and ID documents; Tesseract fallback |
 | Audio and video | transcribed offline with ffmpeg + Whisper; video key frames described |
 | Executables, RAR/7z, password-protected files | refused with a clear message |
 
@@ -379,18 +438,48 @@ starts llama-server on 127.0.0.1:8089 with every layer on the GPU, thinking off,
 per request and three requests at once (`--parallel 3`), and `scripts/device_model.sh stop` stops
 it. The gateway uses it when `SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1` is set (`make up` sets
 it; optionally `SH_DEVICE_MODEL_NAME`, default `qwen3.5-9b`). By default (ADR-40) Core42 stays
-the local lane, because the device as the lane was too slow on a laptop (EVALUATION §7d, §7e): the
-device answers **Sovereign** turns, which are classified by rules, dictionaries and GLiNER only and
-answered on this machine, and the local answers a provider's content filter rejects
-(`sh_local_filtered_total`). `/readyz` shows `"device_model"`. `SH_LOCAL_LANE=device` makes it the
-whole local lane (ADR-36): it then classifies every turn, finds residual spans and answers
-local-only turns (Secret, fail-closed, kill switch), so no turn's text goes to a provider. Without
-the device model, Sovereign turns are answered by the local-lane answer model and filtered local
-answers fail closed. With `models/Qwen3.5-9B-mmproj-F16.gguf` (918 MB, from
+the local lane, because the device as the lane was too slow on a laptop (EVALUATION §7d, §7e). The
+device answers three kinds of turn: **Sovereign** turns, which are classified by rules,
+dictionaries and GLiNER only and answered on this machine; turns that **fail closed** (a
+classifier, detector or guard failure, a level raised to Secret out of doubt, either kill switch,
+the cloud lane down), which may not reach a provider unmasked; and local answers the answer model does not give (its content filter, an
+outage, an invalid answer). `sh_local_to_device_total{why}` counts the last two and
+`sh_local_answers_total{provider}` every local answer; `/readyz` shows `"device_model"`.
+`SH_LOCAL_LANE=device` makes it the whole local lane (ADR-36): it then classifies every turn,
+finds residual spans and answers Secret turns too, so no turn's text goes to a provider. Without
+the device model, Secret turns are answered by the local-lane answer model, and Sovereign turns
+and turns that fail closed are refused with 503 (see "Failure behaviour"). With `models/Qwen3.5-9B-mmproj-F16.gguf` (918 MB, from
 `unsloth/Qwen3.5-9B-GGUF` on Hugging Face) present, `scripts/device_model.sh` loads it and
 `make up` sets `SH_DEVICE_VISION=1`: Sovereign turns' images are read on this machine, and every
-image when the device is the lane (EVALUATION §7d). Not yet covered: Hermes's auxiliary calls
-(titles, compression) carry no Sovereign marker.
+image when the device is the lane (EVALUATION §7d). A file attached while the Sovereign
+switch is on is read on this machine too (the front ends mark the upload). Not covered: Hermes's
+auxiliary calls (titles, compression) carry no Sovereign marker, and a file attached before the
+switch was turned on has already been read by the local lane's model.
+
+### Failure behaviour
+
+What a turn does when a part is down, in the shipped configuration (Core42 classifies, Foundry
+`gpt-5.6-sol` writes local answers). Every row is a test in `tests/` and, for the provider outages,
+a live case of `make adversarial`:
+
+| Failure | With the on-device model | Without it |
+|---|---|---|
+| Core42 unreachable or its answer invalid (the classifier) | `/readyz` 503. The turn fails closed and the device answers it (`local:device:…`) | 503 `SH_LOCAL_ONLY_UNAVAILABLE`; nothing unmasked reaches Foundry |
+| GLiNER down, masking over its 8 s budget, the egress guard hits twice or times out | The device answers | 503 `SH_LOCAL_ONLY_UNAVAILABLE` |
+| Azure Foundry unreachable before the first token (3 attempts a route, then the second route) | The device answers (`provider_unavailable`) | 503 `SH_LOCAL_ONLY_UNAVAILABLE` |
+| Azure Foundry fails after the first token | The stream ends with an error frame (`stream_error` or `network`), then `[DONE]`; nothing is retried, since that could repeat output | the same |
+| `gpt-5.6-sol` filters, refuses or fails a Secret turn's local answer | The device answers | 503 `SH_LOCAL_ONLY_UNAVAILABLE` |
+| The on-device model down, or not installed, on a Sovereign turn | 503; never a fallback to a provider | 503 |
+| The classifier unsure of a lower level, so the turn is raised to Secret | The device answers (`low_confidence`) | 503 `SH_LOCAL_ONLY_UNAVAILABLE` |
+| The client disconnects mid-answer | The request ends `FAILED` (`client_disconnected`); what had left is on record; the admission slot is freed | the same |
+| Automatic kill switch (two severe guard hits in an hour) | Confidential, Sensitive and Secret turns are answered on the device until the operator resets it (`make kill-switch-reset`); a restart does not reset it; Open turns still use the cloud lane | those turns are refused with 503 |
+| Manual kill switch (`egress_enabled: false` in `policy.json`) | Every turn, Open included, is answered on the device until the file says `true` again; the operator reset does not change it | every turn is refused with 503 |
+| Request over the admission limits | 429 `SH_BUSY` / `SH_RATE_LIMITED` with `Retry-After` | the same |
+| Malformed request or file | 400 / 413 / 415 / 422 with an `SH_` code; never a 500 | the same |
+| A bug in the gateway | 500 `SH_INTERNAL` (or an error frame in a stream), the request recorded as `FAILED`, the traceback in the log without content | the same |
+| Gateway killed mid-turn | At the next start the request ends `CRASHED`; the client's retry of the same turn re-masks to the same bytes | the same |
+| Retention pass or nightly backup fails | Logged and counted (`sh_purge_failures_total`, `sh_backup_failures_total`); the loop goes on | the same |
+| `policy.json` saved with a typo, a wrong type (`"egress_enabled": "false"`) or unreadable | The rules in force stay, **egress is switched off** until the file is valid again, and `/readyz` shows `policy_rejected` | the same |
 
 ### Monitoring and audit export
 
@@ -446,7 +535,7 @@ Keep a copy of the backup key apart from the backups: without it they cannot be 
 | Option | Command | What runs where |
 |---|---|---|
 | Whole stack on one host (tested) | `make up` | Gateway, Hermes API server, portal, Open WebUI and the on-device model as host processes; state under `var/` |
-| Gateway in a container | `make docker` | The gateway (GLiNER and Whisper baked in, offline, non-root, read-only root file system) on an internal network with no route out, reading `.env`, and the egress proxy (`secure-hermes-egress-proxy`, ADR-39), the only way out: it lets the gateway reach the Core42 and Foundry hosts and the host's llama-server, refuses everything else, and publishes the gateway on 127.0.0.1:8787. Hermes and the portal then run on the host against it (`make hermes-chat`, or the portal with `SH_GATEWAY_URL`) |
+| Gateway in a container | `make docker` | The gateway (GLiNER and Whisper baked in, offline, non-root, read-only root file system) on an internal network with no route out, reading `.env`, and the egress proxy (`secure-hermes-egress-proxy`, ADR-39), the only way out: it lets the gateway reach the Core42 and Foundry hosts and the host's llama-server, refuses everything else, and publishes the gateway on 127.0.0.1:8787. Hermes and the portal then run on the host against it (`make hermes-chat`, or the portal with `SH_GATEWAY_URL`). Both containers have memory and process limits and health checks; the proxy starts once the gateway is healthy. To use the host's on-device model from the container, set `SH_DEVICE_MODEL_URL=http://host.docker.internal:8089/v1` in `.env` |
 
 The gateway is the component that holds the provider keys and does all the masking, so it is the
 one containerised. Hermes's tested setup is the pinned checkout. The architecture's per-user
@@ -471,18 +560,27 @@ deterministic. They need no keys and no network. They include Hypothesis propert
 masking and restoration (`tests/test_properties.py`) and contract tests of every answer and error
 shape against OpenAI's Chat Completions schema (`tests/test_contract.py`).
 
-CI (`.github/workflows/ci.yml`) runs `make lint`, `make typecheck`, `make coverage`, the three
-commands below and gitleaks on every push and pull request; each command also runs on its own:
+CI (`.github/workflows/ci.yml`) runs `make lint`, `make typecheck`, a check that both Compose
+files parse, `make coverage` (which fails under 82% line coverage; it measures 85% there and 86% on macOS), the three commands below and
+gitleaks on every push and pull request; each command also runs on its own:
 
 | Command | What it runs |
 |---|---|
-| `make typecheck` | mypy on the package (four modules exempt in `pyproject.toml` until their typing gaps are fixed) |
+| `make typecheck` | mypy on the whole package: 59 source files, no module exempt |
 | `make sast` | Semgrep's Python rules on the package and scripts, in its own environment (`.venv-sast`); fails on any finding |
 | `make audit-deps` | A CVE scan of both lock files (pip-audit against OSV); fails on a critical finding; report in `var/supply-chain/` |
 | `make sbom` | A CycloneDX SBOM of the runtime lock in `var/supply-chain/` |
 
-gitleaks runs in CI only, on the checked-out tree (not the history). A local run of the gate is
-recorded in `results/ci-gate-2026-12-09.log`.
+gitleaks runs in CI only, on the checked-out tree (not the history). The gate's own record is the
+workflow run on GitHub for each commit; `results/ci-gate-2026-12-09.log` is a local run of the same
+commands from 9 December that shows the gate failing on a test and a Semgrep finding, both fixed in
+the commit after it.
+
+One value in the history is worth knowing about: commit `8862bdf` (7 Dec) added three result files
+that held a gateway runtime key (a random `SH_GATEWAY_KEYS` value for the loopback gateway on the
+build laptop, not a provider key). The key was replaced, the files were cleaned, and
+`tests/test_results_hygiene.py` now checks every result file for keys and local paths. The old
+value is still in the Git history and opens nothing.
 
 | Command | What it runs | Needs |
 |---|---|---|
@@ -502,7 +600,7 @@ recorded in `results/ci-gate-2026-12-09.log`.
 | `make clean-room` | Copies the repository into an empty folder and runs `make setup` and `make check` there, as an evaluator would | — |
 | `make load` | NFR4: 20 sessions, 1 request/s, 30 minutes | a running gateway |
 | `make submission` | The submission folder: every document as PDF, the diagrams, a zip of the committed source (needs pandoc, LibreOffice) | — |
-| `make evidence` | The clean-room check, coverage and every evaluation above, in sequence, as in EVALUATION.md §0 (about 1 h 30 min; about US$3 of Foundry calls, plus Core42) | `make up` |
+| `make evidence` | The clean-room check, the live tests, coverage, the level, precision, text and attachment evaluations, stress, files in and out, the 30-minute load test and the adversarial test, in sequence, as in EVALUATION.md §0 (about 1 h 30 min; about US$3 of Foundry calls, plus Core42). Run on their own: `make scenarios`, the frozen-set evaluations, `make obs-verify`, `make isolation-check`, `make restore-drill` | `make up` |
 
 Each writes its results under `results/`; EVALUATION.md lists every run.
 
@@ -513,12 +611,14 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 | `ConfigError: missing required environment variable` | `.env` incomplete | Fill in the keys listed in `.env.example`, or run with simulated models: `make up-offline` |
 | `ConfigError: SH_ADMIN_KEYS must differ from SH_GATEWAY_KEYS` | The operator key is also a runtime key | Generate a separate operator key |
 | `/readyz` 503 with `"ner": false` | GLiNER weights not cached and `HF_HUB_OFFLINE=1` | Fetch the models once (Install) |
-| `/readyz` 503 with `"local_model": false` | Core42 unreachable or key invalid | Check `CORE42_*`; Confidential+ turns are refused until it is back, by design |
+| `/readyz` 503 with `"local_model": false` | Core42 unreachable or key invalid | Check `CORE42_*`. Until it is back every turn fails closed: answered by the on-device model if it runs, else refused with 503, by design |
 | Every turn answered locally (`x-sh-lane: local`), Open ones too | Kill switch set in the policy (`egress_enabled: false`), or a Secret session | Check `config/policy.json` |
-| Confidential and Sensitive turns answered locally, Open turns still on the cloud lane | Kill switch tripped automatically (two severe guard hits in an hour). It reroutes only masked-egress turns; Open turns hold nothing to protect and still go to the cloud model unmasked, through the guard | Reset with the operator key: `curl -X POST -H "Authorization: Bearer <SH_ADMIN_KEYS>" http://127.0.0.1:8787/admin/kill-switch/reset`, or a gateway restart |
+| Confidential and Sensitive turns answered locally, Open turns still on the cloud lane | Kill switch tripped automatically (two severe guard hits in an hour). It reroutes only masked-egress turns; Open turns hold nothing to protect and still go to the cloud model unmasked, through the guard | Reset with the operator key: `curl -X POST -H "Authorization: Bearer <SH_ADMIN_KEYS>" http://127.0.0.1:8787/admin/kill-switch/reset`, or `make kill-switch-reset`. A restart does not reset it (ADR-41) |
 | `403 SH_FORBIDDEN` on the kill-switch reset | A runtime key was used | Use the operator key (`SH_ADMIN_KEYS`) |
-| `503 SH_LOCAL_ONLY_UNAVAILABLE` | The turn must stay local and Core42 is down | Retry when Core42 is back; nothing was sent anywhere |
-| `503 SH_LOCAL_ONLY_UNAVAILABLE` on a Sovereign turn; `/readyz` `"device_model": false` | The on-device model is not running or is still loading | `scripts/device_model.sh` (or `… status`); nothing was sent anywhere, and the gateway never falls back to Core42 |
+| `503 SH_LOCAL_ONLY_UNAVAILABLE` | The turn may not go to the cloud lane, and no model that may answer it is up: a safeguard failed and no on-device model runs, or the local answer model failed too. The message says which | Start the on-device model (`scripts/device_model.sh`), or retry when the provider is back. The message states what was and was not sent |
+| `503 SH_LOCAL_ONLY_UNAVAILABLE` on a Sovereign turn; `/readyz` `"device_model": false` | The on-device model is not running or is still loading | `scripts/device_model.sh` (or `… status`); nothing left this machine, and the gateway never falls back to a provider |
+| `413 SH_BODY_TOO_LARGE` | The request body is over 100 MiB | Attach less in one message; nothing was read or sent |
+| `421` from the portal, "unknown host" | The page was opened under a name the portal does not answer to | Use http://127.0.0.1:8080, or list the name in `SH_PORTAL_HOSTS` |
 | `429 SH_BUSY` | More than 32 requests in progress at once (`admission.max_in_flight`) and no slot freed within `admission.busy_wait_s` (10 s) | Retry after the `Retry-After` seconds (Hermes's client does); raise the cap in `policy.json` if the host can take it |
 | `429 SH_RATE_LIMITED` | Over 120 model calls in a minute for one key and user (`admission.per_principal_per_minute`) | Wait the `Retry-After` seconds; an agent turn makes up to 9 calls |
 | Open WebUI: "Secure Hermes is not reachable: something other than the Secure Hermes portal answers at http://127.0.0.1:8080" | The portal is not running, and another server listens on port 8080 | `make up` (or start the portal); nothing was sent to that server |
@@ -529,12 +629,12 @@ Each writes its results under `results/`; EVALUATION.md lists every run.
 | `413 SH_INPUT_TOO_LARGE` | Payload over `max_input_tokens` (24,000) | Start a new chat, attach less, or raise the cap in `policy.json` |
 | `400 SH_SESSION_REQUIRED` | No session id | Send `X-SH-Session`, `?sh_session=` on the base URL, or `/s/<id>/v1` |
 | `400 SH_BAD_JSON` / `SH_BAD_MESSAGES` | The body is not a JSON object, has invalid Unicode (a lone surrogate) or is nested too deeply; or a message, part or tool call is malformed | Fix the request; the message names the part |
-| `500 SH_INTERNAL` | A bug: the gateway logged the traceback (no request content) | See `var/gateway.log`; nothing was sent to the cloud model for that request |
+| `500 SH_INTERNAL` | A bug: the gateway logged the traceback (no request content) and recorded the request as `FAILED` | See `var/gateway.log`; the request's receipt shows whether its masked text had already left |
 | An upload answers `SH_DOC_TOO_MANY` | More than 10 files in one request | Send the rest in another request |
 | `403 SH_DOC_MALWARE` | clamd found a signature in the file | Expected; the file was never parsed |
 | `503 SH_DOC_SCANNER_UNAVAILABLE` | `SH_CLAMD_URL` is set but clamd is down, timed out, or stopped reading a file over its `StreamMaxLength` (25 MB by default) | Start clamd, or raise `StreamMaxLength` to 50M in `clamd.conf`; the file is blocked meanwhile |
 | Gateway does not start: `PolicySignatureError` | `SH_POLICY_SIGNERS` is set and `policy.json` has fewer than `SH_POLICY_MIN_SIGNERS` valid signatures | Have the data owners sign it (`make policy-sign`); `make policy-verify` lists who did |
-| `/readyz` shows `policy_rejected` | `policy.json` changed without enough signatures; the last signed version is still in force | Have it signed, or revert the change |
+| `/readyz` shows `policy_rejected` | `policy.json` changed without enough signatures (the last signed version is still in force), or it no longer parses or holds a value of the wrong type (the last rules are in force with egress off) | Have it signed, fix the file, or revert the change |
 | Gateway does not start: `ReleaseError` | `SH_RELEASE_ID` names a release whose signature, id or files do not verify | `make verify-release RELEASE=<id>`; unset `SH_RELEASE_ID` for a development run |
 | `make up-offline`: "the running gateway uses the real models" | A gateway with real models is already on :8787 | `make down`, then `make up-offline` |
 | Portal: "cross-origin request refused" | A page on another site posted to the portal | Use the portal itself at http://127.0.0.1:8080 |
@@ -562,10 +662,12 @@ tests/                unit, integration, property, contract, failure and live te
 scripts/              up/down, Hermes install, Open WebUI setup, on-device model, SIEM export, policy verification,
                       releases, backups, dependency audit, evaluations (frozen set too), stress, scenarios, files in and out, load, smoke, demo files
 eval/                 the labelled level set; eval/frozen/: the frozen, held-out set of 1,000 requests and its generator
+demo/                 tools that recorded the Initial Implementation's demo video (browser capture, assembly)
+models/               the on-device model's GGUF files (not committed; see Requirements)
 experiments/          §L experiments and the synthetic dataset generator
 results/              evaluation outputs referenced by docs/EVALUATION.md
 docs/                 report, traceability, decisions, architecture (+ diagrams), evaluation, AI usage, demo
-.github/workflows/    CI: lint, types, offline tests with coverage, SAST, secrets, CVE scan, SBOM
+.github/workflows/    CI: lint, types, Compose validity, offline tests with a coverage floor, SAST, secrets, CVE scan, SBOM
 ```
 
 All names, organisations, accounts and identifiers in the code, tests and data are fictitious.

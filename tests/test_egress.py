@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 
 import httpx
@@ -14,6 +15,7 @@ from secure_hermes.egress import (
     CloudEgress,
     EgressFailed,
     Finished,
+    ProviderError,
     ReasoningDelta,
     RouteSelected,
     TextDelta,
@@ -148,6 +150,90 @@ async def test_network_error_is_retryable():
     respx.post(RESPONSES).mock(side_effect=[httpx.ConnectError("boom"), httpx.Response(200, content=RESP_OK)])
     events = await collect(egress())
     assert events[0].attempts == 2
+
+
+class _Broken(httpx.AsyncByteStream):
+    """A response body that yields ``chunks`` and then drops the connection."""
+
+    def __init__(self, *chunks: bytes):
+        self.chunks = chunks
+
+    async def __aiter__(self):
+        for chunk in self.chunks:
+            yield chunk
+        raise httpx.ReadError("connection reset")
+
+
+def _line(event: dict) -> bytes:
+    return f"data: {json.dumps(event)}\n\n".encode()
+
+
+@respx.mock
+async def test_a_connection_that_breaks_before_the_first_token_is_retried_then_falls_back():
+    """A body that fails while it is read is a provider error like any other: every attempt on the
+    route, then the next route (it used to escape as an httpx error and end in HTTP 500)."""
+    primary = respx.post(RESPONSES).mock(side_effect=lambda request: httpx.Response(200, stream=_Broken()))
+    respx.post(CHAT).mock(return_value=httpx.Response(200, content=CHAT_TOOL))
+    events = await collect(egress())
+    assert primary.call_count == 3
+    assert events[0].model.name == "secondary" and isinstance(events[-1], Finished)
+
+
+@respx.mock
+async def test_a_connection_that_breaks_mid_answer_is_a_provider_error():
+    first = _line({"type": "response.output_text.delta", "delta": "Hello "})
+    respx.post(RESPONSES).mock(return_value=httpx.Response(200, stream=_Broken(first)))
+    eg, seen = egress(), []
+    with pytest.raises(ProviderError) as err:
+        async for ev in eg.stream([{"role": "user", "content": "hi"}], None, 100):
+            seen.append(ev)
+    assert err.value.code == "network" and [e.text for e in seen if isinstance(e, TextDelta)] == ["Hello "]
+
+
+@respx.mock
+async def test_a_responses_stream_that_ends_without_completing_is_not_a_finished_answer():
+    cut = sse({"type": "response.output_text.delta", "delta": "Half an ans"})
+    respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=cut))
+    eg, seen = egress(), []
+    with pytest.raises(ProviderError) as err:
+        async for ev in eg.stream([{"role": "user", "content": "hi"}], None, 100):
+            seen.append(ev)
+    assert err.value.code == "stream_error" and not any(isinstance(e, Finished) for e in seen)
+
+
+@respx.mock
+async def test_a_chat_stream_that_ends_without_a_finish_reason_is_not_a_finished_answer():
+    respx.post(RESPONSES).mock(return_value=httpx.Response(400, json={"error": {"message": "bad"}}))
+    cut = sse({"choices": [{"index": 0, "delta": {"content": "Half an ans"}}]})
+    respx.post(CHAT).mock(return_value=httpx.Response(200, content=cut))
+    eg, seen = egress(), []
+    with pytest.raises(ProviderError) as err:
+        async for ev in eg.stream([{"role": "user", "content": "hi"}], None, 100):
+            seen.append(ev)
+    assert err.value.code == "stream_error" and not any(isinstance(e, Finished) for e in seen)
+
+
+@respx.mock
+async def test_an_empty_stream_is_retried_as_a_stream_error():
+    respx.post(RESPONSES).mock(return_value=httpx.Response(200, content=b"data: [DONE]\n\n"))
+    respx.post(CHAT).mock(return_value=httpx.Response(200, content=b""))
+    with pytest.raises(EgressFailed) as err:
+        await collect(egress())
+    assert err.value.code == "stream_error"
+
+
+@respx.mock
+async def test_the_total_budget_ends_a_stream_that_stalls_after_its_first_token():
+    class Stalled(httpx.AsyncByteStream):
+        async def __aiter__(self):
+            yield _line({"type": "response.output_text.delta", "delta": "Hello "})
+            await asyncio.sleep(5)
+
+    respx.post(RESPONSES).mock(return_value=httpx.Response(200, stream=Stalled()))
+    eg = CloudEgress(AzureEndpoint(BASE, "k", "2024-10-21"), CLOUD_MODELS, backoff_s=(), first_token_s=2, total_s=0.2)
+    with pytest.raises(ProviderError) as err:
+        await collect(eg)
+    assert err.value.code == "timeout"
 
 
 def test_responses_input_conversion():

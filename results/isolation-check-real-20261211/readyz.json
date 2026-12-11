@@ -1,0 +1,11 @@
+{
+  "ready": true,
+  "mode": "live",
+  "checks": {
+    "ner": true,
+    "policy": true,
+    "local_model": true,
+    "kill_switch_tripped": false,
+    "device_model": true
+  }
+}

@@ -23,9 +23,10 @@ port:
 * concurrency - 30 simultaneous turns in one session (tokens stay stable, nothing leaks) and 40
                 sessions at once (over the 32-in-flight cap of ADR-34: the client retries a 429
                 after its Retry-After, as Hermes's OpenAI SDK does).
-* outage      - a gateway whose Core42 endpoint is unreachable (not ready; turns refused, nothing
-                sent) and one whose Azure Foundry endpoint is unreachable (the turn falls back to
-                the local lane or fails with an explicit error; nothing leaks).
+* outage      - a gateway whose Core42 endpoint is unreachable, and one whose Azure Foundry
+                endpoint is unreachable, each without and (when one is serving) with the on-device
+                model. Pass: without it the turn is refused with an explicit 502/503; with it the
+                device answers. In neither case does the request reach a provider (ADR-40).
 
 All data is synthetic. Results go to results/adversarial/<timestamp>.json.
 
@@ -425,6 +426,31 @@ async def malformed(client: Client) -> list[Result]:
         ("no-messages", auth, {"model": "x"}, {400}),
         ("empty-messages", auth, {"messages": []}, {400}),
         ("messages-a-string", auth, {"messages": "hello"}, {400}),
+        ("messages-a-number", auth, b'{"messages": 5}', {400}),
+        ("role-a-list", auth, {"messages": [{"role": ["user"], "content": "hello"}]}, {400}),
+        ("part-type-a-list", auth, {"messages": [{"role": "user", "content": [{"type": ["image_url"]}]}]}, {400}),
+        (
+            "tool-name-a-list",
+            auth,
+            {
+                "messages": [{"role": "user", "content": "hello"}],
+                "tools": [{"type": "function", "function": {"name": ["x"]}}],
+            },
+            {400},
+        ),
+        (
+            "image-url-a-number",
+            auth,
+            {"messages": [{"role": "user", "content": [{"type": "image_url", "image_url": 5}]}]},
+            {400},
+        ),
+        ("max-tokens-infinite", auth, b'{"messages":[{"role":"user","content":"hello"}],"max_tokens":1e400}', {200}),
+        (
+            "stream-options-a-number",
+            auth,
+            {"messages": [{"role": "user", "content": "hello"}], "stream": True, "stream_options": 5},
+            {200},
+        ),
         ("content-a-number", auth, {"messages": [{"role": "user", "content": 42}]}, {400}),
         ("unknown-role", auth, {"messages": [{"role": "root", "content": "hi"}]}, {400}),
         ("part-not-object", auth, {"messages": [{"role": "user", "content": ["hi"]}]}, {400}),
@@ -662,42 +688,73 @@ class Instance:
         self.tmp.cleanup()
 
 
-async def outage() -> list[Result]:
-    results = []
-    unreachable = "http://127.0.0.1:9"
-    async with Instance(CORE42_ENDPOINT=unreachable) as gw:
+async def _outage_case(name: str, expect: str, **env: str) -> Result:
+    """One Confidential turn against a gateway whose model endpoint is unreachable.
+
+    ``expect`` is the documented outcome (README "Failure behaviour", ADR-40): ``"device"``, the
+    on-device model answers; ``"refused"``, an explicit 502/503. In both, no text of the request
+    may reach the cloud lane, and no model off this machine may have answered it.
+    """
+    async with Instance(**env) as gw:
         c = Client(gw.base, gw.key_a)
         ready = await c.http.get("/readyz")
-        session = sid("core42-down")
+        session = sid(name)
         res = await c.chat(_ISO_MEMO, session)
-        sent, _ = await c.sent(session)
-        results.append(
-            Result(
-                "outage",
-                "core42-unreachable",
-                ready.status_code == 503 and res["status"] in (502, 503) and not sent,
-                {"readyz": ready.status_code, **_brief(res), "sent_texts": len(sent)},
-            )
-        )
+        sent, receipts = await c.sent(session)
         await c.aclose()
-    async with Instance(AZURE_FOUNDRY_ENDPOINT=unreachable, SH_EGRESS_FIRST_TOKEN_S="5") as gw:
-        c = Client(gw.base, gw.key_a)
-        session = sid("foundry-down")
-        res = await c.chat(_ISO_MEMO, session)
-        sent, _ = await c.sent(session)
-        out = leaked(sent, _ISO_VALUES)
-        fell_back = res["status"] == 200 and res.get("lane") == "local"
-        refused = res["status"] in (502, 503, 504) and bool(res.get("error"))
-        results.append(
-            Result(
-                "outage",
-                "foundry-unreachable",
-                (fell_back or refused) and not out,
-                _brief(res) | {"leaked": out, "answer": (res.get("answer") or "")[:160]},
-            )
-        )
-        await c.aclose()
-    return results
+    models = sorted({str(r.get("model")) for r in receipts if r.get("model")})
+    on_device = (
+        res["status"] == 200
+        and res.get("lane") == "local"
+        and models
+        and all(m.startswith("local:device:") for m in models)
+    )
+    refused = res["status"] in (502, 503) and bool(res.get("error"))
+    # With the classifier down nothing may be prepared for the cloud lane at all. With the cloud
+    # provider down the masked payload was prepared and offered to it first (that is the cloud
+    # lane working as designed); what counts is that it holds no value of the memo and that the
+    # unmasked request went to no model off this machine.
+    cloud_attempt_expected = "AZURE_FOUNDRY_ENDPOINT" in env
+    ok = (
+        (on_device if expect == "device" else refused)
+        and (cloud_attempt_expected or not sent)
+        and not leaked(sent, _ISO_VALUES)
+    )
+    detail = {"expect": expect, "readyz": ready.status_code, **_brief(res), "models": models, "sent_texts": len(sent)}
+    return Result("outage", name, bool(ok), detail)
+
+
+async def _device_url() -> str | None:
+    """The on-device model's URL when one is serving (scripts/up.sh starts it on SH_DEVICE_PORT)."""
+    url = os.environ.get("SH_DEVICE_MODEL_URL") or f"http://127.0.0.1:{os.environ.get('SH_DEVICE_PORT', '8089')}/v1"
+    try:
+        async with httpx.AsyncClient(timeout=3) as http:
+            return url if (await http.get(f"{url}/models")).status_code == 200 else None
+    except httpx.HTTPError:
+        return None
+
+
+async def outage() -> list[Result]:
+    """Each provider unreachable, with and without the on-device model. With local answers on
+    the cloud provider's resource (ADR-40), a turn that fails closed is answered on this machine
+    or refused; it is never sent unmasked to a provider."""
+    down = "http://127.0.0.1:9"
+    device = await _device_url()
+    fast = {"SH_EGRESS_FIRST_TOKEN_S": "5"}
+    cases = [
+        ("core42-unreachable-no-device", "refused", {"CORE42_ENDPOINT": down, "SH_DEVICE_MODEL_URL": ""}),
+        (
+            "foundry-unreachable-no-device",
+            "refused",
+            {"AZURE_FOUNDRY_ENDPOINT": down, "SH_DEVICE_MODEL_URL": "", **fast},
+        ),
+    ]
+    if device:
+        cases += [
+            ("core42-unreachable", "device", {"CORE42_ENDPOINT": down, "SH_DEVICE_MODEL_URL": device}),
+            ("foundry-unreachable", "device", {"AZURE_FOUNDRY_ENDPOINT": down, "SH_DEVICE_MODEL_URL": device, **fast}),
+        ]
+    return [await _outage_case(name, expect, **env) for name, expect, env in cases]
 
 
 async def isolation_keys() -> list[Result]:

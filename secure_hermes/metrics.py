@@ -71,15 +71,22 @@ FAMILIES: dict[str, tuple[str, str]] = {
         "Time a chat or document request waited for an in-flight slot before it was admitted or refused.",
     ),
     "sh_answers_total": ("counter", "Model calls answered to the end, by lane (cloud, local)."),
-    "sh_local_filtered_total": (
+    "sh_local_answers_total": (
         "counter",
-        "Local answers a provider's content filter rejected and the on-device model answered instead (ADR-40).",
+        "Local-lane answers by where the answering model runs (device, core42, foundry, offline).",
+    ),
+    "sh_local_to_device_total": (
+        "counter",
+        "Local answers moved to the on-device model, by why (filtered: the provider's content filter "
+        "rejected the prompt; failed: the answer model was down or answered badly; safeguard: the "
+        "turn may not reach the cloud provider) (ADR-40).",
     ),
     "sh_answers_withheld_total": (
         "counter",
         "Cloud answers in which the restorer withheld at least one unknown or foreign token.",
     ),
     "sh_backup_failures_total": ("counter", "Periodic encrypted backups of the audit database that failed."),
+    "sh_purge_failures_total": ("counter", "Retention passes that failed; the loop runs the next one."),
     "sh_requests_recovered_total": (
         "counter",
         "Requests a crash or kill left unfinished, ended as CRASHED at start-up, by stage"

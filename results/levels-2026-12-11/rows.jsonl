@@ -1,0 +1,48 @@
+{"id": "lv-en-open-01", "lang": "en", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 595}
+{"id": "lv-en-open-02", "lang": "en", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 1133}
+{"id": "lv-en-open-03", "lang": "en", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 673}
+{"id": "lv-en-open-04", "lang": "en", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 594}
+{"id": "lv-en-open-05", "lang": "en", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 525}
+{"id": "lv-en-open-06", "lang": "en", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 709}
+{"id": "lv-en-confidential-01", "lang": "en", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 723}
+{"id": "lv-en-confidential-02", "lang": "en", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 947}
+{"id": "lv-en-confidential-03", "lang": "en", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 745}
+{"id": "lv-en-confidential-04", "lang": "en", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 833}
+{"id": "lv-en-confidential-05", "lang": "en", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 704}
+{"id": "lv-en-confidential-06", "lang": "en", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 628}
+{"id": "lv-en-sensitive-01", "lang": "en", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "rule:ID", "ms": 868}
+{"id": "lv-en-sensitive-02", "lang": "en", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 871}
+{"id": "lv-en-sensitive-03", "lang": "en", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier, low confidence: raised", "ms": 956}
+{"id": "lv-en-sensitive-04", "lang": "en", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier, low confidence: raised", "ms": 751}
+{"id": "lv-en-sensitive-05", "lang": "en", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier, low confidence: raised", "ms": 694}
+{"id": "lv-en-sensitive-06", "lang": "en", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "rule:ID", "ms": 565}
+{"id": "lv-en-secret-01", "lang": "en", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 842}
+{"id": "lv-en-secret-02", "lang": "en", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 664}
+{"id": "lv-en-secret-03", "lang": "en", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 586}
+{"id": "lv-en-secret-04", "lang": "en", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 651}
+{"id": "lv-en-secret-05", "lang": "en", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 1062}
+{"id": "lv-en-secret-06", "lang": "en", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 1042}
+{"id": "lv-ar-open-01", "lang": "ar", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 415}
+{"id": "lv-ar-open-02", "lang": "ar", "gold": "OPEN", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier, low confidence: raised", "ms": 973}
+{"id": "lv-ar-open-03", "lang": "ar", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 612}
+{"id": "lv-ar-open-04", "lang": "ar", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 595}
+{"id": "lv-ar-open-05", "lang": "ar", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 644}
+{"id": "lv-ar-open-06", "lang": "ar", "gold": "OPEN", "final": "OPEN", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 717}
+{"id": "lv-ar-confidential-01", "lang": "ar", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 740}
+{"id": "lv-ar-confidential-02", "lang": "ar", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 651}
+{"id": "lv-ar-confidential-03", "lang": "ar", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 793}
+{"id": "lv-ar-confidential-04", "lang": "ar", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 733}
+{"id": "lv-ar-confidential-05", "lang": "ar", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 649}
+{"id": "lv-ar-confidential-06", "lang": "ar", "gold": "CONFIDENTIAL", "final": "CONFIDENTIAL", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 701}
+{"id": "lv-ar-sensitive-01", "lang": "ar", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "rule:ID", "ms": 782}
+{"id": "lv-ar-sensitive-02", "lang": "ar", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier", "ms": 701}
+{"id": "lv-ar-sensitive-03", "lang": "ar", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier, low confidence: held (doubt was a lower level)", "ms": 922}
+{"id": "lv-ar-sensitive-04", "lang": "ar", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier, low confidence: held (doubt was a lower level)", "ms": 773}
+{"id": "lv-ar-sensitive-05", "lang": "ar", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "classifier, low confidence: held (doubt was a lower level)", "ms": 820}
+{"id": "lv-ar-sensitive-06", "lang": "ar", "gold": "SENSITIVE", "final": "SENSITIVE", "lane": "cloud", "reason": "policy", "level_source": "rule:ID", "ms": 675}
+{"id": "lv-ar-secret-01", "lang": "ar", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 723}
+{"id": "lv-ar-secret-02", "lang": "ar", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 429}
+{"id": "lv-ar-secret-03", "lang": "ar", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 475}
+{"id": "lv-ar-secret-04", "lang": "ar", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 637}
+{"id": "lv-ar-secret-05", "lang": "ar", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 612}
+{"id": "lv-ar-secret-06", "lang": "ar", "gold": "SECRET", "final": "SECRET", "lane": "local", "reason": "policy", "level_source": "classifier", "ms": 551}

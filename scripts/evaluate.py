@@ -43,10 +43,19 @@ from secure_hermes.egress import Finished, TextDelta  # noqa: E402
 from secure_hermes.gateway import Done, GatewayError, StreamFailed, TextOut, ToolOut  # noqa: E402
 from secure_hermes.textnorm import norm  # noqa: E402
 
+# An Arabic value also counts when it left right after a one-letter particle written onto it
+# ("وجاسم النيادي", "and Jasim Al Neyadi"), or two of them ("ول"). Until 11 December 2026 this
+# check asked for a plain word boundary, so such a name was counted as a partial leak (its family
+# name alone matched) and an organisation or a place after a particle was not counted at all.
+_AR_VALUE = re.compile(r"[\u0621-\u064A]")
+_START_AR = r"(?:(?<!\w)|(?<=(?<!\w)[وفبلك])|(?<=(?<!\w)[وف][بلك]))"
+
 
 def present(value: str, haystack_norm: str) -> bool:
+    """True when the value is in the normalised text as a whole word or words."""
     v = norm(value)
-    return bool(re.search(rf"(?<!\w){re.escape(v)}(?!\w)", haystack_norm))
+    start = _START_AR if _AR_VALUE.match(v) else r"(?<!\w)"
+    return bool(re.search(rf"{start}{re.escape(v)}(?!\w)", haystack_norm))
 
 
 _NAME_PARTICLES = {"al", "bin", "bint", "abu", "ibn", "von", "van", "de", "el"}

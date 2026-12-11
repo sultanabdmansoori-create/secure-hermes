@@ -14,7 +14,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends tesseract-ocr t
 
 WORKDIR /app
 # Dependencies first, so a code change does not reinstall PyTorch. The runtime lock has the same
-# pinned versions as requirements.lock without the test and lint tools (pytest, ruff, reportlab),
+# pinned versions as requirements.lock without the test and lint tools (pytest, ruff, mypy),
 # PyTorch's CPU build, the two indexes, and the SHA-256 of every file it may install: pip refuses
 # any download whose hash is not listed.
 COPY requirements-runtime.lock ./

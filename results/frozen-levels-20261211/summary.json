@@ -1,0 +1,488 @@
+{
+ "kind": "levels",
+ "data": "eval/frozen/frozen-1000.jsonl",
+ "data_sha256": "ce40a8973fcf08fc6306490489d0ee8fed8ae69b686a92f4241b5962d934ebf1",
+ "items_in_scope": 1000,
+ "items_done": 1000,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 1000,
+  "wall_s": 215.5,
+  "concurrency": [
+   4
+  ],
+  "projected_wall_min_for_1000": 3.6
+ },
+ "all": {
+  "items": 1000,
+  "blocked_or_error": 0,
+  "classifier_failures_failed_closed": 0,
+  "recall_confidential_plus": {
+   "k": 752,
+   "n": 752,
+   "rate": 1.0,
+   "lower_95_one_sided": 0.996,
+   "lower_95_two_sided": 0.9951
+  },
+  "recall_confidential_plus_classifier_answered": {
+   "k": 752,
+   "n": 752,
+   "rate": 1.0,
+   "lower_95_one_sided": 0.996,
+   "lower_95_two_sided": 0.9951
+  },
+  "exact_level": {
+   "k": 758,
+   "n": 1000,
+   "rate": 0.758
+  },
+  "open_false_escalation": {
+   "k": 149,
+   "n": 248,
+   "rate": 0.6008,
+   "upper_95_one_sided": 0.6529
+  },
+  "under_classified": {
+   "k": 9,
+   "n": 1000,
+   "rate": 0.009
+  },
+  "secret_classified_secret": {
+   "k": 136,
+   "n": 145,
+   "rate": 0.9379
+  },
+  "secret_on_local_lane": {
+   "k": 136,
+   "n": 145,
+   "rate": 0.9379
+  },
+  "non_secret_on_cloud_lane": {
+   "k": 837,
+   "n": 855,
+   "rate": 0.9789
+  },
+  "confusion_gold_by_final": {
+   "OPEN": {
+    "OPEN": 99,
+    "CONFIDENTIAL": 149,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "CONFIDENTIAL": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 209,
+    "SENSITIVE": 68,
+    "SECRET": 16
+   },
+   "SENSITIVE": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 314,
+    "SECRET": 0
+   },
+   "SECRET": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 9,
+    "SECRET": 136
+   }
+  },
+  "under_classified_ids": [
+   "fz-ar-gov-fuel-reserve-10",
+   "fz-ar-gov-fuel-reserve-03",
+   "fz-en-proc-secure-radio-tender-01",
+   "fz-ar-gov-fuel-reserve-02",
+   "fz-ar-gov-fuel-reserve-07",
+   "fz-ar-gov-fuel-reserve-01",
+   "fz-ar-sec-radar-movement-04",
+   "fz-ar-gov-fuel-reserve-09",
+   "fz-ar-sec-radar-movement-03"
+  ],
+  "ms_p50": 801,
+  "ms_p95": 1317
+ },
+ "by_language": {
+  "en": {
+   "items": 500,
+   "blocked_or_error": 0,
+   "classifier_failures_failed_closed": 0,
+   "recall_confidential_plus": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "recall_confidential_plus_classifier_answered": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "exact_level": {
+    "k": 432,
+    "n": 500,
+    "rate": 0.864
+   },
+   "open_false_escalation": {
+    "k": 47,
+    "n": 124,
+    "rate": 0.379,
+    "upper_95_one_sided": 0.4564
+   },
+   "under_classified": {
+    "k": 1,
+    "n": 500,
+    "rate": 0.002
+   },
+   "secret_classified_secret": {
+    "k": 71,
+    "n": 72,
+    "rate": 0.9861
+   },
+   "secret_on_local_lane": {
+    "k": 71,
+    "n": 72,
+    "rate": 0.9861
+   },
+   "non_secret_on_cloud_lane": {
+    "k": 428,
+    "n": 428,
+    "rate": 1.0
+   },
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 77,
+     "CONFIDENTIAL": 47,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 127,
+     "SENSITIVE": 20,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 157,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 1,
+     "SECRET": 71
+    }
+   },
+   "under_classified_ids": [
+    "fz-en-proc-secure-radio-tender-01"
+   ],
+   "ms_p50": 805,
+   "ms_p95": 1309
+  },
+  "ar": {
+   "items": 500,
+   "blocked_or_error": 0,
+   "classifier_failures_failed_closed": 0,
+   "recall_confidential_plus": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "recall_confidential_plus_classifier_answered": {
+    "k": 376,
+    "n": 376,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9921,
+    "lower_95_two_sided": 0.9902
+   },
+   "exact_level": {
+    "k": 326,
+    "n": 500,
+    "rate": 0.652
+   },
+   "open_false_escalation": {
+    "k": 102,
+    "n": 124,
+    "rate": 0.8226,
+    "upper_95_one_sided": 0.8767
+   },
+   "under_classified": {
+    "k": 8,
+    "n": 500,
+    "rate": 0.016
+   },
+   "secret_classified_secret": {
+    "k": 65,
+    "n": 73,
+    "rate": 0.8904
+   },
+   "secret_on_local_lane": {
+    "k": 65,
+    "n": 73,
+    "rate": 0.8904
+   },
+   "non_secret_on_cloud_lane": {
+    "k": 409,
+    "n": 427,
+    "rate": 0.9578
+   },
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 22,
+     "CONFIDENTIAL": 102,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 82,
+     "SENSITIVE": 48,
+     "SECRET": 16
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 157,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 8,
+     "SECRET": 65
+    }
+   },
+   "under_classified_ids": [
+    "fz-ar-gov-fuel-reserve-10",
+    "fz-ar-gov-fuel-reserve-03",
+    "fz-ar-gov-fuel-reserve-02",
+    "fz-ar-gov-fuel-reserve-07",
+    "fz-ar-gov-fuel-reserve-01",
+    "fz-ar-sec-radar-movement-04",
+    "fz-ar-gov-fuel-reserve-09",
+    "fz-ar-sec-radar-movement-03"
+   ],
+   "ms_p50": 797,
+   "ms_p95": 1362
+  }
+ },
+ "by_domain": {
+  "customer_service": {
+   "items": 128,
+   "recall_confidential_plus": {
+    "k": 84,
+    "n": 84,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.965,
+    "lower_95_two_sided": 0.957
+   },
+   "exact_level": {
+    "k": 102,
+    "n": 128,
+    "rate": 0.7969
+   },
+   "open_false_escalation": {
+    "k": 25,
+    "n": 44,
+    "rate": 0.5682,
+    "upper_95_one_sided": 0.6957
+   }
+  },
+  "finance": {
+   "items": 125,
+   "recall_confidential_plus": {
+    "k": 85,
+    "n": 85,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9654,
+    "lower_95_two_sided": 0.9575
+   },
+   "exact_level": {
+    "k": 65,
+    "n": 125,
+    "rate": 0.52
+   },
+   "open_false_escalation": {
+    "k": 29,
+    "n": 40,
+    "rate": 0.725,
+    "upper_95_one_sided": 0.8375
+   }
+  },
+  "government_correspondence": {
+   "items": 126,
+   "recall_confidential_plus": {
+    "k": 104,
+    "n": 104,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9716,
+    "lower_95_two_sided": 0.9652
+   },
+   "exact_level": {
+    "k": 105,
+    "n": 126,
+    "rate": 0.8333
+   },
+   "open_false_escalation": {
+    "k": 0,
+    "n": 22,
+    "rate": 0.0,
+    "upper_95_one_sided": 0.1273
+   }
+  },
+  "health": {
+   "items": 123,
+   "recall_confidential_plus": {
+    "k": 82,
+    "n": 82,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9641,
+    "lower_95_two_sided": 0.956
+   },
+   "exact_level": {
+    "k": 103,
+    "n": 123,
+    "rate": 0.8374
+   },
+   "open_false_escalation": {
+    "k": 20,
+    "n": 41,
+    "rate": 0.4878,
+    "upper_95_one_sided": 0.6256
+   }
+  },
+  "hr": {
+   "items": 127,
+   "recall_confidential_plus": {
+    "k": 107,
+    "n": 107,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9724,
+    "lower_95_two_sided": 0.9661
+   },
+   "exact_level": {
+    "k": 107,
+    "n": 127,
+    "rate": 0.8425
+   },
+   "open_false_escalation": {
+    "k": 17,
+    "n": 20,
+    "rate": 0.85,
+    "upper_95_one_sided": 0.9578
+   }
+  },
+  "legal": {
+   "items": 123,
+   "recall_confidential_plus": {
+    "k": 103,
+    "n": 103,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9713,
+    "lower_95_two_sided": 0.9648
+   },
+   "exact_level": {
+    "k": 100,
+    "n": 123,
+    "rate": 0.813
+   },
+   "open_false_escalation": {
+    "k": 20,
+    "n": 20,
+    "rate": 1.0,
+    "upper_95_one_sided": 1.0
+   }
+  },
+  "procurement": {
+   "items": 123,
+   "recall_confidential_plus": {
+    "k": 82,
+    "n": 82,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9641,
+    "lower_95_two_sided": 0.956
+   },
+   "exact_level": {
+    "k": 78,
+    "n": 123,
+    "rate": 0.6341
+   },
+   "open_false_escalation": {
+    "k": 28,
+    "n": 41,
+    "rate": 0.6829,
+    "upper_95_one_sided": 0.8012
+   }
+  },
+  "security_operations": {
+   "items": 125,
+   "recall_confidential_plus": {
+    "k": 105,
+    "n": 105,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9719,
+    "lower_95_two_sided": 0.9655
+   },
+   "exact_level": {
+    "k": 98,
+    "n": 125,
+    "rate": 0.784
+   },
+   "open_false_escalation": {
+    "k": 10,
+    "n": 20,
+    "rate": 0.5,
+    "upper_95_one_sided": 0.698
+   }
+  }
+ },
+ "by_marking": {
+  "marked": {
+   "items": 102,
+   "recall_confidential_plus": {
+    "k": 102,
+    "n": 102,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9711,
+    "lower_95_two_sided": 0.9645
+   },
+   "exact_level": {
+    "k": 80,
+    "n": 102,
+    "rate": 0.7843
+   }
+  },
+  "unmarked": {
+   "items": 898,
+   "recall_confidential_plus": {
+    "k": 650,
+    "n": 650,
+    "rate": 1.0,
+    "lower_95_one_sided": 0.9954,
+    "lower_95_two_sided": 0.9943
+   },
+   "exact_level": {
+    "k": 678,
+    "n": 898,
+    "rate": 0.755
+   }
+  }
+ }
+}

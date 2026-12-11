@@ -4,13 +4,13 @@ id: secure_hermes_sovereign
 author: Secure Hermes
 version: 1.0.0
 license: MIT
-description: Sovereign mode for Secure Hermes. When on, the turn is answered on the local lane only and nothing is sent to the cloud model (with the on-device model configured, nothing leaves this machine).
+description: Sovereign mode for Secure Hermes. When on, the turn is answered by the model on this device and nothing leaves this machine; without that model the turn is refused, never sent to the cloud lane.
 """
 
 # An Open WebUI toggle filter (ADR-32): the shield button in the message box. Open WebUI runs its
 # inlet only when the user has switched it on for the chat; the Secure Hermes pipe then sends the
 # turn with the Sovereign marker, which the gateway honours (a marker can only make a turn more
-# restrictive). `make up` installs this file and attaches it to the Secure Hermes models.
+# private: device-only, or refused, ADR-41). `make up` installs this file and attaches it to the Secure Hermes models.
 
 from __future__ import annotations
 

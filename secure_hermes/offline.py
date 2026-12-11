@@ -48,6 +48,9 @@ def _last_user(messages: list[dict]) -> str:
 class OfflineLocal:
     """Simulated local model (Core42's place). Deterministic; never contacts anything."""
 
+    answer_provider = "offline"
+    answers_at_cloud_provider = False
+
     async def assess(self, text: str, already_masked: list[str]) -> Assessment:
         """Confidential when the deterministic detectors found something, else Open; no extra spans."""
         level = Level.CONFIDENTIAL if already_masked else Level.OPEN

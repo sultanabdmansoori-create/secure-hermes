@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import re
+import threading
 import time
 from collections import OrderedDict
 from dataclasses import dataclass, field
@@ -60,6 +61,19 @@ def has_local_only_marker(messages: object) -> bool:
         elif isinstance(node, dict):
             stack.extend(node.values())
     return False
+
+
+def user_asked_local_only(messages: object) -> bool:
+    """Whether the Sovereign marker is in a message the client wrote itself (role ``user`` or
+    ``system``, where the portal and the Open WebUI pipe put it). Only then is the turn handled
+    as Sovereign from the start, without the classifier. A marker in a tool result or in the
+    model's own text still keeps the turn off every provider's answer model (``_decide``), but
+    the turn is classified as usual: text an agent read must not be able to skip classification
+    and with it the level's tool rules."""
+    if not isinstance(messages, list):
+        return False
+    own = [m.get("content") for m in messages if isinstance(m, dict) and m.get("role") in ("user", "system")]
+    return has_local_only_marker(own)
 
 
 def without_local_only_marker(messages: list[dict]) -> list[dict]:
@@ -209,13 +223,14 @@ def _mask_with_echoes(text: str, spans: list[Span], regions: list[tuple[int, int
     """``mask_text`` plus the echo regions, each replaced by the model's own text."""
     if not regions:
         return mask_text(text, spans, vault)
-    items = sorted(
-        [(s.start, s.end, None, s) for s in spans] + [(a, b, m, None) for a, b, m in regions], key=lambda x: x[0]
-    )
-    out, pos = [], 0
-    for start, end, replacement, span in items:
+    # (start, end, echo text, span): an echo region is replaced by the model's own text, a span by its token.
+    items: list[tuple[int, int, str, Span | None]] = [(s.start, s.end, "", s) for s in spans]
+    items += [(a, b, m, None) for a, b, m in regions]
+    out: list[str] = []
+    pos = 0
+    for start, end, echo, span in sorted(items, key=lambda x: x[0]):
         out.append(text[pos:start])
-        out.append(replacement if span is None else vault.token_for(span.type, text[start:end]))
+        out.append(echo if span is None else vault.token_for(span.type, text[start:end]))
         pos = end
     out.append(text[pos:])
     return "".join(out)
@@ -297,16 +312,18 @@ class Sanitizer:
         self.quasi = quasi or QuasiIdentifiers()
         self._cache: OrderedDict[str, list[Span]] = OrderedDict()
         self._cache_size = cache_size
+        self._cache_lock = threading.Lock()  # detect() runs on worker threads, several at a time
 
     # ---------------------------------------------------------------- detection
 
     def detect(self, text: str) -> list[Span]:
         """Deterministic + encoder detectors on one text (cached: same text, same spans)."""
         key = hashlib.sha256(text.encode("utf-8", "surrogatepass")).hexdigest()
-        cached = self._cache.get(key)
-        if cached is not None:
-            self._cache.move_to_end(key)
-            return cached
+        with self._cache_lock:
+            cached = self._cache.get(key)
+            if cached is not None:
+                self._cache.move_to_end(key)
+                return cached
         text = blank_escapes(text)  # same offsets; "\\nAE28 …" must not hide an IBAN from \b
         spans = (
             detect_rules(text)
@@ -319,9 +336,10 @@ class Sanitizer:
             for s in self.ner(text)
             if not self.allowlist.allows(text[s.start : s.end]) and plausible_span(text[s.start : s.end], s.type)
         ]
-        self._cache[key] = spans
-        if len(self._cache) > self._cache_size:
-            self._cache.popitem(last=False)
+        with self._cache_lock:
+            self._cache[key] = spans
+            if len(self._cache) > self._cache_size:
+                self._cache.popitem(last=False)
         return spans
 
     # ---------------------------------------------------------------- main entry
@@ -426,13 +444,17 @@ class Sanitizer:
         label = self.policy.label_level("\n".join(s.text for s in segs))
         if label is not None and label > level:
             level, source = label, f"label:{label.name}"
+        sure_secret = label == Level.SECRET
         for spans in detected:
             for sp in spans:
                 if sp.source not in ("rule", "dict"):
                     continue  # statistical detectors propose spans; they do not set floors
                 floor = self.policy.floor_for_span_type(sp.type)
+                sure_secret = sure_secret or floor == Level.SECRET
                 if floor > level:
                     level, source = floor, f"rule:{sp.type}"
+        if sure_secret:
+            vault.secret_in_doubt = False  # a label or a rule says Secret: no longer only a doubt
         return level, source
 
     async def _classify(
@@ -459,8 +481,13 @@ class Sanitizer:
         first_new = 0 if new_session or vault.classify_all_next else new_content_start(messages)
         roles = [m["role"] for m in segmented.template]
         new_segs = [i for i, s in enumerate(segs) if s.msg >= first_new and s.text.strip() and roles[s.msg] != "system"]
+        # A session that is Secret only out of doubt stays a precaution on its later turns: the
+        # level is the session's floor by then, so without this its next call was routed like a
+        # Secret someone chose and answered at the cloud provider from plaintext.
+        in_doubt = level == Level.SECRET and vault.secret_in_doubt
         if not new_segs:
-            return level, ("session" if source == "none" else source), None, [], None
+            source = "session" if source == "none" else source
+            return level, source, None, [], ("low_confidence" if in_doubt else None)
         text = "\n\n".join(segs[i].text for i in new_segs)
         truncated = len(text) > _CLASSIFY_CHAR_CAP
         text = text[-_CLASSIFY_CHAR_CAP:]
@@ -492,9 +519,18 @@ class Sanitizer:
             proposed, note = escalate(proposed, assessment.distribution)
         if truncated:
             proposed = max(proposed, self.policy.current().default_level)
+        # A turn that is Secret only because the classifier was unsure of a lower level (or sent
+        # no log-probs) is local as a precaution, not by the policy's routing of a level the
+        # classifier chose. The gateway keeps such a turn off an answer model at the cloud
+        # provider, where it would otherwise arrive unmasked instead of masked (ADR-41).
+        if assessment.level == Level.SECRET:
+            unsure = vault.secret_in_doubt = False  # the classifier chose Secret itself
+        else:
+            unsure = in_doubt or (proposed == Level.SECRET and proposed > level)
+            vault.secret_in_doubt = vault.secret_in_doubt or unsure
         if proposed > level or source == "none":
             level, source = max(level, proposed), f"classifier{note}"
-        return level, source, confidence, llm_terms, None
+        return level, source, confidence, llm_terms, ("low_confidence" if unsure else None)
 
     def _sovereign_level(self, level: Level, source: str, vault: SessionVault):
         """Step 2 for a turn answered on the device (ADR-33): no classifier call, which would send
@@ -516,7 +552,9 @@ class Sanitizer:
         reason = "images_not_redacted" if segmented.has_images else "policy"
         if any(LOCAL_ONLY_MARKER in s.text for s in segmented.segments):
             # The user asked for a sovereign (local-only) answer, e.g. the portal's Sovereign switch.
-            # A marker can only make a turn more restrictive, so anyone may send it.
+            # The marker is honoured wherever it appears, a document or a tool result included, so
+            # it must only ever make a turn more private: the gateway answers such a turn on the
+            # device, or refuses it when the local answer model sits at the cloud provider (ADR-41).
             force_local = force_local or "user_requested_local"
         if force_local:
             decision, reason = Decision.LOCAL_ONLY, force_local

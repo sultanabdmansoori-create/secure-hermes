@@ -43,7 +43,7 @@ PATTERN = "secure_hermes-*.db.enc"
 REPO_ROOT = Path(__file__).resolve().parent.parent
 BACKUPS_DIR = REPO_ROOT / "var" / "backups"
 KEY_PATH = REPO_ROOT / "var" / "keys" / "backup.key"
-TABLES = ("request", "request_state", "span_stat", "egress_record", "audit_event")
+TABLES = ("request", "request_state", "span_stat", "egress_record", "audit_event", "answer_review")
 
 
 class BackupError(RuntimeError):

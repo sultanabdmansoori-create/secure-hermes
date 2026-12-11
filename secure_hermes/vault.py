@@ -58,6 +58,11 @@ class SessionVault:
     # content's level is unknown, so the next turn is classified on the whole conversation, not
     # only its new messages (ADR-27). Cleared by a successful classification.
     classify_all_next: bool = False
+    # The session is Secret only because the classifier was unsure of a lower level: no label,
+    # rule or confident classification said Secret. While this holds, its turns are local as a
+    # precaution and are kept off an answer model at the cloud provider (ADR-41). Cleared when a
+    # label, a rule or the classifier itself rates a turn Secret.
+    secret_in_doubt: bool = False
     _by_token: dict[str, _Entry] = field(default_factory=dict, repr=False)
     _by_mac: dict[bytes, str] = field(default_factory=dict, repr=False)
     _counters: dict[str, int] = field(default_factory=dict, repr=False)

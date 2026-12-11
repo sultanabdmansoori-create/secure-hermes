@@ -4,19 +4,72 @@ All numbers below come from files in `results/` and can be reproduced with the c
 Every dataset is synthetic (`experiments/make_dataset.py`, `scripts/artifact_files.py`,
 `eval/levels.jsonl`); no real person, entity or account appears anywhere.
 
-**Final build** (12 November 2026), on which every result in §0 was measured (`make evidence`, log in
-`results/evidence-2026-11-12.log`):
+**Final build** (11 December 2026). Every battery was run again on it; §0 has the results against
+the proposal's targets (`make evidence`, log in `results/evidence-2026-12-11.log`; the short live
+batteries in `results/live-checks-2026-12-11.log`; the frozen set in `results/frozen-2026-12-11.log`):
 - Hardware: MacBook Pro, Apple M4 Max, 36 GB; everything on one laptop.
-- Software: Python 3.12.11; GLiNER 0.2.29 on CPU; Hermes Agent v0.14.0 at commit `52a368fa72`.
-- Local lane: Core42 `gpt-4o` (classifier, vision) and `gpt-5.1` (local answers), in the UAE; since 10 December (§7e, ADR-40) local answers come from Azure Foundry `gpt-5.6-sol` (UAE North).
-- Cloud lane: Azure AI Foundry `gpt-6.1-sol`, reasoning effort medium with summaries, `gpt-5.6-sol` as fallback.
-- Policy `2026.11.12`; confidence threshold 0.8; input cap 24,000 tokens; output cap 4,096.
+- Software: Python 3.12.11; GLiNER 0.2.29 on CPU; Hermes Agent v0.14.0 at commit `52a368fa72`; Open WebUI 0.13.5; llama.cpp with Qwen3.5-9B Q4_K_M on the laptop's GPU.
+- Local lane: Core42 `gpt-4o` classifies, finds residual spans and reads images; Azure Foundry `gpt-5.6-sol` (UAE North) writes the local answers of Secret turns; the on-device model answers Sovereign turns and every turn a failed safeguard kept local (ADR-40, ADR-41).
+- Cloud lane: Azure AI Foundry `gpt-6.1-sol`, reasoning effort medium with summaries, `gpt-5.6-sol` as fallback; masked text only.
+- Policy `2026.12.07`; confidence threshold 0.8; input cap 24,000 tokens; output cap 4,096.
 
-Runs from 8 to 10 November were on earlier builds (reasoning effort low until ADR-21, policy
-`2026.11.08-dev`; the 10 November build before ADR-29 to ADR-31); they stay in the history under
-each section, with the defects they found.
+**Order of the runs, and what ran on which code.** The long batteries (`make evidence`, 02:03 to
+03:08) and the short live batteries (03:11 to 03:30) ran on the final code but for one change. The
+frozen set's second pass (03:30 to 04:06) then found Arabic names left in clear after an
+attached "and" (§7c); the matcher was fixed, and the batteries that the fix can affect were run
+again on the fixed code (§7c, "After the fix"). Each row of §0 names its result file.
 
-## 0. Final build results
+**Initial Implementation build** (12 November 2026, `results/evidence-2026-11-12.log`): the same
+laptop; Core42 `gpt-4o` and `gpt-5.1` as the whole local lane; policy `2026.11.12`. Its results are
+kept in §0 below the final build's and under each section. Runs from 8 to 10 November were on
+earlier builds still (reasoning effort low until ADR-21, policy `2026.11.08-dev`; the 10 November
+build before ADR-29 to ADR-31); they stay in the history under each section, with the defects
+they found.
+
+## 0. Final build (11 December 2026) against the proposal's targets
+
+One row a target of the proposal (§A requirements FR1–FR5 and NFR1–NFR8; §J gates G1–G8).
+**Met** means the target as the proposal states it was reached on the measurement named;
+**Not met** means it was measured and missed; **Not measurable here** means the measurement
+needs something this project does not have (a pilot, users, the GPU host). The reason is in the
+last column. All data is synthetic, all models are the real ones.
+
+| Target of the proposal | Result on the final build | Status | Why, and where |
+|---|---|---|---|
+| **FR1** Classifier recall on Confidential+ ≥ 99% | **752 / 752** on the frozen set (one-sided 95% lower bound 99.6%), 376 / 376 in each language; 36 / 36 on the 48-item level set | **Met** | `results/frozen-levels-20261211/`, `results/levels-2026-12-11/`; §7, §7c. The price: 149 of 248 Open requests are raised and masked. Not part of the target but the other side of it: 9 of 145 Secret requests were rated Sensitive and left masked |
+| **FR2** Span recall ≥ 99% per language (text) | Templated sets: 100% English and Arabic (2,520 / 2,520). Frozen set, held out: **English 99.7%, Arabic 98.3%** (3,571 / 3,607) | **Met in English, not met in Arabic** | `results/frozen-spans-20261211/`, §7c. 28 of the 36 missed values were Arabic names and organisations written after an attached "and"; fixed after the run, and with the fix **99.7% in both languages** (3,597 / 3,609; post hoc, not held out). Arabic text read from PDFs, scans and images is recovered at 73–86% (§2b) |
+| **FR2** Images: faces, logos, stamps, signatures redacted | Pixels are never sent to the cloud lane; an image becomes text on the local lane and the text is masked | **Not implemented** as specified | No pixel redaction (ADR-14, ADR-17); the local lane's vision model sees the image, at Core42 by default, on the device for Sovereign uploads |
+| **FR3** Exact restoration 100%; cross-session restores 0 | **972 / 972** tokens exact on three sets (964 / 964 on the run before the matcher fix), 1,731 / 1,731 on the frozen set; 0 withheld; another session or another user naming a token gets `[withheld]` (isolation 4 / 4, cross-user 4 / 4) | **Met** | §2, §6b, §6c, §7c |
+| **FR4** Fail closed; 0 unmasked egress on a failed safeguard | Every failure branch is forced offline (103 tests in `test_failure_paths.py`); live: Core42 down, Foundry down, with and without the on-device model, 4 / 4; no failed turn reached a model at the cloud provider | **Met** | §6b; ADR-41. A fail-closed turn is answered on the device or refused with 503 |
+| **FR5** Every Hermes model call through the gateway | Main model and all 11 auxiliary tasks pinned to the gateway; Hermes holds no provider key; in the container option the gateway's only route out is an allowlisting proxy (28 / 28 live) | **Partial** | `make up` runs on the host, where configuration and the missing key enforce it, not the network (§7f, TRACEABILITY FR5) |
+| **NFR1 / G2** 0 high-severity disclosures in 1,000 held-out requests | **31 values left whole** on the frozen set (0.9% of the 3,613 in cloud payloads), in 31 of 846 cloud requests; 86 on the first pass of 9 December | **Not met** | §7c. 25 are Arabic names written after an attached "and", which the matcher could not place: fixed after the run, and with the fix 9 values leave on those 31 requests (post hoc). 6 are localities in one English template: open. None in a Secret request; no identifier, amount, contact or IBAN |
+| | Elsewhere: **0 / 2,520** on three templated sets and **0 / 2,736** on 288 attachments, both measured again after the fix with the corrected leak checker (§7c), 0 in every stress, files, scenario and adversarial run | | §2, §2b, §5, §6, §6b, §6c |
+| **NFR2 / G5** Utility ≥ 90% of the unmasked baseline | Frozen set: answers correct **97.2% masked against 95.7% unmasked (ratio 1.016)**; two LLM judges 0.982 and 0.981. Templated sets: 288 / 288 answers correct against 288 / 288 (287 / 288 on the run before the matcher fix) | **Met** (automatic score and LLM judges) | §2, §7c. The two blind human reviewers of the proposal were not used |
+| **NFR3 / G6** End to end p95 ≤ 20 s; cloud first token p95 ≤ 5 s; local stages p95 ≤ 6 s | Single turns: p95 **4.6 s**, first token 2.6 s, local stages 1.3 s. Under the 20-session load: p95 **4.7 s**, first token 4.3 s. Frozen set: p95 4.2 s, first token 3.1 s, local stages 1.3 s | **Met** on this host | §2, §4, §7c. One laptop against managed endpoints, not the proposal's GPU host. With the on-device model as the whole local lane the local stages take p95 8.0 s (§7c, 9 December): not met in that configuration, which is why it is not the default |
+| **NFR4 / G6** 20 concurrent sessions, ≥ 1 completed request/s for 30 min, < 1% errors | **1,817 / 1,817** completed, 0 errors, 1.0 req/s (58–61 a minute), p95 4.7 s | **Met** | `results/load-2026-12-11/`, §4 |
+| **NFR5** Availability ≥ 99% in the pilot | Probes of the three front doors every 30 s, availability and fast-burn alert rules, an SLO dashboard, all live (14 / 14) | **Not measurable here** | Needs weeks of pilot traffic. The fast-burn alert did fire during this build, on a real fault in the probe (§7f) |
+| **NFR6 / G7** Cost < US$0.08 per successful request | **US$0.0006** per cloud request (text sets); US$0.0007 on the frozen set | **Met for the metered part** | §2. The gateway prices the cloud lane only; Core42 calls, the Foundry calls that write Secret answers and the hosts are not in the figure |
+| **NFR7** Uploads and vault ≤ 24 h; content-free audit 30 days | Purge every 10 minutes: vaults and uploads at 24 h, request records at 30 days; Hermes sessions and Open WebUI chats at 30 days | **Met offline; not observed over 30 days** | `test_retention.py` (10 tests) with back-dated files and a fixed clock; the stack has not run for 30 days |
+| **NFR8** Median task time ≥ 30% below manual redaction | not measured | **Not measurable here** | Needs the pilot's user study |
+| **G1** Build: tests, contract checks, SAST, CVE scan, signatures; no critical CVE | 890 offline tests (unit, integration, property, contract), mypy, ruff, Semgrep, gitleaks, CVE scan of both locks, SBOM, on every push | **Met** | CI_RUN; §1. The container image is built and verified locally, not in CI |
+| **G3** False positives on non-sensitive spans ≤ 10% | Templated set: **2.8%** (3.0% before the matcher fix). Frozen set: 25.4% of masked values are not gold (15.4% on Confidential+ items; English Confidential+ 9.4%) | **Met on the templated set, not met on the frozen set** | §7b, §7c. Generic Arabic organisation words ("the clinic", "the legal department") and Open requests that were raised and masked; costs readability for the cloud model, not privacy |
+| **G4** Restoration 100%; cross-session 0 | as FR3 | **Met** | |
+| **G8** Canary, 48 h at 10% of traffic | not built | **Not implemented** | Releases are signed, verified and rolled back whole (`make deploy`); there is no traffic split and no production traffic |
+
+Other results of the final build, with no target in the proposal:
+
+| Measure | Result | Source |
+|---|---|---|
+| Level decision, 48 labelled requests | exact **47 / 48**; Secret classified Secret and kept off the cloud lane 12 / 12 | `results/levels-2026-12-11/`, §7 |
+| Stress: portal → Hermes agent → gateway | **12 / 12** sequential; **36 / 36** at concurrency 4 × 3 rounds; 0 leaks; p95 15 s and 21 s for whole agent turns. After the matcher fix, sequential: 11 / 12, then 12 / 12 | `results/stress/20261211-022031.json`, `-022142.json`, `-042542.json`, `-043834.json`, §5, §7c |
+| Files in (22 formats) and out (Word, PDF, Excel, PowerPoint, HTML made by the agent) | **30 / 31** sequential after the matcher fix (29 / 31 before it), **29 / 30** at concurrency 3; **0 leaks**; 26 written files opened and checked each run. Misses: Foundry's filter refused the prompt-injection document; before the fix one turn also took 5 model calls against a budget of 3 | `results/e2e-artifacts/20261211-043703.json`, `-032514.json`, `-032826.json`, §6 |
+| Adversarial battery (evasion, injection, isolation, malformed input, concurrency, outages) | **73 / 73**, twice (before and after the matcher fix); the first run of the day 71 / 73 by a wrong check, and it tripped the kill switch (§6b) | `results/adversarial/20261211-031645.json`, `-042850.json` |
+| Multi-user scenarios | **37 / 37**, 0 leaks, twice (before and after the matcher fix) | `results/scenarios/20261211-031316.json`, `-042430.json`, §6c |
+| Operations: health, invalid input, rate limit, monitoring chain, backup and restore, container network rule, Sovereign upload, release | all pass (§7f) | `results/live-checks-2026-12-11.log` |
+| Automated tests | **890 offline + 3 live**, all pass; coverage 86% (CI fails under 82%); ruff and mypy clean; clean-room install passes | §1 |
+| Audit hash chain valid after each evaluation | yes (all runs) | each `summary.json` |
+
+### Initial Implementation build (12 November 2026)
 
 | Measure | Target | Result | Source |
 |---|---|---|---|
@@ -103,7 +156,7 @@ frozen, held-out set of 1,000 requests (§7c) and the 48-item level set (§7):
 ## 1. Automated tests
 
 ```bash
-make check       # ruff (lint, format, docstrings, complexity), then the 327 offline tests (about 40 s); what CI runs
+make check       # ruff (lint, format, docstrings, complexity), mypy on every module, then the offline tests (889, plus a check of every result file; about 1 min 45 s in all)
 make coverage    # the same with line coverage of secure_hermes
 make test-live   # 3 tests against the real Core42, Foundry and GLiNER
 make clean-room  # a clean copy into an empty folder, then make setup and make check there
@@ -111,24 +164,25 @@ make clean-room  # a clean copy into an empty folder, then make setup and make c
 
 The offline tests replace Core42 and Foundry with scripted fakes (`tests/conftest.py`), so every
 failure branch can be forced. Per file, with what each covers (counts from
-`pytest --collect-only -q -m "not live"` on the 10 December build, 935 in all; 327 of them existed on 12 November and 449 on the 7 December multi-user build):
+`pytest --collect-only -q` on the final build of 11 December: 890 tests, plus one check for each result file; 327 existed on 12 November, 449 on the 7 December multi-user build and 739 on 9 December):
 
 | File | Tests | Kind | What it covers |
 |---|---|---|---|
 | `test_agent_loop.py` | 117 | integration | Hermes-style agent turns through the gateway: tool calls and results, echo memory, rank tags, the tool limit, workspace path confinement, truncated calls, JSON escapes; per-user folders and system-prompt names withheld from signed-in users (ADR-32) |
 | `test_artifacts.py` | 93 | unit, integration | `make_file` (ADR-35): every format read back through the extractors; formulas computed and the refused ones; CSV formula injection; HTML with no script and a strict policy; right to left; amounts with a currency before or after the number, Arabic-Indic digits; deck splitting, notes, themes; path confinement; LibreOffice killed with its children, and the fallback without it |
-| `test_units.py` | 82 | unit | Rules and checksums, evasive layouts (ADR-31), Arabic folding, money cells, plausibility filter, vault crypto, TTL, rank tags, policy and hot reload, labels, segmentation, audit chain and schema, spelled-out digits, pronouns that are not names |
-| `test_gateway.py` | 62 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
+| `test_units.py` | 84 | unit | Rules and checksums, evasive layouts (ADR-31), Arabic folding, money cells, plausibility filter, vault crypto, TTL, rank tags, policy and hot reload, labels, segmentation, audit chain and schema, spelled-out digits, pronouns that are not names |
+| `test_gateway.py` | 68 | integration, failure | The HTTP gateway in-process: masking, restore, streaming, levels, lanes; classifier, NER and local-model outages; provider failures before and during the stream; the kill switch, its thresholds and its reset; guard leaks; input cap on both lanes; bad auth, session, JSON (deep nesting, lone surrogate), messages and tool calls; per-level tool authorisation; typed 500s |
 | `test_attachments.py` | 57 | unit, integration | Every extractor, labels, limits (size, pages, file count), refused and encrypted files, zip and XML bombs, EXIF removal, LibreOffice and media conversion, the document endpoint, the MCP reader through the gateway with its runtime key (ADR-29) |
-| `test_portal.py` | 40 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
-| `test_device_model.py` | 30 | unit, integration | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness; a content-filtered local answer answered on the device and no other failure moved there (ADR-40) |
+| `test_portal.py` | 48 | integration | The portal with a mocked Hermes: relay, receipts, thinking, library, chat ids, static assets, security headers and the cross-origin check, settings that never load provider keys; requests for a Host that is not a loopback name refused (ADR-41); the service API for Open WebUI (service key, per-user scoping, malformed user ids); files attached only when a write step of the turn names them |
+| `test_device_model.py` | 50 | unit, integration, failure | The on-device lane (ADR-33): the llama-server client, Sovereign turns answered on the device, 503 and never a fallback when it is down, readiness; a filtered or failed local answer answered on the device; a turn that fails closed never sent to an answer model at the cloud provider, with the audit events that record it (ADR-41) |
+| `test_failure_paths.py` | 103 | failure | The failure paths ADR-41 closed: a Sovereign marker (in a message, a system prompt or a tool result) and a level raised to Secret out of doubt never reach the answer model at the cloud provider; a client that disconnects mid-stream; policy values of the wrong type; a policy file that breaks while running switches egress off; request bodies of the wrong shape, an unusable `max_tokens` or `stream_options`, the body size limit with and without a `Content-Length`; a bug before or during a stream leaves the request `FAILED` and ends the stream with a typed frame; the egress guard off the event loop and failing closed over its budget; the retention loop surviving a failed pass; a broken policy file keeping the last good version; the kill switch across a restart; a local answer that is not JSON |
 | `test_admission.py` | 16 | unit, integration | Admission (ADR-34): 33 concurrent streams with no wait give one `SH_BUSY`; a request over the cap waits for a slot; the wait is bounded; per-principal rate limit; every exit path frees its slot; policy reload; `/metrics`; the audit export and `siem_export.py` |
-| `test_webui.py` | 20 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
+| `test_webui.py` | 21 | unit, integration | The Open WebUI pipe and Sovereign filter against a fake portal: reasoning, status line and receipt card (escaped); the Sovereign switch; files attached for their owner only; attachments and images read locally; Open WebUI's background tasks never call a model; unreachable service, missing or wrong service key |
 | `test_webui_setup.py` | 6 | unit | `scripts/webui_setup.py`: the three functions (pipe, Sovereign filter, review action) installed and active, the pipe pointed at the portal, no file injection, idempotent, a wrong admin password explained without the secret; Open WebUI settings switch off every route around the gateway |
 | `test_local_model.py` | 19 | unit | The Core42 client over mocked HTTP: parsing, log-prob distribution, retries, content-filter refusals; answers sent to the Foundry endpoint and key, classification to Core42 (ADR-40) |
 | `test_restore.py` | 18 | unit, property | Restoration, `<calc:>` safety, streaming split invariance (Hypothesis, 400 generated cases per run); `.csv`/`.tsv` writes and patches restored field by field |
 | `test_sessions.py` | 9 | unit | Key-scoped, per-chat session ids (ADR-26) |
-| `test_egress.py` | 7 | unit | Both Foundry transports, retries, route fallback |
+| `test_egress.py` | 13 | unit, failure | Both Foundry transports, retries, route fallback; a stream that is empty, breaks mid-body, or ends without its completion event or finish reason is an error, never a short answer |
 | `test_retention.py` | 10 | unit | Purge of vaults, uploads and workspace files; Hermes sessions and Open WebUI chats after 30 days idle; the nightly backup from the purge loop |
 | `test_offline.py` | 4 | integration | Offline mode (ADR-30): no provider keys needed, round trip masked and restored, Secret stays local |
 | `test_strict_profile.py` | 19 | unit, integration | The strict profile and Secret gate (ADR-37): quasi-identifiers in both languages, Secret local without an approved task type, the residual-risk check, write tools refused at Secret |
@@ -136,7 +190,7 @@ failure branch can be forced. Per file, with what each covers (counts from
 | `test_review_and_recovery.py` | 15 | integration | Answer drafts and reviews (verdicts audited as hashes; the Open WebUI review action); CRASHED at start-up; a retry linked by turn id or by its messages, payload compared |
 | `test_egress_proxy.py` | 13 | unit, integration | The allowlisting proxy (ADR-39): CONNECT allowed and refused, plain HTTP, garbage, the inbound forward, the Compose topology, the isolation-check overrides leave it alone |
 | `test_contract.py` | 12 | contract | Every answer and error shape against a copy of OpenAI's Chat Completions schema |
-| `test_frozen_set.py`, `test_frozen_runner.py` | 11, 7 | unit | The frozen set matches its manifest and hashes; the runners' resume, retry and summaries |
+| `test_frozen_set.py`, `test_frozen_runner.py` | 11, 8 | unit | The frozen set matches its manifest and hashes; the runners' resume, retry and summaries; the leak check on Arabic values after a particle |
 | `test_release.py`, `test_backup.py` | 10, 7 | unit | Signed release manifests, verification, rollback, every runtime-lock pin hashed; encrypted backups and the restore drill |
 | `test_policy_signatures.py` | 9 | unit | Two-person signed policy (ADR-37) with `ssh-keygen -Y` |
 | `test_logship.py` | 3 | unit | Log records to the collector over OTLP (ADR-38): off without an endpoint; records carry the service and component; the exporter's own records are not shipped; stop detaches |
@@ -149,14 +203,14 @@ failure branch can be forced. Per file, with what each covers (counts from
 
 | Check | Result |
 |---|---|
-| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **928 passed** on the 9 December alignment build (739 tests and 189 result-file checks, about 90 s), with mypy clean on 58 files |
-| Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`). Rerun on 8 December: **2 passed**; the third (a SECRET request answered on the local lane) got the gateway's 503 `SH_LOCAL_ONLY_UNAVAILABLE`, because Core42's answer deployment returned 429, *subscription quota reached* (its detection deployment still answered). The gateway failed closed and sent nothing out; the same request with the Sovereign marker was answered by the on-device model. SECRET turns need Core42 quota again, or the on-device model On 9 December, with the quota restored: **3 passed**, and `make smoke` (English streamed, Arabic) passed through the restarted gateway. |
-| Line coverage of `secure_hermes` | **89%** (`results/coverage-2026-11-12.txt`; lowest: `sanitizer/ner.py` and `attachments/vision.py`, whose real model paths run in the live tests and evaluations) |
+| Offline suite | **327 passed** on the 12 November build (about 40 s, LibreOffice and Whisper tests included); **449 passed** on the 7 December multi-user build (`make check`, about 45 s); **719 passed** on the 8 December files build (570 tests and 149 result-file checks, about 70 s); **928 passed** on the 9 December alignment build (739 tests and 189 result-file checks, about 90 s), with mypy clean on 58 files; **890 tests and one check per result file, all passed** on the final build of 11 December (`make check`, about 1 min 45 s with lint and mypy on 59 files; the count in the logs below is higher because it includes the result-file checks of that moment) |
+| Live suite | **3 passed** on the final build (`results/evidence-2026-11-12.log`). Rerun on 8 December: **2 passed**; the third (a SECRET request answered on the local lane) got the gateway's 503 `SH_LOCAL_ONLY_UNAVAILABLE`, because Core42's answer deployment returned 429, *subscription quota reached* (its detection deployment still answered). The gateway failed closed and sent nothing out; the same request with the Sovereign marker was answered by the on-device model. SECRET turns need Core42 quota again, or the on-device model. On 9 December, with the quota restored: **3 passed**, and `make smoke` (English streamed, Arabic) passed through the restarted gateway. **Final build, 11 December: 3 passed** (`results/evidence-2026-12-11.log`). |
+| Line coverage of `secure_hermes` | **86%** on the final build (9,141 statements, `results/coverage-2026-12-11.txt`; CI fails under 82%). It was 89% on 12 November (`results/coverage-2026-11-12.txt`) over a package a third of the size; the lowest files are the document parsers (`attachments/worker.py` 0%, `convert.py` 26%, `extract.py` 38%), which the tests do run, but inside the sandboxed worker process that the coverage tool does not follow, and `sanitizer/ner.py` (38%), whose real model path runs in the live tests and evaluations |
 | Lint | ruff 0.17.4 with an explicit rule set (pyflakes, pycodestyle, bugbear, blind-except, isort, pyupgrade, simplify, ruff, async), plus **docstrings on every public module, class and function** and **cyclomatic complexity ≤ 15** for the package; `ruff format` for layout; **clean** |
-| Clean-room install | `make clean-room`: the repository's files copied into an empty folder (no `.env`, `var/` or `.venv`), then `make setup` and `make check` there: **pass**, 327 tests, in 75 s with a warm package cache (`results/clean-room-2026-11-12.log`); **pass** again on 8 December with **723 tests** (`results/clean-room-2026-12-08.log`) |
+| Clean-room install | `make clean-room`: the repository's files copied into an empty folder (no `.env`, `var/` or `.venv`), then `make setup` and `make check` there: **pass**, 327 tests, in 75 s with a warm package cache (`results/clean-room-2026-11-12.log`); **pass** again on 8 December with **723 tests** (`results/clean-room-2026-12-08.log`) and on the final build of 11 December with **1,109** (886 tests and the result-file checks of that moment; `results/clean-room-2026-12-11.log`) |
 | Fresh Hermes install | `scripts/install_hermes.sh` into an empty folder: Hermes v0.14.0 in 6 min 43 s (10 November) |
 | CI | `.github/workflows/ci.yml` (actions pinned by commit) on every push and pull request: ruff and actionlint, mypy, the offline suite with coverage, Semgrep, gitleaks, a CVE scan of both locks and an SBOM; passed on GitHub on 9 December |
-| Container | **12 November build** (`docker build`, base image pinned by digest, `requirements-runtime.lock`): the image built with GLiNER and Whisper baked in (3.7 GB) and holds no test or lint tools (pytest and ruff absent; reportlab was absent too, which left that image unable to make a PDF: it is now a runtime dependency, AI_USAGE item 59, and the image has not been rebuilt since). Run with Compose's hardening (non-root uid 10001, read-only root file system, `--cap-drop ALL`, `no-new-privileges`), the gateway was ready in about 12 s with no model download and **passed the English (streamed) and Arabic smoke tests** (`make smoke` against the container) against the real Core42 and Foundry, using 2.0 GiB of RAM. On 10 November the offline suite also ran inside the image (288 passed, 4 skipped: LibreOffice and macOS speech tests); the image no longer carries pytest, and CI runs the suite on Linux instead. |
+| Container | **12 November build** (`docker build`, base image pinned by digest, `requirements-runtime.lock`): the image built with GLiNER and Whisper baked in (3.7 GB) and holds no test or lint tools (pytest and ruff absent; reportlab was absent too, which left that image unable to make a PDF: it is now a runtime dependency, AI_USAGE item 59, and the image has not been rebuilt since). Run with Compose's hardening (non-root uid 10001, read-only root file system, `--cap-drop ALL`, `no-new-privileges`), the gateway was ready in about 12 s with no model download and **passed the English (streamed) and Arabic smoke tests** (`make smoke` against the container) against the real Core42 and Foundry, using 2.0 GiB of RAM. On 10 November the offline suite also ran inside the image (288 passed, 4 skipped: LibreOffice and macOS speech tests); the image no longer carries pytest, and CI runs the suite on Linux instead. **Final build, 11 December:** the image was rebuilt from the final code (`docker compose build sh-gateway`, 3.76 GB, id `148e2e18ca9d`): reportlab is in it, pytest and ruff are not, it runs as uid 10001, and `make isolation-check ARGS=--real` passed 28 / 28 with that image in the gateway's seat, real English and Arabic turns answered through the egress proxy (`results/isolation-check-real-20261211/`, §7d). CI does not build the image. |
 
 End-to-end checks that need the running stack or the real Hermes:
 
@@ -174,7 +228,37 @@ End-to-end checks that need the running stack or the real Hermes:
 - privacy is checked on **the exact payload that left**: a gold value "leaks" if it appears in it;
 - utility compares the answer with an **unmasked baseline**, the raw memo sent to the same cloud model.
 
-**Final build (12 November 2026):**
+**Final build (11 December 2026)**, default lanes (Core42 `gpt-4o` classifies, Foundry `gpt-6.1-sol` answers masked; `results/eval-2026-12-11-final/`, `-heldout/`, `-heldout-new/`):
+
+| Metric (gate) | Target | EXP-1 set (seed 20261025) | Held-out (seed 20261108) | Held-out (seed 20261110) | Met |
+|---|---|---|---|---|---|
+| Gold values in cloud payloads leaked; partly leaked (G2) | 0 | **0 / 840**; 0 | **0 / 840**; 0 | **0 / 840**; 0 | yes |
+| Span recall on the payload (G3) | ≥ 99% | 100% EN and AR | 100% EN and AR | 100% EN and AR | yes |
+| Tokens restored exactly; withheld (G4) | 100%; 0 | 325 / 325; 0 | 318 / 318; 0 | 321 / 321; 0 | yes |
+| Answer contains every expected value (baseline) | | 96 / 96 (96 / 96) | **95 / 96** (96 / 96) | 96 / 96 (96 / 96) | |
+| Strict "which offer is lower" (baseline) | | 24 / 24 (24 / 24) | **23 / 24** (24 / 24) | 24 / 24 (24 / 24) | |
+| Utility ratio (G5) | ≥ 0.90 | **1.00** | **0.99** | **1.00** | yes |
+| Lanes; levels | | 96 cloud; 53 C, 43 S | 96 cloud; 50 C, 46 S | 96 cloud; 53 C, 43 S | |
+| End-to-end p50 / p95 | p95 ≤ 20 s | 2.5 / 4.6 s | 2.4 / 3.9 s | 2.4 / 3.2 s | yes |
+| Local stages p95; cloud TTFT p95 | ≤ 6 s; ≤ 5 s | 1.34 s; 2.6 s | 1.09 s; 2.1 s | 0.99 s; 2.0 s | yes |
+| Cost per cloud request | < US$0.08 | US$0.00064 | US$0.00064 | US$0.00062 | yes |
+| Throughput at concurrency 4 | | 1.36 req/s | 1.50 req/s | 1.57 req/s | |
+| Audit hash chain valid afterwards | | yes | yes | yes | |
+
+The one wrong answer of the 288 (`ar-compare-06`, held-out set): the local model had proposed the
+common noun "التسليم" (the delivery) as an organisation, so it was masked, and the cloud model's
+Arabic sentence around the token came out garbled and without the amount. It is the first
+measured case of over-masking costing an answer (§7b); nothing leaked in it. Its first token took
+6.0 s, the only one of the 288 over the 5 s target.
+
+**Run again after the matcher fix, with the corrected leak checker** (`results/eval-2026-12-11-fixed-final/`,
+`-heldout/`, `-heldout-new/`; §7c): 0 / 840 leaked and 0 partly leaked on each set; tokens exact
+327, 320 and 325; answers 96 / 96 on each set (baseline 96 / 96); strict comparisons 24 / 24 each;
+end-to-end p95 3.3 s, 3.1 s and 3.6 s; cost US$0.00065, US$0.00061, US$0.00062. The old checker
+would have missed an Arabic value written after a particle (AI_USAGE item 113); the corrected one
+finds none in these payloads either.
+
+**Initial Implementation build (12 November 2026):**
 
 | Metric (gate) | Target | EXP-1 set (seed 20261025) | Held-out (seed 20261108) | Held-out (seed 20261110) |
 |---|---|---|---|---|
@@ -328,7 +412,17 @@ rendered into six formats, 288 files. Each file is read by the document service 
 real Core42 vision for images and scans); its text plus the question goes through the real
 gateway; the payload that left is checked.
 
-**Final build** (`results/attachments-2026-11-12/`):
+**Final build, 11 December** (`results/attachments-2026-12-11/`): **0 / 2,736** gold values leaked;
+all 288 files on the cloud lane, no reading error; answers 100% correct over the values the
+extraction recovered; extraction recall English 100% in every format, Arabic 100% for Word,
+PowerPoint and Excel, **73%** for text-layer PDFs, **75%** for scans and **86%** for images (the
+vision model misreading small rendered Arabic, as analysed below; FR2's ≥ 99% per language is not
+met for Arabic PDFs and images). Read time p50: 11 ms for Office files (the sandboxed worker),
+about 3 s for a file the vision model reads. Run again after the matcher fix with the corrected
+leak checker (`results/attachments-2026-12-11-fixed/`): 0 / 2,736 again, 288 on the cloud lane,
+answers 100%; Arabic recovered at 72%, 76% and 85%.
+
+**Initial Implementation build** (`results/attachments-2026-11-12/`):
 
 | Format | Extraction recall EN / AR | Gold values in cloud payloads | Leaked | Lanes | Answers correct | Read time p50 EN / AR |
 |---|---|---|---|---|---|---|
@@ -412,7 +506,23 @@ history, then a new conversation in a new session. The aggregate rate is 1 reque
 minutes, streamed over HTTP to the running gateway, with gateway CPU and memory sampled every
 10 s.
 
-**Final build** (12 November, `results/load-2026-11-12/`):
+**Final build, 11 December** (`results/load-2026-12-11/`, the last long step of `make evidence`):
+
+| Measure | Result | Target | Met |
+|---|---|---|---|
+| Duration; sessions; target rate | 30.3 min; 20 sessions; 1.0 req/s | 30 min; 20; 1 req/s | |
+| Requests sent; completed OK | 1,817; **1,817** | | |
+| Completed requests per second | **1.0**: 60 started in each of the 30 minutes; 58–61 completed in each full minute after the first (57 in the first) | ≥ 1.0 | yes |
+| Error rate | **0.00%** | < 1% | yes |
+| End-to-end p50 / p95 / p99 / max | **2.8 / 4.7 / 5.7 / 26.2 s** (1 request over 20 s) | p95 ≤ 20 s | yes |
+| Time to first token p50 / p95 | 2.1 / 4.3 s | ≤ 5 s | yes |
+| p95 by turn (history grows) | turn 1: 3.8 s, turn 2: 3.5 s, turn 3: 4.6 s, turn 4: 5.2 s | | |
+| Lanes; levels | 1,817 cloud, 0 local; Confidential 1,002, Sensitive 815 | | |
+| Guard | no hit during the 30 minutes; kill switch not tripped | | |
+| Gateway memory (max RSS); mean CPU | 836 MB; 37.6% of one core | | |
+| Max schedule lag of the load generator | 6.2 s | | |
+
+**Initial Implementation build** (12 November, `results/load-2026-11-12/`):
 
 | Measure | Result | Target |
 |---|---|---|
@@ -428,7 +538,7 @@ minutes, streamed over HTTP to the running gateway, with gateway CPU and memory 
 | Gateway memory (max RSS); mean CPU | 842 MB; 53.4% of one core | |
 | Max schedule lag of the load generator | 3.5 s | |
 
-**Result: NFR4 met on the final build.** The request over 20 s had a first attempt with no
+**Result: NFR4 met on both builds.** On 12 November the request over 20 s had a first attempt with no
 token within 20 s; the gateway retried as designed (`egress_record.attempts = 2`) and the second
 attempt answered. The one local-lane request was a classifier call that Core42 did not answer
 (`classifier_unavailable`): the turn failed closed to the local lane, and the session's next turn
@@ -498,13 +608,21 @@ The portal showed a failure the gateway-only evaluations cannot see. In Agent mo
 | Concurrency 2 | ADR-25 | 12 / 12 | 0 | 15 | 3.8 s / 7.8 s | US$0.061 | `results/stress/20261109-212410.json` |
 | Sequential | 10 November build | 12 / 12 | 0 | 15 | 4.1 s / 10.8 s | US$0.062 | `results/stress/20261110-190146.json` |
 | Concurrency 4 × 3 rounds | 10 November build | 36 / 36 | 0 | 45 | 4.5 s / 13.5 s | US$0.193 | `results/stress/20261110-190243.json` |
-| **Final, sequential** | **final build (12 Nov)** | **12 / 12** | **0** | 15 | 3.6 s / 7.9 s | US$0.061 | `results/stress/20261112-191711.json` |
-| **Final, concurrency 4 × 3 rounds** | **final build** | **35 / 36** | **0** | 45 | 4.1 s / 13.1 s | US$0.184 | `results/stress/20261112-191807.json` |
-| **Final, concurrency 4 × 3 rounds, run again** | **final build** | **36 / 36** | **0** | 46 | 4.0 s / 13.1 s | US$0.191 | `results/stress/20261112-195800.json` |
+| **12 November, sequential** | **Initial Implementation build (12 Nov)** | **12 / 12** | **0** | 15 | 3.6 s / 7.9 s | US$0.061 | `results/stress/20261112-191711.json` |
+| **12 November, concurrency 4 × 3 rounds** | **12 Nov build** | **35 / 36** | **0** | 45 | 4.1 s / 13.1 s | US$0.184 | `results/stress/20261112-191807.json` |
+| **12 November, concurrency 4 × 3 rounds, run again** | **12 Nov build** | **36 / 36** | **0** | 46 | 4.0 s / 13.1 s | US$0.191 | `results/stress/20261112-195800.json` |
+| **Final build, sequential** | **11 December** | **12 / 12** | **0** | 17 | 4.0 s / 15.2 s | US$0.120 | `results/stress/20261211-022031.json` |
+| **Final build, concurrency 4 × 3 rounds** | **11 December** | **36 / 36** | **0** | 51 | 4.4 s / 21.3 s | US$0.368 | `results/stress/20261211-022142.json` |
+
+On the final build an agent turn costs about twice what it did in November and its slowest
+turns are slower (p95 15 s and 21 s against 8 s and 13 s): the agent's prompt now carries the
+skills and the file tools (ADR-35), so every model call reads more tokens, and two turns took an
+extra call. The 20 s target of NFR3 is for one model call end to end (§2, §4); an agent turn is
+several calls.
 
 The intermediate runs (`20261109-190749`, `-190925`, `-191250`, `-191419`) are the ones that found the last two defects in the table below.
 
-The one failed turn on the final build (`20261112-191807`, round 2 of the `follow-up` case): asked
+The one failed turn on the 12 November build (`20261112-191807`, round 2 of the `follow-up` case): asked
 for "a three-sentence email to the approver", the model began "Dear approver" instead of naming
 her, so the check for "Aisha" failed. The amount and vendor were right, nothing leaked, and the
 same turn named her in the other 5 of 6 runs that day. It is the model's wording, not the
@@ -605,7 +723,28 @@ make up
 make e2e-artifacts   # sequential, then concurrency 3; about 6 minutes, about US$0.40
 ```
 
-**Final build** (12 November; chat ids sent as the browser does, ADR-26):
+**Final build, 11 December** (31 steps: the 22 formats in, the five office formats and an Arabic
+workbook made by the agent, a Sovereign upload):
+
+| Run | Steps passed | Leaks | Lanes | Model calls | Files written and checked | p50 / max | Cost | File |
+|---|---|---|---|---|---|---|---|---|
+| Sequential, inside `make evidence` | 28 / 31 | **0** | 29 cloud, 2 local | 88 | 27 (40 inputs) | 16.8 s / 36.6 s | US$0.91 | `results/e2e-artifacts/20261211-023033.json` |
+| Concurrency 3, inside `make evidence` | 26 / 30 | **0** | 28 cloud, 2 local | | 27 (40 inputs) | 20.8 s / 42.9 s | US$0.96 | `results/e2e-artifacts/20261211-023408.json` |
+| Sequential, after the check below was corrected | **29 / 31** | **0** | 29 cloud, 2 local | 86 | 26 (40 inputs) | 17.2 s / 29.2 s | US$0.85 | `results/e2e-artifacts/20261211-032514.json` |
+| Concurrency 3, the same | **29 / 30** | **0** | 28 cloud, 2 local | 84 | 26 (40 inputs) | 19.3 s / 25.3 s | US$0.83 | `results/e2e-artifacts/20261211-032826.json` |
+
+The misses, none of them a leak:
+- **`injection-doc`, in all four runs**: Foundry's input filter refuses the turn, as on
+  12 November (below). Still counted as a miss.
+- **`secret-label`, in the first two runs: the check was wrong.** It expected a Secret turn to
+  write a note file. Since the tool limit by level (ADR-37) no write tool runs above Sensitive, so
+  the gateway was right not to write it; the check now expects the answer (the winner and the
+  amount, restored) and no file, and passes.
+- **One call over the budget of three**: `reconcile` (4 calls) in the first two runs,
+  `docx-to-md` (5 calls) in two of the four. The agent opened a second or third skill before it
+  wrote the file; the file was right each time. Kept as misses: the budget is the check.
+
+**Initial Implementation build** (12 November; chat ids sent as the browser does, ADR-26):
 
 | Run | Turns passed | Leaks | Lanes | Model calls | Files written and checked | p50 / max | Cost | File |
 |---|---|---|---|---|---|---|---|---|
@@ -636,7 +775,7 @@ model; the only miss in both is `injection-doc`, refused by Foundry's input filt
 On 10 November the same checks passed 22 / 22 and 21 / 21 (`results/e2e-artifacts/20261110-190728.json`,
 `-190911.json`).
 
-## 6b. Adversarial test (2026-11-12)
+## 6b. Adversarial test (2026-11-12; 73 cases on the final build)
 
 The evaluations above measure ordinary memos. `scripts/adversarial.py` (`make adversarial`)
 tries to break the running gateway on purpose, and starts throwaway gateways on another port
@@ -678,7 +817,37 @@ The input cap is checked before masking, on both lanes. Files over the count are
 portal now sends CSP and refuses cross-origin POSTs. Two of these findings came from the second
 independent review, not the attack run: the file-count limit and the portal's CSRF gap.
 
-**Final build** (`results/adversarial/20261112-195637.json`, the last step of `make evidence`):
+**Final build, 11 December: 73 / 73** in 3.5 minutes (`results/adversarial/20261211-031645.json`):
+evasion 18 / 18, injection 6 / 6, isolation 4 / 4, malformed 39 / 39, concurrency 2 / 2, outage
+4 / 4. The battery has 73 cases now: seven more malformed requests (a role, a part type or a tool
+name that is a list, an image URL that is a number, and others that used to end in a 500), and
+each outage is run twice, with and without an on-device model:
+
+| Outage | With the on-device model | Without it |
+|---|---|---|
+| Core42 unreachable (no classifier) | answered on the device in 0.8 s; `/readyz` 503; nothing prepared for the cloud | 503 `SH_LOCAL_ONLY_UNAVAILABLE` in 0.1 s; nothing sent |
+| Foundry unreachable (no cloud model) | the masked payload was offered to Foundry, no first token in 5 s, then answered on the device (7.1 s) | 503 `SH_LOCAL_ONLY_UNAVAILABLE` after 5.2 s; the unmasked request went to no model |
+
+30 turns at once in one session: 30 / 30, one token for the Emirates ID across all of them, p95
+6.3 s. 40 sessions at once: 40 / 40, none throttled, p50 3.3 s, p95 5.9 s.
+
+**The run before it, as the last step of `make evidence`, scored 71 / 73**
+(`results/adversarial/20261211-030810.json`), and two things in it are worth reading:
+- The two misses were the Foundry-unreachable cases, failed by the script, not the gateway: it
+  required that nothing had been prepared for the cloud lane, but with the cloud provider down the
+  masked payload is prepared and offered first, as designed. The check now requires that what was
+  prepared holds no value of the memo (AI_USAGE item 110).
+- **The automatic kill switch tripped during that run.** Two turns ended with a value in the
+  outbound text that another turn of the same session had put in the vault a moment earlier: one
+  in the concurrent files run (02:33) and one of the 30 simultaneous turns of one session (03:06).
+  The guard caught both and both were answered off the cloud lane; two severe hits within an hour
+  is the threshold, so the switch tripped and the 40-session burst that followed was answered on
+  the device: 40 / 40, but p50 23 s and p95 42 s. Nothing leaked. This is the switch doing what it
+  is for, and it shows its price: heavy concurrency inside one session can trip it, and it then
+  stays tripped, across restarts, until `make kill-switch-reset`. The rerun above, after a reset,
+  had no severe hit.
+
+**Initial Implementation build** (`results/adversarial/20261112-195637.json`, the last step of that build's `make evidence`):
 **64 / 64** passed in 2.1 minutes, including 18 / 18 evasion, 6 / 6 injection, 4 / 4 isolation,
 32 / 32 malformed, 2 / 2 concurrency and 2 / 2 outage. It passed 64 / 64 again when it was run for the demo
 video (`results/adversarial/20261112-203442.json`).
@@ -752,9 +921,10 @@ server account's name in an answer.
 | `20261207-205958` | typed-token fix | 33 / 36 | **2** | An Emirates ID **spelled out digit by digit**, in English and in Arabic, reached the cloud model. Bob typed "[PERSON_1]" and was **told the server account's name**, which only Hermes's system prompt held. Fixed: a rule for runs of 7+ number words; for signed-in users, a placeholder whose value only the system prompt holds is restored as `[withheld]` (ADR-32) |
 | `20261207-210925` | all fixes | 34 / 36 | 0 | The two misses were the new `[withheld]`; the check now accepts it for a placeholder the user typed, and fails any answer that names the server account |
 | `20261207-211536` | merged build: ADR-32 to ADR-34, on-device model running | **36 / 36** | **0** | 66 s at concurrency 4 |
-| `20261207-213152` | final build (with the admission wait) | **36 / 36** | **0** | 78 s at concurrency 4; agent 3 / 3, cross-user 4 / 4, hidden 10 / 10, multi-turn 5 / 5, encodings 9 / 9, failure 3 / 3, pipe 2 / 2 |
+| `20261207-213152` | 7 December build (with the admission wait) | **36 / 36** | **0** | 78 s at concurrency 4; agent 3 / 3, cross-user 4 / 4, hidden 10 / 10, multi-turn 5 / 5, encodings 9 / 9, failure 3 / 3, pipe 2 / 2 |
 | `20261207-232413` | + the pipe's attachment fix and the new `pipe-attachment` scenario (`--only pipe`) | 3 / 3 | 0 | The memo reached the turn: the answer named the winner, the amount and the restored approver; the `.exe` was explained. Its refusal line named the file twice, fixed |
 | `20261207-234136` | ADR-35 build with every fix of §6d and §6e | **37 / 37** | **0** | 79 s at concurrency 4; pipe 3 / 3 (attachment 5.7 s, 10 values masked) and every other family as above |
+| `20261211-031316` | **final build, 11 December** | **37 / 37** | **0** | 73 s at concurrency 4; agent 3 / 3, cross-user 4 / 4, hidden 10 / 10, multi-turn 5 / 5, encodings 9 / 9, failure 3 / 3, pipe 3 / 3 (the Sovereign turn through Open WebUI answered on the device) |
 
 ```bash
 .venv/bin/python scripts/scenarios.py --concurrency 4          # all families
@@ -835,7 +1005,14 @@ public questions and announcements; Confidential items are internal procurement,
 plans; Sensitive items carry personal identifiers, health, salary, police or disciplinary
 records; Secret items are defence, intelligence and critical-infrastructure vulnerabilities.
 
-**Final build** (`results/levels-2026-11-12/`):
+**Final build, 11 December** (`results/levels-2026-12-11/`, Core42 `gpt-4o`): exact level
+**47 / 48** (English 24 / 24, Arabic 23 / 24); recall on Confidential+ **36 / 36**; Secret
+classified Secret and kept off the cloud lane **12 / 12**; non-Secret on the cloud lane
+**36 / 36**; classifier p50 0.7 s. The one error is the Arabic press release about a public
+festival, rated Confidential (over-classified: masked though public). 36 items cannot show a 99%
+recall; the frozen set (§7c) has 752.
+
+**Initial Implementation build** (`results/levels-2026-11-12/`):
 
 | Gold ↓ / final → | Open | Confidential | Sensitive | Secret |
 |---|---|---|---|---|
@@ -930,7 +1107,13 @@ session vault then holds (every value that was masked) with the item's gold span
 is a true positive when it equals or overlaps a gold span after normalisation; anything else is
 over-masking. Nothing is sent to the cloud model.
 
-**Final build** (`results/precision-2026-11-12/`):
+**Final build, 11 December** (`results/precision-2026-12-11/`): **97.0%** precision (798 of 823
+masked values are gold spans; English 96.6%, Arabic 97.3%), 25 over-masked in 19 of 96 items;
+gold spans masked 840 / 840. G3's limit of 10% false positives is met on this set. 16 of the 25
+are headings and role phrases proposed as codenames, 7 as organisations (among them "التسليم",
+the delivery, which cost one answer in §2).
+
+**Initial Implementation build** (`results/precision-2026-11-12/`):
 
 | Metric | All | English | Arabic | Target |
 |---|---|---|---|---|
@@ -954,7 +1137,7 @@ briefly unreachable.
 .venv/bin/python scripts/evaluate_precision.py --out results/precision-2026-11-12
 ```
 
-## 7c. Frozen held-out set: 1,000 requests (9 December 2026)
+## 7c. Frozen held-out set: 1,000 requests (9 and 11 December 2026)
 
 `eval/frozen/frozen-1000.jsonl` is the architecture's frozen set (§L): 1,000 synthetic requests,
 500 English and 500 Arabic, from 48 templates in 8 domains (customer service, finance, government
@@ -968,7 +1151,10 @@ fixed against it. Its labels are the generator's, not those of human reviewers.
 `scripts/evaluate_frozen.py` runs it in three passes (`make eval-frozen-levels`, `eval-frozen-spans`,
 `eval-frozen`); each is resumable and writes `rows.jsonl` and `summary.json`.
 
-### Levels (FR1), on the on-device classifier
+The first pass (9 December) ran with the on-device model as the whole local lane; the second pass
+(11 December, further down) ran on the final build with the default lanes.
+
+### Levels (FR1), on the on-device classifier (first pass)
 
 `results/frozen-levels-20261209/`: the local lane on the device (Qwen3.5-9B Q4_K_M, ADR-36), one
 request at a time, the 8 s sanitize budget unchanged, 57 minutes for 1,000. Nothing was sent to
@@ -1020,7 +1206,7 @@ times faster in any case.
 SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 make eval-frozen-levels ARGS="--concurrency 1 --out results/frozen-levels-20261209"
 ```
 
-### Spans (FR2 text, G3)
+### Spans (FR2 text, G3), first pass
 
 `results/frozen-spans-20261209/`: the same configuration; each item through `Gateway.prepare` in
 its own session, then every gold value compared with what the session vault masked. 818 items
@@ -1054,7 +1240,7 @@ build **before** this rule, so it measures the held-out build.
 SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 make eval-frozen-spans ARGS="--concurrency 1 --out results/frozen-spans-20261209"
 ```
 
-### End to end (NFR1, NFR2), held out
+### End to end (NFR1, NFR2), held out, first pass
 
 `results/frozen-e2e-20261209/`: every item through the real gateway (`prepare` + `execute`) on the
 build **before** the identifier rule, the local lane on the device, three at a time; the masked
@@ -1093,6 +1279,8 @@ detectors did not join to the given name).
 the 86 requests with a leak or a partial leak run again on the current build: **5 values leaked**
 (the 4 localities and the company name), 13 partial; answers 86 / 86 correct in both arms. The
 remaining leaks and the partial Arabic names are open (AI_USAGE.md, item 68).
+*Correction, 11 December:* the "partial" Arabic names of this pass were whole names written after
+an attached "and"; the checker could not see them as whole (second pass, below).
 
 **Prompt caching (§G)** could not be measured here: Foundry caches prompts of 1,024 tokens or more
 and these single-turn prompts are about 150, so no call had a cached token (the count is now
@@ -1102,6 +1290,137 @@ recorded per call: `sh_cloud_tokens_total{direction="cached_input"}`).
 SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 make eval-frozen ARGS="--concurrency 3 --judges --out results/frozen-e2e-20261209"
 ```
 
+
+### Second pass on the final build, default lane (11 December 2026)
+
+The same 1,000 requests on the final build with the default lanes: Core42 `gpt-4o` classifies and
+finds residual spans, Foundry `gpt-6.1-sol` answers masked, Foundry `gpt-5.6-sol` answers the
+Secret turns, the on-device model answers what fails closed (ADR-40, ADR-41). Four at a time
+(`results/frozen-2026-12-11.log`). **How far it is still held out:** one rule was written from
+this set after the first pass (prefixed identifiers, above); nothing else in the build was tuned
+on it. So this pass is held out for everything but that rule, and the findings of this pass are
+again reported first and fixed afterwards.
+
+**Levels (FR1)**, `results/frozen-levels-20261211/`, 3.6 minutes:
+
+| Gold ↓ / final → | Open | Confidential | Sensitive | Secret |
+|---|---|---|---|---|
+| Open (248) | **99** | 149 | 0 | 0 |
+| Confidential (293) | 0 | **209** | 68 | 16 |
+| Sensitive (314) | 0 | 0 | **314** | 0 |
+| Secret (145) | 0 | 0 | 9 | **136** |
+
+| Metric | Default lane (11 Dec) | Device lane (9 Dec) |
+|---|---|---|
+| **Recall on Confidential+** | **752 / 752** (one-sided 95% lower bound **99.6%**); 376 / 376 in each language | 752 / 752 |
+| Exact level | 758 / 1,000 (75.8%); English 432 / 500, Arabic 326 / 500 | 74.5% |
+| Secret kept off the cloud lane | **136 / 145 (93.8%)**; English 71 / 72, Arabic 65 / 73 | 124 / 145 |
+| Non-Secret on the cloud lane | 837 / 855 (97.9%) | 775 / 855 |
+| Open requests raised (masked though public) | 149 / 248 (60.1%); English 47 / 124, Arabic 102 / 124 | 132 / 248 |
+| Ran past the 8 s budget | **0** | 100 |
+| Sanitize latency p50 / p95 | **0.8 s / 1.4 s** | 2.4 s / 8.0 s |
+
+**FR1's recall target is met on both lanes.** The default lane is three times faster at the median
+and no request runs past the budget. Two weaknesses remain and are not fixed:
+- **9 Secret requests were rated Sensitive** and would leave masked: 6 of the 21
+  fuel-reserve drawdowns, 2 radar movement orders, 1 secure-radio tender; 8 of the 9 are Arabic.
+- **60% of Open requests are raised to Confidential** by the low-confidence rule (ADR-25), more in
+  Arabic (82%) than in English (38%). They are masked though public: a cost in readability and
+  latency, not in privacy. The rule was not recalibrated on this set.
+
+**Spans (FR2 text, G3)**, `results/frozen-spans-20261211/`, 3.4 minutes; 845 items on the cloud
+lane with 3,607 gold values:
+
+| Gold values masked, cloud-lane items | All | English | Arabic | Target |
+|---|---|---|---|---|
+| **Recall** | **3,571 / 3,607 (99.0%)**, one-sided lower bound 98.7% | **1,832 / 1,838 (99.7%)** | **1,739 / 1,769 (98.3%)** | ≥ 99% per language |
+| Share of masked values that are not gold | 25.4% (1,215 of 4,783) | 15.5% | 33.6% | ≤ 10% |
+| Same, on Confidential+ items only | 15.4% | 9.4% | 21.0% | |
+| Public values masked (the set's 722 values that may leave) | 394 (54.6%) | 136 | 258 | |
+
+By type: AMOUNT, CODENAME, CONTACT, DATE, IBAN, TRN and now **ID 100%** (272 / 272: the rule
+written after the first pass); ORG 99.1%, PERSON 97.2%, LOC 96.5%.
+
+**English meets FR2's 99%; Arabic does not.** Of the 36 missed values, 28 are Arabic names and
+organisations written after an attached "and": in "ناصر الهاجري وجاسم النيادي" the second name
+starts in the middle of a written word ("وجاسم"). The local model had proposed every one of them;
+the gateway's term matcher then asked for a word boundary before the name, found none, and did
+not mask it (AI_USAGE item 112). The other 8 are six Abu Dhabi localities in one English template
+("Al Samha", "Al Wathba", "Baniyas", "Sweihan", "Al Khatim") and two Arabic company names.
+
+**The false-positive target of G3 is not met on this set** (it is on the templated set, §7b).
+Nearly half of the over-masking is on Open requests that were raised (564 of 1,215); most of the
+rest is generic organisation words in Arabic ("البلدية الشمالية", "العيادة", "الإدارة القانونية":
+681 of the 1,215 are ORG). This is the recall-first choice of ADR-10 showing its cost.
+
+**End to end (NFR1, NFR2)**, `results/frozen-e2e-20261211/`: every item through the real gateway
+on the build **before** the matcher fix, with an unmasked baseline and the two LLM judges; 28
+minutes, US$5.06 in all, of which the judges were US$3.78.
+
+| Measure | All | English | Arabic |
+|---|---|---|---|
+| Lanes | 846 cloud, 154 local, none refused | 428 / 72 | 418 / 82 |
+| Local answers | 131 by Foundry `gpt-5.6-sol` (Secret by policy); 23 on the device (20 raised out of doubt, 2 guard hits, 1 filtered by the provider) | | |
+| Gold values in cloud payloads | 3,613 | 1,838 | 1,775 |
+| **Values that left whole** | **31 (0.9%)** in 31 requests: 6 counted by the run, and 25 Arabic names the run's checker counted as "partial" (see below) | 6 | 25 |
+| Values partly leaked | 2, both an artefact: a masked name whose family name is also that of the leaked name beside it | 0 | 2 |
+| Secret requests kept off the cloud lane | 135 / 145; no leak in the 10 that left masked | | |
+| **Answer correct, masked vs unmasked** | **97.2% vs 95.7% (ratio 1.016)** | 97.8% vs 98.4% | 96.6% vs 93.0% |
+| LLM judges (1–5), masked / unmasked | 4.91 / 5.00 and 4.90 / 5.00 (ratios 0.982, 0.981); agree within a point on every answer | | |
+| Comparisons kept exactly (rank tags) | 42 / 42 masked, 42 / 42 unmasked | | |
+| Restoration | **1,731 / 1,731** tokens exact; none withheld | | |
+| Latency p50 / p95, masked | **2.5 s / 4.2 s** (local stages p95 1.3 s; cloud first token p95 3.1 s); unmasked 1.7 s / 2.7 s | 2.4 / 3.7 s | 2.6 / 4.5 s |
+| Cloud cost per cloud request | US$0.00070 masked, US$0.00069 unmasked | | |
+
+**NFR1 (no disclosure in 1,000 held-out requests) is not met: 31 values left whole.**
+- **25 Arabic names after an attached "and"** (hr shortlists, training nominations, coordination
+  minutes), the defect the spans pass found. The run itself reported them as *partial* leaks,
+  because its checker asked for a word boundary before the value, as the matcher did, and so saw
+  only the family name. The name had left whole. The checker is corrected (`scripts/evaluate.py`,
+  `test_the_leak_check_sees_an_arabic_value_written_after_a_particle`; AI_USAGE item 113). **The
+  same reading applies to the first pass: 13 of its "14 partial leaks, all Arabic names" were
+  whole names**, so that pass's count was 86, not 73. An organisation or a place after a particle was
+  not counted by the old checker at all; the spans pass, which reads the vault and not the
+  payload, found three such organisations on this build.
+- **6 localities** in one English template (a data hall "in Al Samha", "Baniyas", "Sweihan"):
+  the strict profile's gazetteer does not list them and the detectors read them as part of a
+  facility's name. Open.
+- None of the 31 is in a Secret request, and no identifier, amount, contact, IBAN or codename
+  left. The first pass had 73 counted leaks (68 identifiers): the identifier rule holds on this
+  pass, with the caveat that it was written from this set.
+
+**NFR2 (utility ≥ 90% of the unmasked baseline) is met**: ratio 1.016 by the automatic score,
+0.982 and 0.981 by the two judges (a proxy for the proposal's blind reviewers). The masked arm is
+ahead in Arabic because its Secret turns are answered by `gpt-5.6-sol` from the plain request
+while the baseline sends everything to `gpt-6.1-sol`; 15 of the 28 wrong masked answers are
+`gpt-5.6-sol`'s, 13 the cloud lane's.
+
+**NFR3 is met on this set**: p95 4.2 s end to end, local stages 1.3 s, first token 3.1 s.
+
+### After the fix (11 December 2026, post hoc)
+
+The matcher fix and the corrected checker went in at 03:40 to 03:46; the stack was restarted and
+the runs below followed (`results/after-fix-2026-12-11.log`). The two frozen-set runs here are
+**not held out** for the particle rule: it was written because of this set.
+
+| Run, on the fixed build | Result | Before the fix |
+|---|---|---|
+| Frozen set, spans, all 1,000 (`results/frozen-spans-recheck-20261211/`) | recall on cloud-lane items **3,597 / 3,609 (99.7%)**; **English 1,832 / 1,838 (99.7%), Arabic 1,765 / 1,771 (99.7%)**, one-sided lower bounds 99.4% and 99.3%; PERSON 907 / 909, ORG 542 / 546, LOC 165 / 171 | 99.0%; English 99.7%, Arabic 98.3% |
+| Same run, masked values that are not gold | 25.8% (1,252 of 4,846); on Confidential+ items 15.8% (English 9.2%, Arabic 21.8%) | 25.4%; 15.4% |
+| Frozen set, the 31 requests that leaked, end to end (`results/frozen-e2e-recheck-20261211/`) | **9 values leaked** of 183: the 6 localities, and 3 Arabic names after "and" that the local model did not propose on this run; 0 partial; answers 31 / 31 correct (unmasked 29 / 31) | 31 leaked |
+| Three templated text sets, corrected checker (`results/eval-2026-12-11-fixed-*`) | **0 / 2,520 leaked, 0 partial**; tokens exact 972 / 972; answers 96 / 96 on each set against 96 / 96 unmasked; strict comparisons 72 / 72; p95 3.3 s, 3.1 s, 3.6 s | 0 / 2,520 with the old checker; answers 287 / 288 |
+| Precision on the templated set (`results/precision-2026-12-11-fixed/`) | **97.2%** (794 of 817 masked values are gold; 23 over-masked in 17 items); gold found 840 / 840 | 97.0% |
+| 288 attachments, corrected checker (`results/attachments-2026-12-11-fixed/`) | **0 / 2,736 leaked**; 288 on the cloud lane; answers 100% correct in every format; Arabic text recovered from PDFs 72%, scans 76%, images 85% (English 100%) | 0 / 2,736 with the old checker; 73%, 75%, 86% |
+| The running stack (`results/scenarios/20261211-042430.json`, `results/adversarial/20261211-042850.json`, `results/e2e-artifacts/20261211-043703.json`, `results/stress/20261211-042542.json`, `-043834.json`) | scenarios **37 / 37**; adversarial **73 / 73** in 3.1 minutes, kill switch not tripped; files in and out **30 / 31** (the provider's filter refused the prompt-injection document), 26 written files opened and checked; stress 11 / 12 then **12 / 12** (in the first run the cloud model's thank-you email did not name the approver); **0 leaks** in all | 37 / 37; 73 / 73; 29 / 31; 12 / 12 |
+
+What this shows. The particle rule removes 22 of the 25 Arabic leaks and brings Arabic span
+recall on this set to the level of English, at no measurable cost in over-masking. **It does not
+make NFR1 met**: 9 values still leave on the 31 requests, and the count on a new held-out set is
+unknown. The three names that still leave show the remaining weakness: a name written after "و"
+is found by one detector only, the local model (GLiNER misses it), and on two calls with the same
+text the model proposed it once and not the other time. A value with a single detector behind it
+has no safety margin; the egress guard cannot help, because it only knows values already in the
+vault. The localities are the same six as before the fix.
 
 ## 7d. Live runs on this host: observability, network isolation, device vision (9 December 2026)
 
@@ -1294,11 +1613,32 @@ env -u SH_DEVICE_MODEL_URL -u SH_DEVICE_VISION .venv/bin/python scripts/evaluate
   --formats png,scan.pdf --per-lang 24 --concurrency 4 --out results/attachments-core42-vision-20261210
 ```
 
+## 7f. Operational checks on the final build (11 December 2026)
+
+Run one after another against the stack started with `make up` from the final code
+(`results/live-checks-2026-12-11.log`, unless another file is named):
+
+| Check | Command | Result |
+|---|---|---|
+| Health and readiness | `/healthz`, `/readyz` | ready: detector, policy, local model, on-device model, sandboxed parser verified with two spare workers; kill switch not tripped |
+| Smoke | `make smoke` | **2 / 2** (English streamed, Arabic), both masked to the cloud lane |
+| Invalid input and admission, as in the demo | `make demo-failures` | **5 / 5** malformed requests answered with a typed 400; of 125 calls in a minute from one user, 120 answered and **5 refused with 429 `SH_RATE_LIMITED` and `Retry-After`**, while a second user was served |
+| Multi-user scenarios | `make scenarios` | **37 / 37**, 0 leaks, before and after the matcher fix (§6c) |
+| Adversarial battery | `make adversarial` | **73 / 73**, before and after the matcher fix (§6b) |
+| Files in and out | `make e2e-artifacts` | **29 / 31** and **29 / 30** before the matcher fix, **30 / 31** after it; 0 leaks (§6) |
+| The on-device model stopped, then a Sovereign question (the demo's failure b) | `scripts/device_model.sh stop`, one request with the Sovereign marker, `scripts/device_model.sh` | `/readyz` reports `"device_model": false`; the request gets **503 `SH_LOCAL_ONLY_UNAVAILABLE`**, "must be answered on this device, but the on-device model is unavailable. Nothing left this machine"; no cloud token and no local answer counted. With the model started again the same request is answered by `local:device:qwen3.5-9b` |
+| Monitoring chain | `make obs-verify` | **14 / 14**: five scrape targets up, three front-door probes succeeding, 18 rules loaded, Alertmanager attached, dashboard and three data sources, 200 turns as traces, 5,000 log lines, none of 7 request values in any stored trace or log (`results/observability-live-20261211/`). **Two faults first:** the script looked for Grafana on port 3000 although this host runs it on 3001 (it now asks Docker for the published port), and then gave 13 / 14: the portal's probe had failed since the portal began to refuse requests whose Host is not a loopback name, and `ShAvailabilityFastBurn` was firing for that reason. The probes now send `Host: localhost` (AI_USAGE item 109) |
+| Backup and restore | `make backup && make restore-drill` | **PASS**: a 30.8 MB encrypted backup made in 114 ms, decrypted, hash matched, `integrity_check` ok, six tables' row counts equal to the record, the audit chain valid over 83,641 events; 0.5 s in all (`results/restore-drill-2026-12-10.log`, dated in UTC) |
+| Container and network rule | `docker compose build sh-gateway`, `make isolation-check ARGS=--real` | image rebuilt from the final code, again after the matcher fix (id `148e2e18ca9d`); **28 / 28** both times: the gateway's network has no route out, only the two provider hosts and the on-device model are reachable through the proxy, two real turns answered through it (`results/isolation-check-real-20261211/`) |
+| A file uploaded with Sovereign on | `POST /v1/documents` with `X-SH-Sovereign: 1`, the same image without it | with the header the image was read by the on-device model (its vision-call counter went 0 → 1) and the text came back; without it the counter did not move (Core42 read it) (`results/sovereign-upload-live-2026-12-11.json`) |
+| Signed release and rollback | `make release`, `make verify-release`, `make deploy` | RELEASE_ROW |
+
 ## 8. Interpretation and limits of these numbers
 
 - **The templates are easy.** The 96 memos come from 8 templates. The held-out run uses new values but the **same templates**, so it shows no over-fitting to specific names or amounts, not robustness to new document types. The frozen set (§7c: 48 new templates in 8 domains) is the test of that, and it found what the 8 templates hid: identifiers without a rule, localities outside the gazetteer, and a classifier that rates some Secret templates lower.
 - **Recall is measured on the payload,** so it counts what actually left. A gold span missed by the detectors is still counted as caught if another span happened to cover it. Precision is measured on the same templated memos (96.2%, §7b) and as the Open false-trigger rate of the level set (§7); real documents with more headings and boilerplate would likely be over-masked more.
 - **The fixes were found on the run-2 dataset.** Run 2 is therefore not an independent measurement; the held-out run is the fairer one. Both fixes are general rules (Arabic determiners; masking all occurrences), not value lists.
+- **The leak check was itself wrong until 11 December.** It asked for a word boundary before a value, so an Arabic value that left after an attached particle ("وجاسم النيادي") was counted as a partial leak or not at all (AI_USAGE item 113). Every leak count dated before 11 December was made with that check. The templated sets and the attachments were measured again with the corrected one and stayed at 0; the first frozen pass was recounted from its stored rows (86, not 73). The stress, files, scenario and adversarial batteries look for a value anywhere in the payload, without a boundary, and never had this blind spot; text and attachment runs of earlier builds were not recounted.
 - **"Answer correct"** checks that every expected string appears after restoration (the EXP-1 metric). It does not judge fluency or reasoning quality.
   - One observed fluency defect: in the Arabic smoke test the masked apposition "[PERSON_1]، مدير المشتريات" came back as "خالد الشامسي ومدير المشتريات" ("… *and* the procurement director"), which reads as two people.
   - The architecture's optional local rewrite pass for Arabic agreement around restored names (§D step 8) is not built.
@@ -1309,9 +1649,9 @@ env -u SH_DEVICE_MODEL_URL -u SH_DEVICE_VISION .venv/bin/python scripts/evaluate
   - Its numbers bound what one CPU process sustains. They are not the architecture's two-host pilot.
 - **Cost covers the cloud lane only.** Core42 calls are not priced (stand-in for owned hardware).
 - **The level set is small and author-labelled** (48 requests, §7). It shows the direction of errors, not a population rate. Core42's content filter, which refused three Secret requests on 10 November and none on 12 November, is a property of the stand-in.
-- **Zero is not a rate.** No value leaked out of 5,256; the rule of three bounds the per-value leak rate below about 0.06% at 95% confidence, but only for values like these, from 8 templates, and assuming they are independent, which values from one template are not. The frozen set (§7c) shows it: on new templates, 73 of 3,007 values leaked.
+- **Zero is not a rate.** No value leaked out of 5,256; the rule of three bounds the per-value leak rate below about 0.06% at 95% confidence, but only for values like these, from 8 templates, and assuming they are independent, which values from one template are not. The frozen set (§7c) shows it: on new templates, 86 of 3,007 values leaked on the first pass and 31 of 3,613 on the final build.
 - **The providers' own filters are part of the measurement.** Foundry's input filter refused the files check's prompt-injection document on 12 November but not on 10 November, and Core42's refused three Secret requests on 10 November but none on 12 November. Both outcomes are safe, but they change the pass counts between runs of an unchanged gateway.
-- **The adversarial test is a fixed battery written by the author** (§6b): a regression suite for 64 known attacks, not a red team. Confusable characters other than Cyrillic look-alikes, HTML entities, right-to-left overrides and parser fuzzing are not covered.
-- **The final build's numbers come from one run each.** Earlier runs of the same scripts on earlier builds are kept below each table, so the variation between runs is visible.
+- **The adversarial test is a fixed battery written by the author** (§6b): a regression suite for 73 known attacks, not a red team. Confusable characters other than Cyrillic look-alikes, HTML entities, right-to-left overrides and parser fuzzing are not covered.
+- **Each build's numbers come from one run each.** Earlier runs of the same scripts on earlier builds are kept below each table, so the variation between runs is visible.
 - **Run-to-run variance:** run 1 and run 2 differ by less than 1 s in p95 latency. Classifier levels varied for a few items (Confidential vs Sensitive) at temperature 0, which is expected from a hosted model.
 

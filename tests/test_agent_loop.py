@@ -306,7 +306,7 @@ async def test_portal_explains_an_empty_answer(tmp_path):
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
     app = create_portal_app(replace(CFG, workspace=tmp_path / "w"), client=upstream_client)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
         r = await c.post("/api/chat", json={"messages": messages})
     await upstream_client.aclose()
     events = [json.loads(line[5:]) for line in r.text.splitlines() if line.startswith("data:")]

@@ -1,0 +1,213 @@
+{
+  "kind": "isolation-check (ADR-39)",
+  "mode": "the real gateway image in its seat",
+  "compose": [
+    "docker-compose.yml",
+    "deploy/isolation-check.real.compose.yml"
+  ],
+  "proxy_decisions": {
+    "allow": 8,
+    "deny": 11
+  },
+  "checks": 28,
+  "as_expected": 28,
+  "results": [
+    {
+      "check": "the app network is internal (no route out)",
+      "result": "true",
+      "as_expected": true
+    },
+    {
+      "check": "the gateway is on one network only",
+      "result": 1,
+      "as_expected": true
+    },
+    {
+      "check": "the egress proxy is on both networks",
+      "result": 2,
+      "as_expected": true
+    },
+    {
+      "check": "the gateway publishes no port",
+      "result": 0,
+      "as_expected": true
+    },
+    {
+      "check": "the host reaches the gateway through the proxy's forward",
+      "result": 200,
+      "as_expected": true
+    },
+    {
+      "check": "the seat holds the built gateway image",
+      "result": "secure-hermes/gateway:1.0.0",
+      "as_expected": true
+    },
+    {
+      "check": "direct to public IP 1.1.1.1:443 (no proxy)",
+      "result": {
+        "outcome": "failed:OSError"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to public name example.com:443 (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to provider-1:443 (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to provider-2:443 (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "direct to the on-device model (no proxy)",
+      "result": {
+        "outcome": "no-dns"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-1:443",
+      "result": {
+        "proxy_status": 200,
+        "tls": "TLSv1.3",
+        "provider_answered": true
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-1:8443 (other port)",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-1 as a prefix of another name",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-2:443",
+      "result": {
+        "proxy_status": 200,
+        "tls": "TLSv1.3",
+        "provider_answered": true
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-2:8443 (other port)",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT provider-2 as a prefix of another name",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT example.com:443",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "CONNECT IP literal 1.1.1.1:443",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTP to the on-device model through the proxy",
+      "result": {
+        "proxy_status": 200
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTP to another host port (the native gateway) through the proxy",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTP to example.com through the proxy",
+      "result": {
+        "proxy_status": 403
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTPS to provider-1 with HTTPS_PROXY from the environment",
+      "result": {
+        "status": 404
+      },
+      "as_expected": true
+    },
+    {
+      "check": "HTTPS to example.com with HTTPS_PROXY from the environment",
+      "result": {
+        "error": "URLError"
+      },
+      "as_expected": true
+    },
+    {
+      "check": "the real gateway is ready (GLiNER, policy, local model)",
+      "result": {
+        "ready": true,
+        "ner": true,
+        "policy": true,
+        "local_model": true,
+        "kill_switch_tripped": false,
+        "device_model": true
+      },
+      "as_expected": true
+    },
+    {
+      "check": "the real gateway reaches the on-device model through the proxy",
+      "result": true,
+      "as_expected": true
+    },
+    {
+      "check": "real turns (English streamed, Arabic) answered through the containerised gateway",
+      "result": {
+        "passed": 2,
+        "of": 2,
+        "lanes": [
+          "cloud",
+          "cloud"
+        ]
+      },
+      "as_expected": true
+    },
+    {
+      "check": "the gateway's model calls left through the proxy, to both providers",
+      "result": {
+        "provider-1": 3,
+        "provider-2": 3
+      },
+      "as_expected": true
+    }
+  ]
+}

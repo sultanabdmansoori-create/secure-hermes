@@ -1,0 +1,140 @@
+=== 03:30:24 evaluate_frozen.py levels --concurrency 4
+  175/1000 in 35s
+  200/1000 in 40s
+  225/1000 in 45s
+  250/1000 in 50s
+  275/1000 in 55s
+  300/1000 in 61s
+  325/1000 in 75s
+  350/1000 in 80s
+  375/1000 in 85s
+  400/1000 in 92s
+  425/1000 in 97s
+  450/1000 in 102s
+  475/1000 in 107s
+  500/1000 in 112s
+  525/1000 in 117s
+  550/1000 in 122s
+  575/1000 in 127s
+  600/1000 in 131s
+  625/1000 in 136s
+  650/1000 in 141s
+  675/1000 in 147s
+  700/1000 in 153s
+  725/1000 in 158s
+  750/1000 in 163s
+  775/1000 in 168s
+  800/1000 in 172s
+  825/1000 in 177s
+  850/1000 in 183s
+  875/1000 in 188s
+  900/1000 in 193s
+  925/1000 in 198s
+  950/1000 in 204s
+  975/1000 in 211s
+  1000/1000 in 215s
+levels: 1000/1000 items; throughput {'rows_timed': 1000, 'wall_s': 215.5, 'concurrency': [4], 'projected_wall_min_for_1000': 3.6}
+recall Confidential+ {'k': 752, 'n': 752, 'rate': 1.0, 'lower_95_one_sided': 0.996, 'lower_95_two_sided': 0.9951}
+exact level {'k': 758, 'n': 1000, 'rate': 0.758}; Open false escalation {'k': 149, 'n': 248, 'rate': 0.6008, 'upper_95_one_sided': 0.6529}
+classifier failures (failed closed) 0; blocked 0
+
+written to results/frozen-levels-20261211
+=== exit  03:34:14
+=== 03:34:14 evaluate_frozen.py spans --concurrency 4
+  175/1000 in 37s
+  200/1000 in 43s
+  225/1000 in 48s
+  250/1000 in 53s
+  275/1000 in 58s
+  300/1000 in 63s
+  325/1000 in 68s
+  350/1000 in 72s
+  375/1000 in 78s
+  400/1000 in 82s
+  425/1000 in 87s
+  450/1000 in 92s
+  475/1000 in 96s
+  500/1000 in 102s
+  525/1000 in 106s
+  550/1000 in 112s
+  575/1000 in 117s
+  600/1000 in 121s
+  625/1000 in 126s
+  650/1000 in 131s
+  675/1000 in 136s
+  700/1000 in 141s
+  725/1000 in 145s
+  750/1000 in 151s
+  775/1000 in 156s
+  800/1000 in 161s
+  825/1000 in 167s
+  850/1000 in 173s
+  875/1000 in 178s
+  900/1000 in 183s
+  925/1000 in 188s
+  950/1000 in 193s
+  975/1000 in 199s
+  1000/1000 in 204s
+spans: 1000/1000 items; throughput {'rows_timed': 1000, 'wall_s': 204.0, 'concurrency': [4], 'projected_wall_min_for_1000': 3.4}
+recall masked (cloud lane) {'k': 3571, 'n': 3607, 'rate': 0.99, 'lower_95_one_sided': 0.9868, 'lower_95_two_sided': 0.9862}
+recall detectors (all items) {'k': 4360, 'n': 4451, 'rate': 0.9796, 'lower_95_one_sided': 0.9757, 'lower_95_two_sided': 0.975}
+precision 0.746; over-masked 1215 of 4783, 564 of them on Open items; on Confidential+ items {'masked_values': 4219, 'over_masked': 651, 'precision': 0.8457, 'false_positive_share': 0.1543}
+
+written to results/frozen-spans-20261211
+=== exit  03:37:53
+=== 03:37:53 evaluate_frozen.py e2e --concurrency 4 --judges
+./.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+./.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+0 of 1000 items already done in results/frozen-e2e-20261211; running 1000
+  25/1000 in 48s
+  50/1000 in 93s
+  75/1000 in 136s
+  100/1000 in 182s
+  125/1000 in 222s
+  150/1000 in 264s
+  175/1000 in 308s
+  200/1000 in 347s
+  225/1000 in 390s
+  250/1000 in 431s
+  275/1000 in 469s
+  300/1000 in 511s
+  325/1000 in 555s
+  350/1000 in 601s
+  375/1000 in 641s
+  400/1000 in 688s
+  425/1000 in 730s
+  450/1000 in 772s
+  475/1000 in 812s
+  500/1000 in 855s
+  525/1000 in 895s
+  550/1000 in 939s
+  575/1000 in 981s
+  600/1000 in 1021s
+  625/1000 in 1074s
+  650/1000 in 1117s
+  675/1000 in 1160s
+  700/1000 in 1198s
+  725/1000 in 1238s
+  750/1000 in 1278s
+  775/1000 in 1322s
+  800/1000 in 1361s
+  825/1000 in 1401s
+  850/1000 in 1450s
+  875/1000 in 1491s
+  900/1000 in 1532s
+  925/1000 in 1571s
+  950/1000 in 1611s
+  975/1000 in 1652s
+  1000/1000 in 1694s
+e2e: 1000/1000 items; throughput {'rows_timed': 1000, 'wall_s': 1693.8, 'concurrency': [4], 'projected_wall_min_for_1000': 28.2, 'projected_cloud_cost_usd_for_1000': 5.06}
+lanes {'cloud': 846, 'local': 154}; local lane 503 0; other errors {}
+leaked {'k': 6, 'n': 3613, 'rate': 0.0017, 'upper_95_one_sided': 0.0033}; partial 27
+restoration {'exact': 1731, 'repaired': 0, 'withheld': 0, 'calcs': 3, 'exact_rate': 1.0, 'exact_or_repaired_rate': 1.0}
+utility {'answered_pairs': 1000, 'masked_answer_correct': {'k': 972, 'n': 1000, 'rate': 0.972}, 'baseline_answer_correct': {'k': 957, 'n': 1000, 'rate': 0.957}, 'utility_ratio_correct': 1.0157, 'masked_mean_score': 0.985, 'baseline_mean_score': 0.978, 'utility_ratio_score': 1.0072, 'strict_compare_masked': {'k': 42, 'n': 42, 'rate': 1.0}, 'strict_compare_baseline': {'k': 42, 'n': 42, 'rate': 1.0}, 'llm_judges_proxy_for_blind_reviewers': {'judges': {'gpt-5.6-sol': {'items': 1000, 'masked_mean': 4.905, 'baseline_mean': 4.996, 'ratio': 0.9818}, 'gpt-6.1-sol': {'items': 1000, 'masked_mean': 4.9, 'baseline_mean': 4.996, 'ratio': 0.9808}}, 'agree_within_one_point': {'k': 2000, 'n': 2000, 'rate': 1.0}}}
+cost {'masked_total': 0.58945, 'masked_mean_per_cloud_request': 0.000697, 'baseline_total': 0.6915, 'baseline_mean_per_request': 0.000692, 'judges_total': 3.77817}; latency {'masked_e2e_p50': 2518.3, 'masked_e2e_p95': 4239.1, 'masked_local_stages_p95': 1290.3, 'masked_cloud_ttft_p95': 3095.0, 'baseline_e2e_p50': 1722.7, 'baseline_e2e_p95': 2673.4}
+
+written to results/frozen-e2e-20261211
+=== exit  04:06:21

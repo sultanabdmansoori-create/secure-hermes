@@ -1,5 +1,6 @@
 # The build gate (architecture §J, gate G1) on every push and pull request: lint (ruff, actionlint),
-# types (mypy), the offline suite with its property and contract tests, a CVE scan of both lock
+# types (mypy, no module exempt), a check that both Compose files parse, the offline suite with its
+# property and contract tests and a coverage floor, a CVE scan of both lock
 # files that fails on a critical vulnerability, a CycloneDX SBOM, Semgrep and gitleaks.
 # Offline means fakes stand in for Core42 and Azure Foundry (tests/conftest.py) and GLiNER is off,
 # so no keys, network models or GPU are needed. The live tests (`make test-live`) and the
@@ -33,7 +34,15 @@ jobs:
         run: make lint
       - name: Type check
         run: make typecheck
-      - name: Offline tests with coverage (unit, property and contract tests)
+      - name: Compose files are valid (the gateway behind its proxy; the observability stack)
+        env:
+          CORE42_ENDPOINT: https://core42.example
+          AZURE_FOUNDRY_ENDPOINT: https://foundry.example
+        run: |
+          touch .env  # docker-compose.yml reads it as the gateway's env_file
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.observability.yml config -q
+      - name: Offline tests with coverage, failing under the floor in pyproject.toml (unit, property and contract tests)
         env:
           SH_NER: "off"
         run: make coverage

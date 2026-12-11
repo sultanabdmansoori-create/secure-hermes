@@ -1,0 +1,45 @@
+{
+ "config": {
+  "sessions": 20,
+  "target_rate": 1.0,
+  "minutes": 30.0,
+  "followups": 3,
+  "url": "http://127.0.0.1:8787"
+ },
+ "wall_s": 1819.2,
+ "requests": 1817,
+ "completed_ok": 1817,
+ "completed_per_s": 0.999,
+ "error_rate": 0.0,
+ "errors": {},
+ "lanes": {
+  "cloud": 1817,
+  "local": 0
+ },
+ "levels": {
+  "OPEN": 0,
+  "CONFIDENTIAL": 1002,
+  "SENSITIVE": 815,
+  "SECRET": 0
+ },
+ "e2e_ms": {
+  "p50": 2781.9,
+  "p95": 4685.0,
+  "p99": 5746.7,
+  "max": 26185.0
+ },
+ "ttft_ms": {
+  "p50": 2064.7,
+  "p95": 4344.1
+ },
+ "e2e_p95_by_turn": {
+  "1": 3849.9,
+  "2": 3533.6,
+  "3": 4579.1,
+  "4": 5220.6
+ },
+ "max_schedule_lag_s": 6.19,
+ "min_completed_per_minute": 17,
+ "gateway_rss_mb_max": 835.5,
+ "gateway_cpu_pct_mean": 37.6
+}

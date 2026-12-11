@@ -56,7 +56,14 @@ def test_backup_is_encrypted_private_and_records_counts(live, paths):
     blob = path.read_bytes()
     assert b"sess-alpha" not in blob and b"SQLite format 3" not in blob and b"request.open" not in blob
     header = read_header(path)
-    assert header["counts"] == {"request": 3, "request_state": 6, "span_stat": 0, "egress_record": 1, "audit_event": 10}
+    assert header["counts"] == {
+        "request": 3,
+        "request_state": 6,
+        "span_stat": 0,
+        "egress_record": 1,
+        "audit_event": 10,
+        "answer_review": 0,  # every table of the audit database is counted, so a restore checks them all
+    }
     assert header["source"] == "dev.db" and header["audit_head"]["event_id"] == 10
 
 

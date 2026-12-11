@@ -5,9 +5,9 @@ const I18N = {
     placeholder: "What should I research or create?",
     hintAgent: "Agent reads your files and builds deliverables. Sensitive values are masked before any cloud model sees them.",
     hintChat: "Chat answers everyday questions directly. Sensitive values are masked before any cloud model sees them.",
-    hintSov: "Sovereign is on: the local lane answers (Core42, standing in for an on-prem model); nothing goes to the cloud model.",
+    hintSov: "Sovereign is on, but no model runs on this device: the turn is refused unless the local lane has its own answer model. Nothing goes to the cloud lane.",
     hintSovDevice: "Sovereign is on: the model on this device answers; nothing leaves this machine.",
-    sovTitle: "Answer with the local lane only (Core42, the stand-in for an on-prem model): nothing goes to the cloud model",
+    sovTitle: "Sovereign: answer on this device only, never on the cloud lane. No model runs on this device now, so such a turn may be refused",
     sovTitleDevice: "Answer with the model on this device only: nothing leaves this machine",
     agent: "Agent", agentSub: "Research & deliverables", chat: "Chat", chatSub: "Everyday questions", files: "Files & sources",
     masking: "Masking · On", localOnly: "Local only", template: "Template", plain: "Plain", toSend: "to send", try: "Try",
@@ -25,9 +25,9 @@ const I18N = {
     placeholder: "ما الذي تريد أن أبحثه أو أُعدّه؟",
     hintAgent: "الوكيل يقرأ ملفاتك ويُعدّ المخرجات. تُخفى القيم الحساسة قبل أن يراها أي نموذج سحابي.",
     hintChat: "المحادثة تجيب مباشرة. تُخفى القيم الحساسة قبل أن يراها أي نموذج سحابي.",
-    hintSov: "الوضع السيادي مفعّل: يجيب المسار المحلي (Core42 بديلاً مؤقتاً عن نموذج داخلي)، ولا يُرسل شيء إلى النموذج السحابي.",
+    hintSov: "الوضع السيادي مفعّل، لكن لا يعمل نموذج على هذا الجهاز: يُرفض الطلب ما لم يكن للمسار المحلي نموذج إجابة خاص به. لا يُرسل شيء إلى المسار السحابي.",
     hintSovDevice: "الوضع السيادي مفعّل: يجيب النموذج على هذا الجهاز، ولا يغادر شيء هذا الجهاز.",
-    sovTitle: "الإجابة عبر المسار المحلي فقط (Core42 بديلاً مؤقتاً عن نموذج داخلي): لا يُرسل شيء إلى النموذج السحابي",
+    sovTitle: "الوضع السيادي: الإجابة على هذا الجهاز فقط، وليس عبر المسار السحابي. لا يعمل نموذج على هذا الجهاز الآن، فقد يُرفض الطلب",
     sovTitleDevice: "الإجابة عبر النموذج على هذا الجهاز فقط: لا يغادر شيء هذا الجهاز",
     agent: "وكيل", agentSub: "بحث ومخرجات", chat: "محادثة", chatSub: "أسئلة يومية", files: "ملفات ومصادر",
     masking: "الإخفاء · مفعّل", localOnly: "محلي فقط", template: "القالب", plain: "نص", toSend: "للإرسال", try: "جرّب",
@@ -69,7 +69,7 @@ const EXAMPLES = [
   ["Award memo", "Procurement · English", "Memo: The Coastal Development Authority awarded the contract for Operation Blue Falcon to Oryx Gate Facilities for AED 58,405,000, against Desert Pearl Systems at AED 61,200,000. Aisha Al Suwaidi, Director of Procurement, approved the award on 27 July 2027. Payments go to AE28 0358 7241 1347 0534 546.\n\nWhich vendor won, for how much, and how much cheaper was it? Put the comparison in a table."],
   ["مذكرة ترسية", "مشتريات · عربي", "مذكرة: منحت هيئة تطوير السواحل عقد مشروع السراب إلى أنظمة لؤلؤة الصحراء بقيمة 12,500,000 درهم. وافق على الترسية خالد الشامسي، مدير المشتريات، بتاريخ 3 مارس 2027. للتواصل: +971 50 447 8229.\n\nما الشركة التي فازت بالعقد، ومن وافق عليه؟"],
   ["Personal record", "Sensitive · Emirates ID", "Case record: Fatima Al Nuaimi (Emirates ID 784-1990-1234567-6) moved from the Office of Digital Services to the Emirate Water Planning Council on 5 May 2027. Draft a two-line transfer notice."],
-  ["Secret briefing", "Stays local", "SECRET\nThe evacuation drill for Saadiyat Island is on 12 June 2027. Summarise this in one sentence."],
+  ["Secret briefing", "Not sent to the cloud lane", "SECRET\nThe evacuation drill for Saadiyat Island is on 12 June 2027. Summarise this in one sentence."],
   ["Public question", "Open · not masked", "What is the difference between a data controller and a data processor?"],
 ];
 
@@ -132,7 +132,7 @@ async function health() {
     $("statusText").textContent = (ok ? t("ready") : t("notReady")) + (offline ? " · OFFLINE: simulated models" : "");
     const row = (n, v) => `<div><span>${n}</span><b class="${v ? "" : "err"}">${v ? "✓" : "✕"}</b></div>`;
     $("statusTip").innerHTML = row("Hermes Agent", h.hermes) + row("Gateway", g.ready) + row("Name detector", c.ner)
-      + row("Local model (Core42)", c.local_model) + ("device_model" in c ? row("On-device model (Sovereign)", c.device_model) : "")
+      + row("Local-lane model", c.local_model) + ("device_model" in c ? row("On-device model (Sovereign)", c.device_model) : "")
       + row("Kill switch off", !c.kill_switch_tripped);
     if (deviceLane !== ("device_model" in c)) { deviceLane = "device_model" in c; renderDock(); }
   } catch { $("statusDot").className = "dot bad"; $("statusText").textContent = t("notReady"); }
@@ -173,7 +173,7 @@ function renderDock() {
     <div class="chips">
       <div class="seg"><button data-mode="agent" class="${mode === "agent" ? "on" : ""}"><b>${t("agent")}</b><small>${t("agentSub")}</small></button><button data-mode="chat" class="${mode === "chat" ? "on" : ""}"><b>${t("chat")}</b><small>${t("chatSub")}</small></button></div>
       <span class="sep"></span>
-      <span class="chip static">${ICON.cpu}<span>${sovereign ? (deviceLane ? "On-device model · local lane" : "Core42 GPT-5.1 · local lane (stand-in)") : "GPT-6.1 Sol · masked"}</span></span>
+      <span class="chip static">${ICON.cpu}<span>${sovereign ? (deviceLane ? "On-device model · nothing leaves" : "No on-device model · refused") : "GPT-6.1 Sol · masked"}</span></span>
       <button class="chip" id="attachBtn">${ICON.plus}<span>${t("files")}</span></button>
       <span class="chip static teal" title="Names, IDs, accounts, amounts and dates are replaced with tokens before any cloud model sees them">${ICON.shield}<span>${sovereign ? t("localOnly") : t("masking")}</span></span>
       <span class="kbd">↵ ${t("toSend")}</span>
@@ -198,6 +198,7 @@ async function upload(files) {
   const items = files.map(f => ({ key: crypto.randomUUID(), name: f.name, loading: true }));
   pending.push(...items); renderDock();
   const fd = new FormData(); files.forEach(f => fd.append("files", f, f.name));
+  if (sovereign) fd.append("sovereign", "1");  // read on this device only, like the turn
   try {
     const res = await fetch("/api/upload", { method: "POST", body: fd });
     const data = await res.json(); if (!res.ok) throw new Error(data.detail || res.status);
@@ -391,8 +392,11 @@ function summarise(calls, attachments) {
   const seen = new Set(calls.flatMap(c => (c.sent_to_cloud || []).flatMap(x => x.text.match(/\[(?:PERSON|ORG|LOC|CODENAME|ID|IBAN|TRN|CONTACT|AMOUNT|DATE|ENCODED)_\d+\]/g) || [])));
   const perCall = Math.max(0, ...calls.map(c => Object.values(c.masked_spans || {}).reduce((a, b) => a + b, 0)));
   const lm = (last.model || "").replace(/^local:/, "");  // "device:<name>": answered on this machine (ADR-33)
-  const model = !local ? last.model : lm.startsWith("device:") ? lm.slice(7) + " (this device)"
-    : lm.replace(/-\d{4}-\d{2}-\d{2}$/, "") + " (Core42)";
+  // "<provider>:<name>": the party that received the unmasked request (ADR-40).
+  const where = { core42: "Core42, UAE", foundry: "Azure Foundry, UAE North", offline: "simulated" };
+  const [prov, ...rest] = lm.split(":");
+  const model = !local ? last.model : prov === "device" ? rest.join(":") + " (this device)"
+    : prov in where ? rest.join(":").replace(/-\d{4}-\d{2}-\d{2}$/, "") + " (" + where[prov] + ")" : lm;
   return { level, lane: local ? "local" : "cloud", model, calls, attachments,
            masked: seen.size || (local ? 0 : perCall),
            cost: calls.reduce((s, c) => s + (c.cost_usd || 0), 0), secs: calls.reduce((s, c) => s + (c.duration_ms || 0), 0) / 1000 };

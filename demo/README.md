@@ -1,7 +1,10 @@
-# How the demo video was made
+# How the Initial Implementation's demo video was made
 
-`submission/…/06_Demo_Video/Secure_Hermes_Demo.mp4` was produced from these files on
-12 November 2026, against the running stack (`make up`) with the real Core42 and Azure Foundry
+These files produced the demo video of the **Initial Implementation** (`Secure_Hermes_Demo.mp4`,
+submitted on 12 November 2026). They are kept for the history. The recorded demo of the final
+build is made by the author live, following `docs/DEMO_SCRIPT.md`; nothing here generates it.
+
+That video was produced on 12 November 2026, against the running stack (`make up`) with the real Core42 and Azure Foundry
 endpoints. Nothing in it is mocked: every portal scene is the live system, and the two terminal
 scenes replay the real, timed output of `make check` and `make adversarial` on the final build.
 

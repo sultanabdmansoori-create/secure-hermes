@@ -63,6 +63,7 @@ class Upstream:
         self.hermes_bodies: list[dict] = []
         self.gateway_paths: list[str] = []
         self.documents: list[list[str]] = []
+        self.document_sovereign: list[str | None] = []  # the X-SH-Sovereign header of each upload
         self.write_file: tuple[str, str] | None = None
         self.write_step: str | None = None  # a write step's label without writing anything
         self.answer = ["Oryx Gate ", "won."]
@@ -95,6 +96,7 @@ class Upstream:
         if request.url.host == "gw.test" and request.url.path == "/v1/documents":
             names = [part for part in request.content.split(b'filename="')[1:]]
             self.documents.append([n.split(b'"', 1)[0].decode() for n in names])
+            self.document_sovereign.append(request.headers.get("x-sh-sovereign"))
             # The real endpoint's shape (secure_hermes.app: POST /v1/documents); a fake that answered
             # {"files": ...} hid that the pipe dropped every attachment (browser check, 2026-12-07).
             docs = [
@@ -124,7 +126,7 @@ def chain(tmp_path):
     up = Upstream(ws)
     portal = create_portal_app(replace(CFG, workspace=ws), client=httpx.AsyncClient(transport=httpx.MockTransport(up)))
     pipe = Pipe()
-    pipe.valves.SERVICE_URL = "http://portal"
+    pipe.valves.SERVICE_URL = "http://127.0.0.1:8080"
     pipe.valves.SERVICE_KEY = "svc-secret"
     pipe._client = lambda timeout: httpx.AsyncClient(transport=httpx.ASGITransport(app=portal), timeout=timeout)
     return pipe, up
@@ -240,6 +242,28 @@ async def test_attachments_are_read_locally_once_and_kept_for_later_turns(chain,
     # Bob naming Alice's file id gets nothing: the file is looked up for its owner only
     await run(pipe, body, __user__=BOB, __metadata__={"chat_id": "c5"}, __files__=files)
     assert len(up.documents) == 1 and "Memo text" not in up.hermes_bodies[-1]["messages"][-1]["content"]
+
+
+async def test_a_sovereign_turns_attachments_are_marked_for_the_device(chain, monkeypatch):
+    """With the Sovereign switch on, the pipe and the portal tell the gateway to read the files on
+    this machine only. Without the mark an attached scan went to the local lane's vision model at
+    a provider, on a turn whose status line said nothing leaves the machine."""
+    pipe, up = chain
+
+    async def fake_bytes(file_id, owui_user_id):
+        return f"{file_id}.png", b"\x89PNG fake"
+
+    monkeypatch.setattr(pipe, "_file_bytes", fake_bytes)
+    body = {"model": "secure_hermes.agent", "messages": [{"role": "user", "content": "What does it say?"}]}
+    await run(
+        pipe,
+        body,
+        __user__=ALICE,
+        __metadata__={"chat_id": "s1", "sh_sovereign": True},
+        __files__=[{"type": "file", "id": "scan"}],
+    )
+    await run(pipe, body, __user__=ALICE, __metadata__={"chat_id": "s2"}, __files__=[{"type": "file", "id": "other"}])
+    assert up.documents == [["scan.png"], ["other.png"]] and up.document_sovereign == ["1", None]
 
 
 async def test_a_refused_attachment_is_explained_and_the_rest_still_read(chain, monkeypatch):

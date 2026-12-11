@@ -14,4 +14,7 @@ var/
 submission/
 .venv-webui/
 .venv-sast/
+.venv-exp/
 .mypy_cache/
+.claude/
+.DS_Store

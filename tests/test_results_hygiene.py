@@ -1,8 +1,8 @@
 """The measured results in results/ are committed, so they must hold no key and no local path.
 
 Found by review: the files-in/out runner saved its arguments, gateway key included, in every result
-file. This test reads every committed-to-be result file and fails on a key-shaped value, a field
-named like a key, or a path under a home directory.
+file. This test reads every committed-to-be result file, logs included, and fails on a key-shaped value, a
+field named like a key, or a path under a home directory.
 """
 
 from __future__ import annotations
@@ -13,7 +13,8 @@ from pathlib import Path
 import pytest
 
 RESULTS = Path(__file__).resolve().parent.parent / "results"
-FILES = sorted(p for p in RESULTS.rglob("*") if p.is_file() and p.suffix in {".json", ".jsonl", ".md", ".csv", ".txt"})
+SUFFIXES = {".json", ".jsonl", ".md", ".csv", ".txt", ".log"}
+FILES = sorted(p for p in RESULTS.rglob("*") if p.is_file() and p.suffix in SUFFIXES)
 
 # the shapes scripts/init_env.py generates (sh-..., svc-...), plus provider-style bearer keys
 KEY_VALUE = re.compile(r"(?<![\w-])(?:sh|svc)-[A-Za-z0-9_-]{20,}|\bBearer\s+[A-Za-z0-9._-]{20,}")

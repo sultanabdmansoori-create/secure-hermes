@@ -1,0 +1,83 @@
+{
+ "run_id": "20261211-020730",
+ "data": "experiments/data/exp1.jsonl",
+ "policy": "2026.12.07",
+ "all": {
+  "items": 96,
+  "errors": 0,
+  "local_lane": 0,
+  "masked_values": 823,
+  "true_positives": 798,
+  "over_masked": 25,
+  "precision": 0.9696,
+  "items_with_over_masking": 19,
+  "gold_spans": 840,
+  "gold_found": 840,
+  "over_masked_by_type": {
+   "CODENAME": 16,
+   "ORG": 7,
+   "PERSON": 1,
+   "LOC": 1
+  },
+  "most_frequent_over_masked": [
+   "CODENAME: Case record",
+   "ORG: Evaluation note",
+   "CODENAME: سجل حالة",
+   "CODENAME: مسؤول الحالة",
+   "ORG: مذكرة تقييم",
+   "PERSON: Director of Procurement",
+   "LOC: Site work",
+   "CODENAME: انتقل",
+   "ORG: التسليم"
+  ]
+ },
+ "by_lang": {
+  "en": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 414,
+   "true_positives": 400,
+   "over_masked": 14,
+   "precision": 0.9662,
+   "items_with_over_masking": 13,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 8,
+    "ORG": 4,
+    "PERSON": 1,
+    "LOC": 1
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: Case record",
+    "ORG: Evaluation note",
+    "PERSON: Director of Procurement",
+    "LOC: Site work"
+   ]
+  },
+  "ar": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 409,
+   "true_positives": 398,
+   "over_masked": 11,
+   "precision": 0.9731,
+   "items_with_over_masking": 6,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 8,
+    "ORG": 3
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: سجل حالة",
+    "CODENAME: مسؤول الحالة",
+    "ORG: مذكرة تقييم",
+    "CODENAME: انتقل",
+    "ORG: التسليم"
+   ]
+  }
+ }
+}

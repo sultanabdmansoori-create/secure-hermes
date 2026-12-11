@@ -1,11 +1,20 @@
 """The local model lane: classification, residual spans and local-only answers.
 
-ADR-6: in this deliverable the "local" model is Core42 (G42 sovereign cloud, in the UAE),
-standing in for the on-prem vLLM + Qwen3.5-9B of the architecture. It receives plaintext, so it
-sits *inside* the trust boundary by assumption; docs/DECISIONS.md states what that assumption
-costs. The client speaks the Azure deployments API (``api-key`` header), which is what Core42
-exposes, and keeps the architecture's contract: one schema-constrained call at temperature 0
-that returns the level and residual spans, with confidence read from token log-probabilities.
+The lane sits inside the trust boundary: its models receive plaintext. Which models those are is
+configuration (ADR-40):
+
+* Classification, residual spans and image reading: Core42 (G42's cloud in the UAE) by default,
+  the stand-in for the architecture's on-prem vLLM + Qwen3.5-9B (ADR-6); or the model on this
+  machine with ``SH_LOCAL_LANE=device`` (:class:`secure_hermes.device_model.DeviceLocalModel`).
+* Local-only answers: the deployment named in ``config/models.json``; on Core42, or on the Azure
+  Foundry resource in UAE North (``answer_provider: "foundry"``), which is also the cloud lane's
+  provider. The gateway therefore sends that model only the turns the policy routes local, never
+  a turn that is local because a safeguard failed (``Gateway._local_answer``).
+
+The client speaks the Azure deployments API (``api-key`` header) and keeps the architecture's
+contract: one schema-constrained call at temperature 0 that returns the level and residual
+spans, with confidence read from token log-probabilities. docs/DECISIONS.md states what the
+trust assumption costs.
 """
 
 from __future__ import annotations
@@ -132,6 +141,8 @@ class LocalModel:
     ):
         self._ep = endpoint
         self._answer_ep = answer_endpoint
+        # Where local answers are written: "core42" (the detect endpoint), or "foundry" when an
+        # answer endpoint is given: the same resource as the cloud lane (ADR-40).
         self.answer_provider = answer_provider if answer_endpoint is not None else "core42"
         self.detect_deployment = detect_deployment
         self.answer_deployment = answer_deployment
@@ -139,6 +150,12 @@ class LocalModel:
         self._client = client or httpx.AsyncClient(timeout=httpx.Timeout(timeout_s, connect=3.0))
         self._health: tuple[bool, float] | None = None  # (ok, valid until, monotonic)
         self.tracer: TurnTracer | None = None  # set by the composition root (ADR-38)
+
+    @property
+    def answers_at_cloud_provider(self) -> bool:
+        """Whether local answers go to the provider that also serves the cloud lane. The gateway then
+        keeps every fail-closed turn away from this model (ADR-40)."""
+        return self.answer_provider == "foundry"
 
     async def aclose(self) -> None:
         """Close the HTTP client."""
@@ -167,8 +184,12 @@ class LocalModel:
                 raise LocalModelFiltered("local model content filter rejected the prompt")
             if r.status_code >= 400:
                 raise LocalModelUnavailable(f"local model returned HTTP {r.status_code}")
+            try:
+                data = r.json()
+            except ValueError as exc:
+                raise LocalModelInvalid("local model answer was not JSON") from exc
             outcome = "ok"
-            return r.json()
+            return data
         finally:
             if self.tracer is not None:
                 stage = {self.answer_deployment: "answer", self.detect_deployment: "classify"}.get(deployment, "vision")
@@ -274,14 +295,17 @@ class LocalModel:
         data = await self.complete(self.answer_deployment, body, timeout_s, self._answer_ep)
         try:
             choice = data["choices"][0]
-            return {
-                "message": choice["message"],
-                "finish_reason": choice.get("finish_reason", "stop"),
-                "usage": data.get("usage", {}),
-                "model": data.get("model", self.answer_deployment),
-            }
-        except (KeyError, IndexError) as exc:
-            raise LocalModelInvalid("local answer had no choices") from exc
+            message, finish = choice["message"], choice.get("finish_reason", "stop")
+            model = data.get("model", self.answer_deployment)
+            message, usage = checked_answer(message, data.get("usage"))
+        except (KeyError, IndexError, TypeError, AttributeError) as exc:
+            # Any 200 that is not a chat completion: the caller falls back to the device or refuses.
+            raise LocalModelInvalid("local answer was not a chat completion") from exc
+        if finish == "content_filter" and not message.get("content") and not message.get("tool_calls"):
+            # The filter cut the answer to nothing: an empty 200 would read as an answer.
+            raise LocalModelFiltered("local model content filter withheld the answer")
+        # The receipt names the party that received the unmasked request, then its model.
+        return {"message": message, "finish_reason": finish, "usage": usage, "model": f"{self.answer_provider}:{model}"}
 
     async def health(self) -> bool:
         """One tiny completion, cached (60 s up, 10 s down): the portal polls /readyz every 30 s
@@ -297,6 +321,36 @@ class LocalModel:
             ok = False
         self._health = (ok, now + (60.0 if ok else 10.0))
         return ok
+
+
+def checked_answer(message: object, usage: object) -> tuple[dict, dict]:
+    """The assistant message and the usage of a local answer, once their shape is known to be the
+    one the gateway reads: text or no content, tool calls as objects with a named function and
+    string arguments, whole-number token counts. Raises LocalModelInvalid otherwise, so a server
+    that answers 200 with something else takes the fallback instead of failing later, after the
+    turn was recorded as answered."""
+    if not isinstance(message, dict) or not (usage is None or isinstance(usage, dict)):
+        raise LocalModelInvalid("local answer: message and usage must be objects")
+    content, calls = message.get("content"), message.get("tool_calls")
+    if not (content is None or isinstance(content, str)):
+        raise LocalModelInvalid("local answer: content must be text")
+    if not (calls is None or isinstance(calls, list)):
+        raise LocalModelInvalid("local answer: tool_calls must be a list")
+    for call in calls or []:
+        function = call.get("function") if isinstance(call, dict) else None
+        if not (
+            isinstance(function, dict)
+            and isinstance(function.get("name"), str)
+            and isinstance(function.get("arguments") or "", str)
+            and isinstance(call.get("id") or "", str)
+        ):
+            raise LocalModelInvalid("local answer: a tool call needs a named function and string arguments")
+    counts = {
+        key: value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else 0
+        for key, value in (usage or {}).items()
+        if key in ("prompt_tokens", "completion_tokens")
+    }
+    return message, {**(usage or {}), **counts}
 
 
 def clean_message(m: dict) -> dict:

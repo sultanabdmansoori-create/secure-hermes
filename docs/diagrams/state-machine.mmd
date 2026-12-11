@@ -1,17 +1,18 @@
 stateDiagram-v2
-    [*] --> RECEIVED: auth (runtime key), session = owner + runtime + chat, JSON checks
-    RECEIVED --> BLOCKED: tool limit, bad JSON or messages, input over the cap (before masking), workspace path outside
+    [*] --> RECEIVED: auth (runtime key), session = owner + runtime + chat, admission, body size and JSON checks
+    RECEIVED --> BLOCKED: tool limit, bad messages, input over the cap (before masking), workspace path outside
     RECEIVED --> ATTACHMENTS_READ: image/file parts read locally into text
     ATTACHMENTS_READ --> SANITIZED
-    RECEIVED --> SANITIZED: detect → label/rule floors → classify (Core42) → decide
+    RECEIVED --> SANITIZED: detect → label/rule floors → classify (Core42, or the device) → decide
     RECEIVED --> LOCAL_ANSWERING: sanitize timeout or vault error (next turn re-classifies all, ADR-27)
-    SANITIZED --> LOCAL_ANSWERING: Secret · Sovereign · classifier/NER down · kill switch
+    SANITIZED --> LOCAL_ANSWERING: Secret (routed) · Sovereign · classifier/NER down or unsure · kill switch (fail closed)
     SANITIZED --> EGRESS_CHECKED: guard clean (or re-masked once)
-    SANITIZED --> LOCAL_ANSWERING: guard hit twice or unlocatable
+    SANITIZED --> LOCAL_ANSWERING: guard hit twice, unlocatable, or over its budget (fail closed)
     EGRESS_CHECKED --> BLOCKED: input over cap (413)
     EGRESS_CHECKED --> STREAMING: first token from Foundry
-    EGRESS_CHECKED --> LOCAL_ANSWERING: all routes failed before first token
+    EGRESS_CHECKED --> LOCAL_ANSWERING: all routes failed before first token (fail closed)
     STREAMING --> DONE: restored answer streamed
-    STREAMING --> FAILED: provider error after first token
-    LOCAL_ANSWERING --> LOCAL_DONE
-    LOCAL_ANSWERING --> BLOCKED: local model down (503)
+    STREAMING --> FAILED: provider error, cut-off stream or client gone after first token
+    LOCAL_ANSWERING --> LOCAL_DONE: routed turn → answer model, else device · Sovereign or fail-closed turn → device only
+    LOCAL_ANSWERING --> BLOCKED: no model that may answer is up (503)
+    RECEIVED --> FAILED: unexpected error in any state (500 SH_INTERNAL)

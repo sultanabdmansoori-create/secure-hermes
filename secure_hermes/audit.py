@@ -198,6 +198,15 @@ class AuditStore:
 
     # ---------------------------------------------------------------- crash recovery
 
+    def last_action(self, actions: tuple[str, ...]) -> str | None:
+        """The most recent of these audit actions, or None when none was ever recorded."""
+        marks = ",".join("?" * len(actions))
+        with self._lock:
+            row = self._db.execute(
+                f"SELECT action FROM audit_event WHERE action IN ({marks}) ORDER BY event_id DESC LIMIT 1", actions
+            ).fetchone()
+        return row[0] if row else None
+
     def recover_interrupted(self) -> list[tuple[str, str]]:
         """At start-up: end every request a crash or kill left mid-way (architecture §F "Checkpoints").
 

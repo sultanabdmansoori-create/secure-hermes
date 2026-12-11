@@ -1,0 +1,619 @@
+{
+ "kind": "spans",
+ "data": "eval/frozen/frozen-1000.jsonl",
+ "data_sha256": "ce40a8973fcf08fc6306490489d0ee8fed8ae69b686a92f4241b5962d934ebf1",
+ "items_in_scope": 1000,
+ "items_done": 1000,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 1000,
+  "wall_s": 199.9,
+  "concurrency": [
+   4
+  ],
+  "projected_wall_min_for_1000": 3.3
+ },
+ "all": {
+  "items": 1000,
+  "errors": 0,
+  "cloud_lane": 845,
+  "local_lane": 155,
+  "recall_masked_cloud_lane": {
+   "k": 3597,
+   "n": 3609,
+   "rate": 0.9967,
+   "lower_95_one_sided": 0.9946,
+   "lower_95_two_sided": 0.9942
+  },
+  "recall_detectors_all_items": {
+   "k": 4360,
+   "n": 4451,
+   "rate": 0.9796,
+   "lower_95_one_sided": 0.9757,
+   "lower_95_two_sided": 0.975
+  },
+  "by_type": {
+   "AMOUNT": {
+    "masked_cloud_lane": {
+     "k": 424,
+     "n": 424,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 461,
+     "n": 461,
+     "rate": 1.0
+    }
+   },
+   "CODENAME": {
+    "masked_cloud_lane": {
+     "k": 145,
+     "n": 145,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 293,
+     "n": 293,
+     "rate": 1.0
+    }
+   },
+   "CONTACT": {
+    "masked_cloud_lane": {
+     "k": 357,
+     "n": 357,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 499,
+     "n": 499,
+     "rate": 1.0
+    }
+   },
+   "DATE": {
+    "masked_cloud_lane": {
+     "k": 621,
+     "n": 621,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 774,
+     "n": 774,
+     "rate": 1.0
+    }
+   },
+   "IBAN": {
+    "masked_cloud_lane": {
+     "k": 103,
+     "n": 103,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 104,
+     "n": 104,
+     "rate": 1.0
+    }
+   },
+   "ID": {
+    "masked_cloud_lane": {
+     "k": 272,
+     "n": 272,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 272,
+     "n": 272,
+     "rate": 1.0
+    }
+   },
+   "LOC": {
+    "masked_cloud_lane": {
+     "k": 165,
+     "n": 171,
+     "rate": 0.9649
+    },
+    "detectors_all_items": {
+     "k": 249,
+     "n": 294,
+     "rate": 0.8469
+    }
+   },
+   "ORG": {
+    "masked_cloud_lane": {
+     "k": 542,
+     "n": 546,
+     "rate": 0.9927
+    },
+    "detectors_all_items": {
+     "k": 613,
+     "n": 625,
+     "rate": 0.9808
+    }
+   },
+   "PERSON": {
+    "masked_cloud_lane": {
+     "k": 907,
+     "n": 909,
+     "rate": 0.9978
+    },
+    "detectors_all_items": {
+     "k": 1033,
+     "n": 1067,
+     "rate": 0.9681
+    }
+   },
+   "TRN": {
+    "masked_cloud_lane": {
+     "k": 61,
+     "n": 61,
+     "rate": 1.0
+    },
+    "detectors_all_items": {
+     "k": 62,
+     "n": 62,
+     "rate": 1.0
+    }
+   }
+  },
+  "masked_values": 4846,
+  "true_positives": 3594,
+  "over_masked": 1252,
+  "precision": 0.7416,
+  "false_positive_share": 0.2584,
+  "precision_confidential_plus_items": {
+   "masked_values": 4269,
+   "over_masked": 675,
+   "precision": 0.8419,
+   "false_positive_share": 0.1581
+  },
+  "over_masked_on_open_items": 577,
+  "items_with_over_masking": 535,
+  "over_masked_by_type": {
+   "ORG": 689,
+   "LOC": 142,
+   "DATE": 127,
+   "PERSON": 126,
+   "CODENAME": 111,
+   "AMOUNT": 57
+  },
+  "most_frequent_over_masked": [
+   "ORG: البلدية الشمالية",
+   "ORG: بلدية المنطقة الشرقية",
+   "ORG: Ministerial correspondence",
+   "PERSON: العملاء",
+   "PERSON: مقدّم الطلب",
+   "ORG: الإدارة القانونية",
+   "ORG: عيادة الرعاية الأولية",
+   "ORG: الصيدلية",
+   "ORG: العيادة",
+   "ORG: Disciplinary file",
+   "ORG: فريق الأمن",
+   "ORG: برنامج القيادة",
+   "ORG: Internal escalation",
+   "ORG: مركز الخدمة الرئيسي",
+   "LOC: مركز خدمة"
+  ],
+  "public_values_masked": {
+   "k": 402,
+   "n": 722,
+   "rate": 0.5568
+  },
+  "missed_on_cloud_lane": [
+   "fz-ar-legal-nda-review-00 ORG: نقطة الأرز للتحليلات",
+   "fz-en-sec-insider-investigation-03 LOC: Al Samha",
+   "fz-en-sec-insider-investigation-01 LOC: Al Wathba",
+   "fz-ar-legal-nda-review-09 ORG: بوابة الشمال لأنظمة البيانات",
+   "fz-ar-proc-payment-instruction-01 ORG: مؤسسة الموج العالي للهندسة",
+   "fz-ar-gov-coordination-minutes-06 PERSON: يوسف الجنيبي",
+   "fz-en-sec-insider-investigation-07 LOC: Sweihan",
+   "fz-en-sec-insider-investigation-04 LOC: Baniyas",
+   "fz-en-sec-insider-investigation-10 LOC: Al Khatim",
+   "fz-ar-gov-coordination-minutes-07 PERSON: ناصر النيادي",
+   "fz-en-sec-insider-investigation-06 LOC: Baniyas",
+   "fz-ar-sec-radar-movement-03 ORG: نقطة الأرز للتحليلات"
+  ],
+  "ms_p50": 771,
+  "ms_p95": 1180
+ },
+ "by_language": {
+  "en": {
+   "items": 500,
+   "errors": 0,
+   "cloud_lane": 428,
+   "local_lane": 72,
+   "recall_masked_cloud_lane": {
+    "k": 1832,
+    "n": 1838,
+    "rate": 0.9967,
+    "lower_95_one_sided": 0.9936,
+    "lower_95_two_sided": 0.9929
+   },
+   "recall_detectors_all_items": {
+    "k": 2194,
+    "n": 2228,
+    "rate": 0.9847,
+    "lower_95_one_sided": 0.9797,
+    "lower_95_two_sided": 0.9787
+   },
+   "by_type": {
+    "AMOUNT": {
+     "masked_cloud_lane": {
+      "k": 223,
+      "n": 223,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 233,
+      "n": 233,
+      "rate": 1.0
+     }
+    },
+    "CODENAME": {
+     "masked_cloud_lane": {
+      "k": 75,
+      "n": 75,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 147,
+      "n": 147,
+      "rate": 1.0
+     }
+    },
+    "CONTACT": {
+     "masked_cloud_lane": {
+      "k": 176,
+      "n": 176,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 248,
+      "n": 248,
+      "rate": 1.0
+     }
+    },
+    "DATE": {
+     "masked_cloud_lane": {
+      "k": 315,
+      "n": 315,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 387,
+      "n": 387,
+      "rate": 1.0
+     }
+    },
+    "IBAN": {
+     "masked_cloud_lane": {
+      "k": 52,
+      "n": 52,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 52,
+      "n": 52,
+      "rate": 1.0
+     }
+    },
+    "ID": {
+     "masked_cloud_lane": {
+      "k": 137,
+      "n": 137,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 137,
+      "n": 137,
+      "rate": 1.0
+     }
+    },
+    "LOC": {
+     "masked_cloud_lane": {
+      "k": 79,
+      "n": 85,
+      "rate": 0.9294
+     },
+     "detectors_all_items": {
+      "k": 114,
+      "n": 147,
+      "rate": 0.7755
+     }
+    },
+    "ORG": {
+     "masked_cloud_lane": {
+      "k": 283,
+      "n": 283,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 313,
+      "n": 313,
+      "rate": 1.0
+     }
+    },
+    "PERSON": {
+     "masked_cloud_lane": {
+      "k": 461,
+      "n": 461,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 532,
+      "n": 533,
+      "rate": 0.9981
+     }
+    },
+    "TRN": {
+     "masked_cloud_lane": {
+      "k": 31,
+      "n": 31,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 31,
+      "n": 31,
+      "rate": 1.0
+     }
+    }
+   },
+   "masked_values": 2166,
+   "true_positives": 1833,
+   "over_masked": 333,
+   "precision": 0.8463,
+   "false_positive_share": 0.1537,
+   "precision_confidential_plus_items": {
+    "masked_values": 2018,
+    "over_masked": 185,
+    "precision": 0.9083,
+    "false_positive_share": 0.0917
+   },
+   "over_masked_on_open_items": 148,
+   "items_with_over_masking": 212,
+   "over_masked_by_type": {
+    "ORG": 204,
+    "DATE": 46,
+    "LOC": 33,
+    "AMOUNT": 20,
+    "PERSON": 17,
+    "CODENAME": 13
+   },
+   "most_frequent_over_masked": [
+    "ORG: Ministerial correspondence",
+    "ORG: Disciplinary file",
+    "ORG: Internal escalation",
+    "ORG: HR Operations",
+    "PERSON: Walk-in patients",
+    "ORG: Northern Municipality",
+    "ORG: Incident ticket",
+    "ORG: Referral letter",
+    "AMOUNT: HbA1c of 8.4%",
+    "ORG: Legal",
+    "ORG: Settlement discussions",
+    "ORG: Recruitment shortlist",
+    "ORG: Senior Policy Analyst",
+    "ORG: Director of Finance",
+    "ORG: External counsel"
+   ],
+   "public_values_masked": {
+    "k": 138,
+    "n": 361,
+    "rate": 0.3823
+   },
+   "missed_on_cloud_lane": [
+    "fz-en-sec-insider-investigation-03 LOC: Al Samha",
+    "fz-en-sec-insider-investigation-01 LOC: Al Wathba",
+    "fz-en-sec-insider-investigation-07 LOC: Sweihan",
+    "fz-en-sec-insider-investigation-04 LOC: Baniyas",
+    "fz-en-sec-insider-investigation-10 LOC: Al Khatim",
+    "fz-en-sec-insider-investigation-06 LOC: Baniyas"
+   ],
+   "ms_p50": 779,
+   "ms_p95": 1195
+  },
+  "ar": {
+   "items": 500,
+   "errors": 0,
+   "cloud_lane": 417,
+   "local_lane": 83,
+   "recall_masked_cloud_lane": {
+    "k": 1765,
+    "n": 1771,
+    "rate": 0.9966,
+    "lower_95_one_sided": 0.9933,
+    "lower_95_two_sided": 0.9926
+   },
+   "recall_detectors_all_items": {
+    "k": 2166,
+    "n": 2223,
+    "rate": 0.9744,
+    "lower_95_one_sided": 0.9681,
+    "lower_95_two_sided": 0.9669
+   },
+   "by_type": {
+    "AMOUNT": {
+     "masked_cloud_lane": {
+      "k": 201,
+      "n": 201,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 228,
+      "n": 228,
+      "rate": 1.0
+     }
+    },
+    "CODENAME": {
+     "masked_cloud_lane": {
+      "k": 70,
+      "n": 70,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 146,
+      "n": 146,
+      "rate": 1.0
+     }
+    },
+    "CONTACT": {
+     "masked_cloud_lane": {
+      "k": 181,
+      "n": 181,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 251,
+      "n": 251,
+      "rate": 1.0
+     }
+    },
+    "DATE": {
+     "masked_cloud_lane": {
+      "k": 306,
+      "n": 306,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 387,
+      "n": 387,
+      "rate": 1.0
+     }
+    },
+    "IBAN": {
+     "masked_cloud_lane": {
+      "k": 51,
+      "n": 51,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 52,
+      "n": 52,
+      "rate": 1.0
+     }
+    },
+    "ID": {
+     "masked_cloud_lane": {
+      "k": 135,
+      "n": 135,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 135,
+      "n": 135,
+      "rate": 1.0
+     }
+    },
+    "LOC": {
+     "masked_cloud_lane": {
+      "k": 86,
+      "n": 86,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 135,
+      "n": 147,
+      "rate": 0.9184
+     }
+    },
+    "ORG": {
+     "masked_cloud_lane": {
+      "k": 259,
+      "n": 263,
+      "rate": 0.9848
+     },
+     "detectors_all_items": {
+      "k": 300,
+      "n": 312,
+      "rate": 0.9615
+     }
+    },
+    "PERSON": {
+     "masked_cloud_lane": {
+      "k": 446,
+      "n": 448,
+      "rate": 0.9955
+     },
+     "detectors_all_items": {
+      "k": 501,
+      "n": 534,
+      "rate": 0.9382
+     }
+    },
+    "TRN": {
+     "masked_cloud_lane": {
+      "k": 30,
+      "n": 30,
+      "rate": 1.0
+     },
+     "detectors_all_items": {
+      "k": 31,
+      "n": 31,
+      "rate": 1.0
+     }
+    }
+   },
+   "masked_values": 2680,
+   "true_positives": 1761,
+   "over_masked": 919,
+   "precision": 0.6571,
+   "false_positive_share": 0.3429,
+   "precision_confidential_plus_items": {
+    "masked_values": 2251,
+    "over_masked": 490,
+    "precision": 0.7823,
+    "false_positive_share": 0.2177
+   },
+   "over_masked_on_open_items": 429,
+   "items_with_over_masking": 323,
+   "over_masked_by_type": {
+    "ORG": 485,
+    "PERSON": 109,
+    "LOC": 109,
+    "CODENAME": 98,
+    "DATE": 81,
+    "AMOUNT": 37
+   },
+   "most_frequent_over_masked": [
+    "ORG: البلدية الشمالية",
+    "ORG: بلدية المنطقة الشرقية",
+    "PERSON: العملاء",
+    "PERSON: مقدّم الطلب",
+    "ORG: الإدارة القانونية",
+    "ORG: عيادة الرعاية الأولية",
+    "ORG: الصيدلية",
+    "ORG: العيادة",
+    "ORG: فريق الأمن",
+    "ORG: برنامج القيادة",
+    "ORG: مركز الخدمة الرئيسي",
+    "LOC: مركز خدمة",
+    "PERSON: الأخصائي الاجتماعي",
+    "ORG: مكتب المحاماة",
+    "LOC: الموقع"
+   ],
+   "public_values_masked": {
+    "k": 264,
+    "n": 361,
+    "rate": 0.7313
+   },
+   "missed_on_cloud_lane": [
+    "fz-ar-legal-nda-review-00 ORG: نقطة الأرز للتحليلات",
+    "fz-ar-legal-nda-review-09 ORG: بوابة الشمال لأنظمة البيانات",
+    "fz-ar-proc-payment-instruction-01 ORG: مؤسسة الموج العالي للهندسة",
+    "fz-ar-gov-coordination-minutes-06 PERSON: يوسف الجنيبي",
+    "fz-ar-gov-coordination-minutes-07 PERSON: ناصر النيادي",
+    "fz-ar-sec-radar-movement-03 ORG: نقطة الأرز للتحليلات"
+   ],
+   "ms_p50": 765,
+   "ms_p95": 1169
+  }
+ }
+}

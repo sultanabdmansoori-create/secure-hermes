@@ -1,63 +1,69 @@
-# Demo video script (about 9½ minutes)
+# Demo script: Final Implementation and Deployment (about 10 minutes)
 
-**The submitted video** (`06_Demo_Video/Secure_Hermes_Demo.mp4`, 7.9 minutes) follows this shot list. It
-was recorded on 12 November 2026 by `demo/record.py` (Playwright driving the running portal against
-the real models), with narration synthesized from `demo/scenes.json` (ElevenLabs, a stock voice);
-see `demo/README.md`. A presenter recording it live can use the list below as it stands.
+A shot list for the recorded demonstration the brief asks for (§6, item 7). It covers the five
+things the brief names: the main workflows end to end on the deployed system, the architecture
+and key decisions, the test and evaluation results, how the system handles failures, and what
+changed since the Initial Implementation. Every value on screen is synthetic.
 
-The video shows the working system end to end: browser → portal → Hermes Agent → Secure Hermes
-gateway → cloud model, with files in and out, the local lane, failure handling, the tests and the
-measured results. Every value on screen is synthetic.
+The video of the Initial Implementation (12 November 2026, the classic single-user page) was
+recorded automatically with a synthesized voice; `demo/` holds the scripts that made it and
+[`demo/README.md`](../demo/README.md) says how. This script is for a presenter recording the final
+build live.
 
 ## Before recording
 
 ```bash
-make up            # gateway :8787, Hermes API server :8642, portal :8080 (about 30 s)
+make up            # device model :8089, gateway :8787, Hermes :8642, portal :8080, Open WebUI :8090 (about a minute)
+```
+
+```bash
+make obs-up        # collector, Prometheus + alerts, Alertmanager, Grafana, Tempo, Loki (Docker)
 ```
 
 ```bash
 make demo-files    # synthetic files in var/demo: labelled Word memo, bids.csv, scan, photo, Arabic memo, tool.exe
 ```
 
-- Open http://127.0.0.1:8080 and check the status dot at the bottom left says **Secure**.
-- Start from an empty chat list (delete old chats in the sidebar).
-- Keep a terminal in the repository, and `docs/EVALUATION.md`, `docs/TRACEABILITY.md` and `docs/diagrams/components.png` open.
-- Use Agent mode unless a step says otherwise.
+- Sign in to Open WebUI at http://127.0.0.1:8090 as the admin of `.env`, and in a private window as
+  a second user (create one under **Admin Panel → Users**).
+- Open Grafana at http://127.0.0.1:3000, or the port `make obs-up` printed if 3000 was taken (dashboard **Secure Hermes · SLOs and §K alerts**; user `admin`, password in `var/grafana_admin_password`).
+- Keep a terminal in the repository, and open `docs/diagrams/architecture.png`,
+  `docs/EVALUATION.md` §0, `docs/TRACEABILITY.md` and `docs/SUBMISSION.md`.
 
 ## Shot list
 
 | Time | Show | Do and say |
 |---|---|---|
-| 0:00 | `docs/diagrams/components.png` | **The problem:** staff want a frontier model on confidential work, and the content must not leave. **The idea:** mask locally, reason globally, restore by code. Point out the trust boundary, the two lanes, and that Core42 and Azure Foundry are **stand-ins** for the on-prem model and the Anthropic/OpenAI APIs (ADR-6, ADR-7). |
-| 0:45 | Portal home | Hermes Agent's only model provider is the gateway; only the gateway process holds the provider keys, not the portal and not Hermes's file reader (ADR-29). |
-| 1:00 | Click **Award memo**, send | The answer is a table: winner, both amounts, and "cheaper by". Chips: **Confidential · Cloud · N masked · cost · time**. |
-| 1:30 | **How was this built?** | Show exactly what GPT-6.1 saw: `[ORG_2]`, `[AMOUNT_1] (lower amount)`, `[PERSON_1]`, the IBAN as a token. The difference was computed **locally** from the model's `<calc:>` formula. This is the turn that failed before the stress test (ADR-23); it now takes about 3 s. |
-| 2:15 | **+ Files & sources** → `var/demo/award-memo.docx` and `var/demo/bids.csv` | The chips show type, pages and the **Purview label** read from the file. Ask: *"Compare the bids and save a one-page decision brief as brief.md."* |
-| 2:45 | Thinking panel | The model's reasoning, restored on this machine (ADR-21), and Hermes's tool steps (write_file) with ticks. |
-| 3:15 | The file link under the answer, then **Library** | Open `brief.md`: it holds the **real** names and amounts. Hermes's tool wrote them; the cloud model only ever wrote tokens (ADR-20). |
-| 3:45 | Upload `var/demo/scanned-award.pdf` and ask who approved the award | The scan is read by the local lane's vision model; pixels never reach the cloud model (ADR-17). |
-| 4:15 | Click **مذكرة ترسية**, send | Arabic works the same way: right-to-left, Arabic names and Arabic-Indic digits. |
-| 4:45 | Click **Secret briefing**, send | Chip: **Secret · Local**. The turn stayed on the local lane and nothing went to the cloud model; the policy keeps Secret local unless the data owner approves the task type (ADR-5). Say plainly: in this build the local lane is Core42, a hosted stand-in for the on-prem model, so Core42 received this text in clear (ADR-6). |
-| 5:10 | Turn on **Sovereign**, ask the **Personal record** example | Answered on the local lane. Say plainly: in this build the local lane is Core42, a third-party stand-in, so only synthetic data is used. |
-| 5:40 | Upload `var/demo/tool.exe` | Refused with a clear message, before anything is read or sent. |
-| 6:00 | Terminal: `make check` | Lint (including docstrings and complexity), then 327 offline tests in about 40 s. Name the failure tests: classifier down or refused, NER down, provider down, guard leak, foreign session, kill-switch reset with a runtime key. |
-| 6:30 | Terminal: `make adversarial` (or show its last result in `results/adversarial/`) | The attack battery: evasive layouts (fullwidth, zero-width, `[at]`/`[dot]`), injection at the classifier, another key naming the session, malformed bodies and hostile files, 40 sessions at once, Core42 and Foundry down. Say what its first run found (three 500s, two e-mail layouts that reached the cloud model) and that every attack now passes (ADR-31). |
-| 7:00 | Terminal: open `tests/test_sessions.py`, the cross-runtime test | Explain one defence end to end: a session is scoped by the key that made it, so another runtime cannot restore its tokens (ADR-26). |
-| 7:30 | `docs/EVALUATION.md` §0 | The final-build table: 0 leaked values in every run; utility ratio 1.00; p95 latency; 30-minute load at 1 req/s; the level confusion matrix. Then one finding: the level evaluation found Core42's filter refusing defence requests, which led to ADR-27. |
-| 8:20 | `docs/TRACEABILITY.md` summary | What is Completed, Partial, Modified, Simulated and Not implemented, and the biggest gaps: no pixel redaction, no egress firewall, no OIDC, stand-in models. |
-| 8:50 | Close | Recap, then next steps: an on-prem model to restore "content never leaves", image redaction, the network-level egress pin. Mention `make up-offline` for anyone without keys (simulated models, labelled as such). |
+| 0:00 | `docs/diagrams/architecture.png` | **Problem and idea.** Staff want a frontier model on confidential work and the content must not leave: mask locally, reason globally, restore by code. Walk the request path left to right (Open WebUI → portal → Hermes → gateway → model) and the eight gateway stages. Point at the three colours: plaintext stays on the host, masked text goes to the cloud lane, and the two red arrows are the honest part: Core42 and Foundry in the UAE stand in for the on-prem local model and do receive plaintext, Core42 to classify each turn and Foundry `gpt-5.6-sol` to answer Secret turns (ADR-6, ADR-40). The green box is the model on this machine: Sovereign turns and every turn that fails closed (ADR-41). |
+| 1:00 | Same figure, lower half | **Deployment.** One host, five processes from `make up`; state on disk; the observability stack and the gateway container with its egress proxy in Docker Compose; the CI gate on every push. |
+| 1:30 | Open WebUI, model **Secure Hermes · Agent**; attach `var/demo/award-memo.docx` and `var/demo/bids.csv`; ask *"Compare the bids and make a one-page decision brief as brief.docx and a workbook bids.xlsx with a total."* | **Main workflow 1: files in, files out.** The status line under the answer: level (from the file's Purview label), values masked, cloud lane, cost, time. Open the privacy receipt and **What the cloud model saw**: `[ORG_2]`, `[AMOUNT_1] (lower amount)`, the IBAN as a token. Download `brief.docx` and `bids.xlsx`: they hold the real names and amounts, and the `SUM` is computed; the cloud model only ever wrote tokens (ADR-20, ADR-35). |
+| 3:00 | Ask in Arabic (the Arabic award memo from `var/demo`) | **Workflow 2: Arabic.** Right to left, Arabic names and Arabic-Indic digits masked and restored the same way. |
+| 3:30 | Ask the Secret example (a defence briefing) | **Workflow 3: Secret does not go to the cloud lane.** Status line: Secret, local lane, nothing masked. Read the model on the receipt, `local:foundry:gpt-5.6-sol` (if the provider's content filter refuses the prompt, the receipt shows `local:device:` instead: the device answered, which is the designed fallback; rehearse the prompt once before recording): in this build the stand-in for the on-prem model answered from the unmasked request, in UAE North (ADR-40). Say that `SH_LOCAL_LANE=device` moves this onto the machine and what it costs in latency (EVALUATION §7d). |
+| 4:00 | Click the **Sovereign** shield, ask about a personal record | **Workflow 4: Sovereign.** "On this device only": Qwen3.5-9B on llama.cpp answered; the level came from rules, dictionaries and GLiNER on this machine, and no provider was called, not even to classify (ADR-33). Show the receipt's model, which starts `local:device:`. |
+| 4:30 | **Approve answer** under an answer; then the second user's window | **Review and isolation.** Answers are drafts until approved; the verdict is audited as hashes only. The second user sees none of the first user's chats or files; a direct link to the first user's file returns 404 (ADR-32). |
+| 5:00 | Open WebUI and a terminal, one failure after another | **Failures, live.** (a) Upload `var/demo/tool.exe`: refused before anything is read. (b) `scripts/device_model.sh stop`, then a Sovereign question: an explicit 503, "the on-device model is unavailable … nothing left this machine", and no fallback to a provider (fail closed). `curl -s 127.0.0.1:8787/readyz` shows `"device_model": false`; `scripts/device_model.sh` brings it back. (c) `make demo-failures`: five malformed requests each get a typed 400 (`{"messages": 5}` returned 500 before the final review), then one user sending 125 calls in a minute gets `429 SH_RATE_LIMITED` with `Retry-After` for the calls over 120 while a second user is served (admission control, ADR-34). |
+| 6:15 | Terminal: the last result in `results/adversarial/` (`make adversarial` takes about four minutes; if a run trips the kill switch, as one did on 11 December, `make kill-switch-reset` afterwards) | **Failures, systematically.** The attack battery on the running gateway: evasive layouts, prompt injection at the classifier, another key naming the session, malformed bodies and hostile files, 40 sessions at once, and Core42 or Foundry unreachable. Open the outage cases: with a provider down the turn is answered on this machine, and without the on-device model it is refused, never sent on unmasked (ADR-41). Say what the first run found in November and what the final review found in December (ADR-31, ADR-41). |
+| 6:45 | Grafana dashboard, then one trace in Tempo | **Operations.** Request rate, error ratio, latency percentiles, lanes, guard hits; 18 alert rules: twelve for the reliability rows of the architecture document, plus six operational ones. Open one turn's trace: stage spans with levels and counts, never text (ADR-38). |
+| 7:15 | Terminal: `make backup && make restore-drill`; then `make verify-release RELEASE=<id>` (ids are the folder names in `var/releases`; `make release-key && make release` makes the first one) | **Recovery and rollback.** An encrypted backup restored into a temporary folder with the audit chain verified; a signed release manifest checked; `make deploy RELEASE=<id>` is the rollback. Mention crash recovery: a turn the process died in is closed as `CRASHED` at the next start. |
+| 7:45 | Terminal: `make check`; then the green CI run on GitHub | **Tests.** Lint, mypy on every module and the offline suite of 890 tests (unit, integration with fake providers, property and contract tests), and the same gate plus a coverage floor, Semgrep, gitleaks, a CVE scan and an SBOM on every push. Name three failure tests and open one: classifier down (`test_classifier_failure_fails_closed`), a fail-closed turn kept off the cloud provider (`tests/test_device_model.py`), a foreign key naming a session (`tests/test_sessions.py`). |
+| 8:15 | `docs/EVALUATION.md` §0 | **Results against the proposal's targets.** Read the met / not met column: leaked values, span recall and precision, utility against the unmasked baseline, level recall, latency p95, the 30-minute load test, cost. Then the targets that are **not** met and why: the held-out leak count on the frozen set, Arabic span recall and the false-positive share on that set, image pixel redaction, the canary, and NFR5 and NFR8 that need a pilot; and the on-device classifier's latency, which is why it is not the default lane. |
+| 9:00 | `docs/TRACEABILITY.md` §0 and §0b | **What changed.** Multi-user front end, the on-device model, office files made by the agent, the sandboxed parser, signed policy, tracing and alerts, the egress proxy and container, releases and backups, the frozen 1,000-request set, the CI gate; and the response to the feedback. |
+| 9:40 | `docs/TRACEABILITY.md` summary | **What is not built**, said plainly: SSO, the secrets manager, the GPU host, image pixel redaction, blind human reviewers; stand-in models. Close. |
 
 ## If something goes wrong during recording
 
 | Symptom | What to do |
 |---|---|
-| Status dot red | `make down && make up`; logs in `var/gateway.log`, `var/hermes-api.log` |
-| Every answer is local, Open ones too | Check `config/policy.json` (`egress_enabled`). |
-| Confidential answers are local, Open ones still go to the cloud model | The kill switch tripped automatically (two severe guard hits in an hour); it reroutes only masked turns. Reset it with the operator key: `curl -X POST -H "Authorization: Bearer $(grep ^SH_ADMIN_KEYS= .env \| cut -d= -f2)" http://127.0.0.1:8787/admin/kill-switch/reset`, or a gateway restart |
-| A turn says Core42 is unavailable | Wait and retry; nothing was sent anywhere (fail closed) |
+| Open WebUI says the model is unavailable | `make down && make up`; logs in `var/gateway.log`, `var/hermes-api.log`, `var/portal.log`, `var/webui.log` |
+| Every answer is local, Open ones too | Check `config/policy.json` (`egress_enabled`) |
+| Confidential answers are local, Open ones still go to the cloud model | The kill switch tripped (two severe guard hits in an hour); it reroutes only masked turns and a restart does not clear it. Reset it: `make kill-switch-reset` |
+| A turn says no local model may answer it (503) | `/readyz` shows which part is down; `scripts/device_model.sh status`. The message says what was and was not sent (fail closed) |
+| Grafana is empty | Send a few turns first; `make obs-verify` checks the whole chain |
 
 ## After recording
 
 ```bash
-make down
+make down && make obs-down
 ```
+
+Put the recording in `submission/Secure-Hermes-Final/07_Demo/` and run `make submission`.

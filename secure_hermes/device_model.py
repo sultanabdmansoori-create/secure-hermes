@@ -32,7 +32,7 @@ from typing import TYPE_CHECKING
 
 import httpx
 
-from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable, clean_message
+from .local_model import LocalModel, LocalModelInvalid, LocalModelUnavailable, checked_answer, clean_message
 
 if TYPE_CHECKING:
     from .config import AzureEndpoint
@@ -152,7 +152,7 @@ class DeviceModel:
             data = await self.complete(body, timeout_s, stage="answer")
         try:
             choice = data["choices"][0]
-            message = choice["message"]
+            message, usage = checked_answer(choice["message"], data.get("usage"))
             content = strip_thinking(message.get("content") or "")
         except (KeyError, IndexError, TypeError, AttributeError) as exc:
             raise LocalModelInvalid("device model answer had no message") from exc
@@ -162,7 +162,7 @@ class DeviceModel:
         return {
             "message": out,
             "finish_reason": choice.get("finish_reason") or "stop",
-            "usage": data.get("usage") or {},
+            "usage": usage,
             "model": self.model_name,
         }
 
@@ -188,6 +188,8 @@ class DeviceLocalModel(LocalModel):
     confidence comes from the log-probabilities of the level value (llama-server returns them in
     the OpenAI format). Only the transport differs: no key, no deployments, the device's model name.
     """
+
+    answer_provider = "device"
 
     def __init__(self, device: DeviceModel, assess_timeout_s: float = 20.0):
         self.device = device

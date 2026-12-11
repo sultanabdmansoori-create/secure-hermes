@@ -201,7 +201,7 @@ class Action:
         if status not in (200, 404):
             await self._notify(emitter, "error", "The request could not be recorded; nothing was sent.")
             return None
-        await self._status(emitter, "Answering on the local lane only (nothing goes to the cloud model)…", done=False)
+        await self._status(emitter, "Answering on this device only (Sovereign)…", done=False)
         payload = {
             "messages": turn[-60:],
             "mode": "chat",

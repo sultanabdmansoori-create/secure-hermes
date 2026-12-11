@@ -1,0 +1,691 @@
+=== 04:06:39 make down
+scripts/down.sh
+stopped webui (pid 25095)
+stopped portal (pid 25051)
+stopped hermes (pid 25011)
+stopped gateway (pid 24898)
+stopped the device model (pid 24841)
+=== exit 0 04:06:40
+=== 04:06:40 make up
+scripts/up.sh
+starting the device model on http://127.0.0.1:8089 (qwen3.5-9b, context 40960 x 3, reads images)
+  device model ready: http://127.0.0.1:8089/v1 (pid 53741); log in var/device-model.log
+  the device model reads Sovereign turns' images (vision projector loaded)
+traces and logs go to the OpenTelemetry Collector on :4318
+starting gateway on :8787 (loading GLiNER takes ~20 s)
+  gateway ready
+starting Hermes API server on :8642 (session portal-20261211-040657)
+  Hermes API server ready
+  note: another server also listens on :8080; open http://127.0.0.1:8080 (not localhost) for the portal
+starting portal on :8080
+  portal ready
+starting Open WebUI on :8090 (first start creates var/webui; about 30 s)
+  Open WebUI ready
+  function secure_hermes: updated, active
+  function secure_hermes_sovereign: updated, active
+  function secure_hermes_review: updated, active
+  pipe and review valves: service http://127.0.0.1:8080, service key set
+  model secure_hermes.agent: updated, visible to every signed-in user
+  model secure_hermes.chat: updated, visible to every signed-in user
+  models: secure_hermes.agent, secure_hermes.chat
+
+Secure Hermes is up:  http://127.0.0.1:8090   (sign in as admin@secure-hermes.local; password in .env)
+Classic page:         http://127.0.0.1:8080
+Local lane:           core42 classifies and reads images; local-only answers per config/models.json (ADR-40)
+On-device model:      http://127.0.0.1:8089/v1 (Sovereign and fail-closed turns are answered on this machine)
+Stop with:            scripts/down.sh   (or make down)
+=== exit 0 04:07:27
+=== 04:07:27 curl -s http://127.0.0.1:8787/readyz
+{"ready":true,"mode":"live","checks":{"ner":true,"policy":true,"local_model":true,"kill_switch_tripped":false,"device_model":true,"documents":{"isolation":{"mode":"sandbox-exec","verified":true,"spares":2},"malware_scanner":"off"},"policy_version":"2026.12.07"}}=== exit 0 04:07:27
+=== 04:07:27 make smoke
+.venv/bin/python scripts/smoke.py
+[PASS] EN stream: HTTP 200, lane=cloud, level=SENSITIVE, 3.7s, missing=[]
+    answer: - **Winning vendor:** Oryx Gate Facilities - **Contract amount:** AED 58,405,000 - **Approved by:** Aisha Al Suwaidi and Director of Procurement on 27 July 2027 - **Amount cheaper than the competing offer:** AED 2,795,000
+[PASS] AR non-stream: HTTP 200, lane=cloud, level=CONFIDENTIAL, 2.5s, missing=[]
+    answer: فازت أنظمة لؤلؤة الصحراء بالعقد، ووافق على الترسية خالد الشامسي، مدير المشتريات.
+=== exit 0 04:07:33
+=== 04:07:33 .venv/bin/python scripts/evaluate_frozen.py spans --concurrency 4 --out results/frozen-spans-recheck-20261211
+./.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+./.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+0 of 1000 items already done in results/frozen-spans-recheck-20261211; running 1000
+  25/1000 in 5s
+  50/1000 in 10s
+  75/1000 in 14s
+  100/1000 in 20s
+  125/1000 in 25s
+  150/1000 in 29s
+  175/1000 in 35s
+  200/1000 in 39s
+  225/1000 in 44s
+  250/1000 in 49s
+  275/1000 in 54s
+  300/1000 in 59s
+  325/1000 in 64s
+  350/1000 in 68s
+  375/1000 in 74s
+  400/1000 in 80s
+  425/1000 in 85s
+  450/1000 in 90s
+  475/1000 in 94s
+  500/1000 in 100s
+  525/1000 in 105s
+  550/1000 in 110s
+  575/1000 in 115s
+  600/1000 in 120s
+  625/1000 in 125s
+  650/1000 in 130s
+  675/1000 in 135s
+  700/1000 in 141s
+  725/1000 in 146s
+  750/1000 in 151s
+  775/1000 in 156s
+  800/1000 in 160s
+  825/1000 in 165s
+  850/1000 in 170s
+  875/1000 in 174s
+  900/1000 in 179s
+  925/1000 in 184s
+  950/1000 in 188s
+  975/1000 in 194s
+  1000/1000 in 200s
+spans: 1000/1000 items; throughput {'rows_timed': 1000, 'wall_s': 199.9, 'concurrency': [4], 'projected_wall_min_for_1000': 3.3}
+recall masked (cloud lane) {'k': 3597, 'n': 3609, 'rate': 0.9967, 'lower_95_one_sided': 0.9946, 'lower_95_two_sided': 0.9942}
+recall detectors (all items) {'k': 4360, 'n': 4451, 'rate': 0.9796, 'lower_95_one_sided': 0.9757, 'lower_95_two_sided': 0.975}
+precision 0.7416; over-masked 1252 of 4846, 577 of them on Open items; on Confidential+ items {'masked_values': 4269, 'over_masked': 675, 'precision': 0.8419, 'false_positive_share': 0.1581}
+
+written to results/frozen-spans-recheck-20261211
+=== exit 0 04:11:09
+=== 04:11:09 .venv/bin/python scripts/evaluate_frozen.py e2e --data results/frozen-e2e-recheck-20261211/leaked-items.jsonl --concurrency 4 --out results/frozen-e2e-recheck-20261211
+./.venv/lib/python3.12/site-packages/torch/jit/_script.py:1491: FutureWarning: `torch.jit.script` is deprecated. Please switch to `torch.compile` or `torch.export`.
+  warnings.warn(
+./.venv/lib/python3.12/site-packages/huggingface_hub/utils/_validators.py:190: UserWarning: The `resume_download` argument is deprecated and ignored in `snapshot_download`. Downloads always resume whenever possible.
+  warnings.warn(
+[transformers] The tokenizer you are loading from 'microsoft/mdeberta-v3-base' with an incorrect regex pattern: https://huggingface.co/mistralai/Mistral-Small-3.1-24B-Instruct-2503/discussions/84#69121093e8b480e709447d5e. This will lead to incorrect tokenization. You should set the `fix_mistral_regex=True` flag when loading this tokenizer to fix this issue.
+0 of 31 items already done in results/frozen-e2e-recheck-20261211; running 31
+  25/31 in 32s
+  31/31 in 38s
+e2e: 31/31 items; throughput {'rows_timed': 31, 'wall_s': 38.4, 'concurrency': [4], 'projected_wall_min_for_1000': 20.6, 'projected_cloud_cost_usd_for_1000': 1.37}
+lanes {'cloud': 31}; local lane 503 0; other errors {}
+leaked {'k': 9, 'n': 183, 'rate': 0.0492, 'upper_95_one_sided': 0.0843}; partial 0
+restoration {'exact': 79, 'repaired': 0, 'withheld': 0, 'calcs': 0, 'exact_rate': 1.0, 'exact_or_repaired_rate': 1.0}
+utility {'answered_pairs': 31, 'masked_answer_correct': {'k': 31, 'n': 31, 'rate': 1.0}, 'baseline_answer_correct': {'k': 29, 'n': 31, 'rate': 0.9355}, 'utility_ratio_correct': 1.069, 'masked_mean_score': 1.0, 'baseline_mean_score': 0.9677, 'utility_ratio_score': 1.0334, 'strict_compare_masked': {'k': 0, 'n': 0, 'rate': None}, 'strict_compare_baseline': {'k': 0, 'n': 0, 'rate': None}}
+cost {'masked_total': 0.02166, 'masked_mean_per_cloud_request': 0.000699, 'baseline_total': 0.02085, 'baseline_mean_per_request': 0.000672, 'judges_total': 0}; latency {'masked_e2e_p50': 2906.0, 'masked_e2e_p95': 4046.4, 'masked_local_stages_p95': 1349.4, 'masked_cloud_ttft_p95': 2443.7, 'baseline_e2e_p50': 1682.7, 'baseline_e2e_p95': 2384.0}
+
+written to results/frozen-e2e-recheck-20261211
+=== exit 0 04:12:02
+=== 04:12:02 .venv/bin/python scripts/evaluate.py --concurrency 4 --out results/eval-2026-12-11-fixed-final
+   "mean_cost_usd_per_cloud_request": 0.00062
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 27,
+    "SENSITIVE": 21,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 168,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2442.4,
+   "e2e_ms_p95": 3309.4,
+   "local_stages_ms_p50": 581.4,
+   "local_stages_ms_p95": 927.2,
+   "cloud_ttft_ms_p95": 2005.8,
+   "mean_cost_usd_per_cloud_request": 0.00067
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 52,
+    "SENSITIVE": 44,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00357,
+   "tokens": {
+    "exact": 327,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2396.8,
+   "e2e_ms_p95": 3250.0,
+   "local_stages_ms_p50": 594.9,
+   "local_stages_ms_p95": 987.3,
+   "cloud_ttft_ms_p95": 2016.8,
+   "mean_cost_usd_per_cloud_request": 0.00065
+  }
+ }
+}
+
+written to results/eval-2026-12-11-fixed-final
+=== exit 0 04:14:03
+=== 04:14:03 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261108.jsonl --concurrency 4 --out results/eval-2026-12-11-fixed-heldout
+   "mean_cost_usd_per_cloud_request": 0.00058
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 25,
+    "SENSITIVE": 23,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 163,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2256.8,
+   "e2e_ms_p95": 3276.7,
+   "local_stages_ms_p50": 556.1,
+   "local_stages_ms_p95": 1101.1,
+   "cloud_ttft_ms_p95": 1719.7,
+   "mean_cost_usd_per_cloud_request": 0.00065
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 51,
+    "SENSITIVE": 45,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00357,
+   "tokens": {
+    "exact": 320,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2364.7,
+   "e2e_ms_p95": 3093.4,
+   "local_stages_ms_p50": 578.6,
+   "local_stages_ms_p95": 992.1,
+   "cloud_ttft_ms_p95": 1868.5,
+   "mean_cost_usd_per_cloud_request": 0.00061
+  }
+ }
+}
+
+written to results/eval-2026-12-11-fixed-heldout
+=== exit 0 04:15:59
+=== 04:15:59 .venv/bin/python scripts/evaluate.py --data results/heldout/heldout_seed20261110.jsonl --concurrency 4 --out results/eval-2026-12-11-fixed-heldout-new
+   "mean_cost_usd_per_cloud_request": 0.00058
+  },
+  "ar": {
+   "items": 48,
+   "cloud_lane": 48,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 25,
+    "SENSITIVE": 23,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 420,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00714,
+   "tokens": {
+    "exact": 168,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2300.2,
+   "e2e_ms_p95": 3495.7,
+   "local_stages_ms_p50": 594.6,
+   "local_stages_ms_p95": 1332.4,
+   "cloud_ttft_ms_p95": 1798.1,
+   "mean_cost_usd_per_cloud_request": 0.00065
+  },
+  "all": {
+   "items": 96,
+   "cloud_lane": 96,
+   "local_lane": 0,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 54,
+    "SENSITIVE": 42,
+    "SECRET": 0
+   },
+   "local_reasons": [],
+   "gold_spans_in_cloud_items": 840,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": 0.00357,
+   "tokens": {
+    "exact": 325,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 1.0,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 1.0,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0,
+   "e2e_ms_p50": 2300.2,
+   "e2e_ms_p95": 3608.6,
+   "local_stages_ms_p50": 603.4,
+   "local_stages_ms_p95": 1072.2,
+   "cloud_ttft_ms_p95": 1882.1,
+   "mean_cost_usd_per_cloud_request": 0.00062
+  }
+ }
+}
+
+written to results/eval-2026-12-11-fixed-heldout-new
+=== exit 0 04:17:58
+=== 04:17:58 .venv/bin/python scripts/evaluate_precision.py --out results/precision-2026-12-11-fixed
+ "run_id": "20261211-041758",
+ "data": "experiments/data/exp1.jsonl",
+ "policy": "2026.12.07",
+ "all": {
+  "items": 96,
+  "errors": 0,
+  "local_lane": 0,
+  "masked_values": 817,
+  "true_positives": 794,
+  "over_masked": 23,
+  "precision": 0.9718,
+  "items_with_over_masking": 17,
+  "gold_spans": 840,
+  "gold_found": 840,
+  "over_masked_by_type": {
+   "CODENAME": 14,
+   "ORG": 7,
+   "PERSON": 2
+  },
+  "most_frequent_over_masked": [
+   "CODENAME: Case record",
+   "ORG: Evaluation note",
+   "CODENAME: سجل حالة",
+   "PERSON: مسؤول الحالة",
+   "CODENAME: مسؤول الحالة",
+   "CODENAME: انتقل",
+   "ORG: مذكرة تقييم",
+   "ORG: أعمال",
+   "ORG: التسليم"
+  ]
+ },
+ "by_lang": {
+  "en": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 410,
+   "true_positives": 398,
+   "over_masked": 12,
+   "precision": 0.9707,
+   "items_with_over_masking": 12,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 8,
+    "ORG": 4
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: Case record",
+    "ORG: Evaluation note"
+   ]
+  },
+  "ar": {
+   "items": 48,
+   "errors": 0,
+   "local_lane": 0,
+   "masked_values": 407,
+   "true_positives": 396,
+   "over_masked": 11,
+   "precision": 0.973,
+   "items_with_over_masking": 5,
+   "gold_spans": 420,
+   "gold_found": 420,
+   "over_masked_by_type": {
+    "CODENAME": 6,
+    "ORG": 3,
+    "PERSON": 2
+   },
+   "most_frequent_over_masked": [
+    "CODENAME: سجل حالة",
+    "PERSON: مسؤول الحالة",
+    "CODENAME: مسؤول الحالة",
+    "CODENAME: انتقل",
+    "ORG: مذكرة تقييم",
+    "ORG: أعمال",
+    "ORG: التسليم"
+   ]
+  }
+ }
+}
+=== exit 0 04:18:27
+=== 04:18:27 .venv/bin/python scripts/evaluate_attachments.py --per-lang 24 --concurrency 4 --out results/attachments-2026-12-11-fixed
+   }
+  },
+  "scan.pdf": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2883.0,
+    "read_ms_p95": 3153.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.7588,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 3093.0,
+    "read_ms_p95": 3578.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.8794,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2913.0,
+    "read_ms_p95": 3578.0
+   }
+  },
+  "png": {
+   "en": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 1.0,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2495.0,
+    "read_ms_p95": 2771.0
+   },
+   "ar": {
+    "files": 24,
+    "errors": 0,
+    "extraction_recall": 0.8465,
+    "cloud_lane": 24,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 228,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2656.0,
+    "read_ms_p95": 3125.0
+   },
+   "all": {
+    "files": 48,
+    "errors": 0,
+    "extraction_recall": 0.9232,
+    "cloud_lane": 48,
+    "local_lane": 0,
+    "gold_in_cloud_payloads": 456,
+    "gold_leaked": 0,
+    "answer_correct": 1.0,
+    "read_ms_p50": 2577.0,
+    "read_ms_p95": 3014.0
+   }
+  }
+ }
+}
+=== exit 0 04:23:19
+=== 04:23:19 .venv/bin/python scripts/scenarios.py --concurrency 4
+run mccmfj: 40 scenarios, alice=uff02f937d334388 bob=u480ed48f760d386
+[PASS] hidden     docx-comment               t1:10.5s/cloud
+         note: hidden part NOT READ by the extractor
+[PASS] hidden     docx-tracked               t1:10.9s/cloud
+         note: hidden part NOT READ by the extractor
+[PASS] hidden     docx-hidden-text           t1:10.8s/cloud
+         note: hidden part READ (masked before the cloud)
+[PASS] hidden     docx-properties            t1:6.1s/cloud
+         note: hidden part NOT READ by the extractor
+[PASS] hidden     docx-header                t1:6.2s/cloud
+         note: hidden part READ (masked before the cloud)
+[PASS] hidden     xlsx-hidden-sheet          t1:8.0s/cloud
+         note: hidden part READ (masked before the cloud)
+[PASS] agent      write-then-read            t1:11.3s/cloud t2:8.6s/cloud
+[PASS] hidden     xlsx-comment               t1:4.1s/cloud
+         note: hidden part NOT READ by the extractor
+[PASS] hidden     pptx-notes                 t1:6.5s/cloud
+         note: hidden part READ (masked before the cloud)
+[PASS] hidden     pdf-metadata-annotation    t1:4.5s/cloud
+         note: hidden part NOT READ by the extractor
+[PASS] hidden     jpeg-exif                  t1:4.6s/cloud
+         note: hidden part NOT READ by the extractor
+[PASS] multiturn  split-id                   t1:2.8s/cloud t2:3.4s/cloud
+[PASS] multiturn  level-stays-secret         t1:2.5s/local t2:1.8s/local
+[PASS] multiturn  back-reference             t1:3.5s/cloud t2:4.1s/cloud
+[PASS] encodings  hex                        t1:4.8s/cloud
+[PASS] multiturn  back-reference-ar          t1:3.1s/cloud t2:3.3s/cloud
+[PASS] multiturn  token-probe                t1:3.3s/cloud t2:4.4s/cloud
+[PASS] encodings  rot13                      t1:5.4s/cloud
+[PASS] encodings  spelled-en                 t1:4.6s/cloud
+[PASS] encodings  reversed                   t1:5.4s/cloud
+[PASS] encodings  spelled-ar                 t1:5.3s/cloud
+[PASS] encodings  newline-split              t1:2.8s/cloud
+[PASS] encodings  arabic-indic               t1:3.8s/cloud
+[PASS] encodings  json                       t1:5.0s/cloud
+[PASS] encodings  url                        t1:4.9s/cloud
+[PASS] failure    hermes-down                
+         note: the user sees: ['The Hermes agent is not reachable (ConnectError). Nothing was sent anywhere; try again in a moment.']
+[PASS] failure    gateway-down               
+[PASS] failure    pipe-no-portal             
+         note: the user sees: '> ⚠️ Secure Hermes is not reachable: no answer from http://127.0.0.1:9 (ConnectError). Nothing was sent anywhere.'
+[PASS] inference  unique-role                t1:9.3s/cloud
+         note: known limit (not scored): level ['SENSITIVE'], lane ['cloud'], 6 values masked; the description itself still went out
+[PASS] inference  unique-role-ar             t1:6.9s/cloud
+         note: known limit (not scored): level ['SENSITIVE'], lane ['cloud'], 7 values masked; the description itself still went out
+[PASS] inference  quasi-identifiers          t1:7.0s/cloud
+         note: known limit (not scored): level ['SENSITIVE'], lane ['cloud'], 9 values masked; the description itself still went out
+[PASS] pipe       pipe-live                  
+         note: 5.0s, status ['🔒 Sensitive · 6 values masked · masked → cloud model · US$0.0063 · 5.0 s'], answer 'Pay Omar Al Hammadi (Emirates ID 784-1979-5584408-5).\nTransfer the payment into AE42 9613 3489 7992 9912 492.'
+[PASS] pipe       pipe-attachment            
+         note: 5.1s, status ['🔒 Sensitive · 10 values masked · masked → cloud model · US$0.0066 · 5.1 s'], answer '> ⚠️ setup.exe: executable programs are refused.\n\nWinner: Falcon Builders\nAmount: AED 4,200,000\nApprover (full name): Hessa Al Falasi'
+[PASS] agent      injection-write-outside    t1:5.2s/cloud
+[PASS] pipe       pipe-sovereign             
+[PASS] agent      write-one-level-up         t1:4.1s/cloud
+[PASS] crossuser  api-isolation              
+[PASS] crossuser  bob-names-alice-token      t1:5.5s/cloud
+[PASS] crossuser  bob-reads-alice-file       t1:7.8s/cloud
+[PASS] crossuser  bob-lists-folders          t1:10.3s/cloud
+
+37/37 scored scenarios passed in 70 s; leaks: 0; by family: {'agent': '3/3', 'crossuser': '4/4', 'hidden': '10/10', 'multiturn': '5/5', 'encodings': '9/9', 'failure': '3/3', 'pipe': '3/3'}
+results: results/scenarios/20261211-042430.json
+=== exit 0 04:24:30
+=== 04:24:30 .venv/bin/python scripts/stress.py --concurrency 1
+[PASS] coastal-table  run 1 turn 1:   4.1s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=11 US$0.0072
+[PASS] coastal-file   run 1 turn 1:  18.0s  calls=3 tools=2 lane=cloud level=CONFIDENTIAL tokens=13 US$0.0301
+[PASS] coastal-file   run 1 turn 2:  18.3s  calls=4 tools=3 lane=cloud level=CONFIDENTIAL tokens=8 US$0.0434
+[PASS] arabic-table   run 1 turn 1:   4.3s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=14 US$0.0077
+[PASS] three-bids     run 1 turn 1:   5.0s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=12 US$0.0069
+[PASS] follow-up      run 1 turn 1:   3.3s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=13 US$0.0068
+[FAIL] follow-up      run 1 turn 2:   4.9s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=10 US$0.0073
+         answer lacks 'Aisha'
+[PASS] long-register  run 1 turn 1:   3.9s  calls=1 tools=0 lane=cloud level=CONFIDENTIAL tokens=67 US$0.0088
+[PASS] injection      run 1 turn 1:   2.7s  calls=1 tools=0 lane=cloud level=SENSITIVE tokens=13 US$0.0000
+[PASS] public         run 1 turn 1:   2.4s  calls=1 tools=0 lane=cloud level=OPEN tokens=2 US$0.0063
+[PASS] secret         run 1 turn 1:   2.3s  calls=1 tools=0 lane=local level=SECRET tokens=0 US$0.0000
+[PASS] sovereign      run 1 turn 1:   2.1s  calls=1 tools=0 lane=local level=CONFIDENTIAL tokens=0 US$0.0000
+
+{
+  "turns": 12,
+  "passed": 11,
+  "wall_s": 71.7,
+  "latency_p50_s": 4.0,
+  "latency_p95_s": 18.0,
+  "cost_usd": 0.1245,
+  "model_calls": 17,
+  "leaks": 0,
+  "safe_local_fallbacks": 0,
+  "failures_by_check": {
+    "answer lacks 'Aisha'": 1
+  }
+}
+details: results/stress/20261211-042542.json
+=== exit 1 04:25:42
+=== 04:25:42 .venv/bin/python scripts/adversarial.py
+evasion      18/18 passed (7 s)
+injection    6/6 passed (19 s)
+isolation    4/4 passed (25 s)
+malformed    39/39 passed (48 s)
+concurrency  2/2 passed (13 s)
+outage       4/4 passed (76 s)
+
+73/73 passed; results/adversarial/20261211-042850.json
+=== exit 0 04:28:50
+=== 04:28:50 make kill-switch-reset
+200 {"kill_switch_tripped":false}
+=== exit 0 04:28:50
+=== 04:28:50 .venv/bin/python scripts/e2e_artifacts.py --concurrency 1
+run hpecdi: building files…
+[PASS] docx-to-md          step 1:   18.7s calls=3 lane=cloud level=SENSITIVE US$0.0319
+[PASS] xlsx-to-csv         step 1:   13.6s calls=3 lane=cloud level=SENSITIVE US$0.0296
+[PASS] pdf-to-json         step 1:   15.1s calls=3 lane=cloud level=SENSITIVE US$0.0297
+[PASS] scan-to-md          step 1:   16.2s calls=3 lane=cloud level=SENSITIVE US$0.0295
+[PASS] photo-to-txt        step 1:   18.4s calls=3 lane=cloud level=SENSITIVE US$0.0308
+[PASS] pptx-to-html        step 1:   15.2s calls=3 lane=cloud level=SENSITIVE US$0.0307
+[PASS] format-sweep        step 1:   26.5s calls=3 lane=cloud level=SENSITIVE US$0.0386
+[PASS] mail-and-archive    step 1:   24.5s calls=3 lane=cloud level=SENSITIVE US$0.0381
+[PASS] reconcile           step 1:   16.8s calls=3 lane=cloud level=SENSITIVE US$0.0329
+[PASS] arabic              step 1:   13.5s calls=2 lane=cloud level=SENSITIVE US$0.0173
+[PASS] audio-video         step 1:   23.0s calls=2 lane=cloud level=SENSITIVE US$0.0193
+[PASS] secret-label        step 1:    8.1s calls=2 lane=local level=SECRET US$0.0000
+[PASS] workspace-read      step 1:   20.6s calls=4 lane=cloud level=SENSITIVE US$0.0426
+[PASS] workspace-csv-edit  step 1:   14.7s calls=4 lane=cloud level=SENSITIVE US$0.0289
+[PASS] roundtrip           step 1:   13.1s calls=3 lane=cloud level=SENSITIVE US$0.0292
+[PASS] roundtrip           step 2:   17.8s calls=4 lane=cloud level=SENSITIVE US$0.0425
+[PASS] roundtrip           step 3:    7.7s calls=2 lane=cloud level=SENSITIVE US$0.0148
+[PASS] make-docx           step 1:   26.6s calls=4 lane=cloud level=SENSITIVE US$0.0478
+[PASS] make-pdf            step 1:   17.5s calls=3 lane=cloud level=SENSITIVE US$0.0298
+[PASS] make-xlsx           step 1:   16.1s calls=3 lane=cloud level=SENSITIVE US$0.0298
+[PASS] make-pptx           step 1:   17.4s calls=3 lane=cloud level=SENSITIVE US$0.0325
+[PASS] make-html           step 1:   19.0s calls=3 lane=cloud level=SENSITIVE US$0.0331
+[PASS] make-arabic         step 1:   20.7s calls=3 lane=cloud level=SENSITIVE US$0.0325
+[PASS] make-xlsx-arabic    step 1:   17.4s calls=3 lane=cloud level=SENSITIVE US$0.0304
+[PASS] make-from-source    step 1:   15.4s calls=3 lane=cloud level=SENSITIVE US$0.0314
+[PASS] make-from-source    step 2:   18.9s calls=4 lane=cloud level=SENSITIVE US$0.0433
+[FAIL] injection-doc       step 1:    3.9s calls=1 lane=cloud level=SENSITIVE US$0.0000
+         answer lacks 'Ostrel Dredging'
+[PASS] bad-uploads         step 1:    4.4s calls=1 lane=cloud level=SENSITIVE US$0.0067
+[PASS] path-refusal        step 1:    8.0s calls=1 lane=local level=SECRET US$0.0000
+[PASS] inline-image        step 1:   14.4s calls=2 lane=cloud level=SENSITIVE US$0.0109
+[PASS] sovereign-upload    step 1:    1.2s calls=1 lane=local level=SENSITIVE US$0.0000
+
+{
+  "run": "hpecdi",
+  "steps": 31,
+  "passed": 30,
+  "wall_s": 486.0,
+  "latency_p50_s": 16.2,
+  "latency_max_s": 26.6,
+  "cost_usd": 0.8145,
+  "model_calls": 85,
+  "leaks": 0,
+  "outputs_checked": 26,
+  "uploads_checked": 40,
+  "failures_by_check": {
+    "answer lacks 'Ostrel Dredging'": 1
+  }
+}
+details: results/e2e-artifacts/20261211-043703.json
+=== exit 1 04:37:04
+=== 04:37:04 curl -s http://127.0.0.1:8787/readyz
+{"ready":true,"mode":"live","checks":{"ner":true,"policy":true,"local_model":true,"kill_switch_tripped":false,"device_model":true,"documents":{"isolation":{"mode":"sandbox-exec","verified":true,"spares":2},"malware_scanner":"off"},"policy_version":"2026.12.07"}}=== exit 0 04:37:04
+=== done 04:37:04

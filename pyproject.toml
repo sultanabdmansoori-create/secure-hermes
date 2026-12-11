@@ -93,6 +93,11 @@ markers = [
     "ner: loads the GLiNER model (slow first run)",
 ]
 addopts = "-m 'not live'"
+filterwarnings = [
+    # The log shipper uses the SDK's handler on purpose (ADR-38): the replacement package pulls in
+    # an instrumentation layer this project does not use. The warning also prints a local path.
+    "ignore:.LoggingHandler. in .opentelemetry-sdk. is deprecated:DeprecationWarning",
+]
 
 [tool.ruff]
 line-length = 120
@@ -141,23 +146,12 @@ warn_unused_configs = true
 module = [
     "gliner", "faster_whisper", "pytesseract", "pypdfium2", "pyarrow", "pyarrow.*", "olefile",
     "openpyxl", "openpyxl.*", "reportlab", "reportlab.*", "defusedxml", "defusedxml.*",
+    # Open WebUI's own modules: the functions in secure_hermes/webui import them inside Open
+    # WebUI's environment (.venv-webui) and fall back when they are absent, as in the tests.
+    "open_webui", "open_webui.*",
 ]
 ignore_missing_imports = true
 
-[[tool.mypy.overrides]]
-# Modules with type errors that are not fixed yet. Each is a typing gap, not a known bug:
-# gateway (Optionals the control flow rules out, an unannotated list, a loosely typed handler
-# table), sanitizer.pipeline (an Optional the echo regions' layout rules out), portal.app (sort
-# keys typed as object, an UploadFile|str form field) and webui.pipe_secure_hermes (sort keys, an
-# unannotated variable, and Open WebUI imports that exist only in Open WebUI's environment).
-# Remove an entry once its module passes.
-module = [
-    "secure_hermes.gateway",
-    "secure_hermes.sanitizer.pipeline",
-    "secure_hermes.portal.app",
-    "secure_hermes.webui.pipe_secure_hermes",
-]
-ignore_errors = true
 
 [tool.coverage.run]
 source = ["secure_hermes"]
@@ -166,3 +160,8 @@ omit = ["secure_hermes/attachments/mcp_server.py"]  # runs inside Hermes; covere
 [tool.coverage.report]
 show_missing = false
 skip_covered = false
+# The gate: `make coverage` (and CI) fails below this. The offline suite measures 86% on macOS and
+# 85% on the CI runner, where the tests that need LibreOffice, ffmpeg or Tesseract are skipped
+# (11 Dec 2026). The uncovered lines are mostly the converters, rare formats and the NER model path,
+# which the live tests and the evaluations run.
+fail_under = 82

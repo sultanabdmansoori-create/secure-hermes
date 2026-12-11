@@ -66,7 +66,7 @@ async def portal(tmp_path):
 
     upstream_client = httpx.AsyncClient(transport=httpx.MockTransport(upstream))
     app = create_portal_app(replace(CFG, workspace=tmp_path / "workspace"), client=upstream_client)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
         yield c
     await upstream_client.aclose()
 
@@ -130,7 +130,7 @@ async def test_hermes_down_is_reported_in_stream(portal):
             transport=httpx.MockTransport(lambda req: (_ for _ in ()).throw(httpx.ConnectError("refused")))
         ),
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
         r = await c.post("/api/chat", json={"messages": [{"role": "user", "content": "hi"}]})
     assert "Hermes agent is not reachable" in r.text and "Nothing was sent anywhere" in r.text
 
@@ -162,7 +162,7 @@ async def portal_ws(tmp_path):
     app = create_portal_app(
         replace(CFG, workspace=ws), client=httpx.AsyncClient(transport=httpx.MockTransport(upstream))
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
         yield c
 
 
@@ -208,7 +208,7 @@ async def test_security_headers_and_cross_origin_posts_are_refused(portal):
     assert other_site.status_code == 403
     cross = await portal.post("/api/chat", json=body, headers={"Sec-Fetch-Site": "cross-site"})
     assert cross.status_code == 403
-    same = await portal.post("/api/chat", json=body, headers={"Origin": "http://portal"})
+    same = await portal.post("/api/chat", json=body, headers={"Origin": "http://127.0.0.1:8080"})
     assert same.status_code == 200
 
 
@@ -248,7 +248,7 @@ async def test_service_hello_proves_the_key_without_revealing_it(portal):
     app = create_portal_app(
         replace(CFG, service_key=""), client=httpx.AsyncClient(transport=httpx.MockTransport(upstream))
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
         assert (await c.get("/api/service/hello", params={"nonce": nonce})).status_code == 503
 
 
@@ -301,7 +301,7 @@ async def test_inline_turn_streams_thinking_receipts_and_new_files(tmp_path):
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(hermes_writes_a_file))
     app = create_portal_app(replace(CFG, workspace=ws), client=client)
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
         body = {
             "messages": [{"role": "user", "content": "hi"}],
             "user": ALICE,
@@ -331,7 +331,7 @@ async def portal_users(tmp_path):
     app = create_portal_app(
         replace(CFG, workspace=ws), client=httpx.AsyncClient(transport=httpx.MockTransport(upstream))
     )
-    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal") as c:
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
         yield c
 
 
@@ -373,3 +373,32 @@ def test_a_file_is_attached_only_if_a_write_step_of_the_turn_names_it(path, labe
     from secure_hermes.portal.app import named_by
 
     assert named_by(path, labels) is named
+
+
+@pytest.mark.parametrize(
+    "host, status",
+    [
+        ("127.0.0.1:8080", 200),
+        ("localhost:8080", 200),
+        ("[::1]:8080", 200),
+        ("LOCALHOST", 200),
+        ("attacker.example:8080", 421),
+        ("127.0.0.1.attacker.example", 421),
+        ("", 421),
+    ],
+)
+async def test_the_portal_answers_only_to_its_own_host_names(host, status):
+    """DNS rebinding: a page on the attacker's name, re-pointed at 127.0.0.1, is same-origin to the
+    browser and could read the GET routes (chats, files, receipts). Its Host header gives it away."""
+    app = create_portal_app(CFG, httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://127.0.0.1:8080") as c:
+        r = await c.get("/api/models", headers={"Host": host})
+    assert r.status_code == status
+    assert r.headers["x-frame-options"] == "DENY"
+
+
+async def test_a_host_named_in_the_settings_is_accepted():
+    cfg = replace(CFG, hosts=("127.0.0.1", "portal.internal"))
+    app = create_portal_app(cfg, httpx.AsyncClient(transport=httpx.MockTransport(lambda r: httpx.Response(200))))
+    async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app), base_url="http://portal.internal") as c:
+        assert (await c.get("/api/models")).status_code == 200

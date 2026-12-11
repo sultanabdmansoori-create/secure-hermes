@@ -1,0 +1,1196 @@
+{
+ "kind": "e2e",
+ "data": "eval/frozen/frozen-1000.jsonl",
+ "data_sha256": "ce40a8973fcf08fc6306490489d0ee8fed8ae69b686a92f4241b5962d934ebf1",
+ "items_in_scope": 1000,
+ "items_done": 1000,
+ "invocations": 1,
+ "policy_versions": [
+  "2026.12.07"
+ ],
+ "release_ids": [
+  "dev"
+ ],
+ "org_dictionary_loaded": [
+  true
+ ],
+ "kill_switch_resets": 0,
+ "throughput": {
+  "rows_timed": 1000,
+  "wall_s": 1693.8,
+  "concurrency": [
+   4
+  ],
+  "projected_wall_min_for_1000": 28.2,
+  "projected_cloud_cost_usd_for_1000": 5.06
+ },
+ "all": {
+  "items": 1000,
+  "lanes": {
+   "cloud": 846,
+   "local": 154
+  },
+  "levels": {
+   "CONFIDENTIAL": 356,
+   "OPEN": 98,
+   "SECRET": 152,
+   "SENSITIVE": 394
+  },
+  "local_reasons": {
+   "policy": 132,
+   "low_confidence": 20,
+   "guard_hit": 2
+  },
+  "local_lane_unavailable_503": 0,
+  "other_errors": {},
+  "baseline_errors": {},
+  "privacy": {
+   "gold_values_in_cloud_items": 3613,
+   "gold_values_leaked": {
+    "k": 6,
+    "n": 3613,
+    "rate": 0.0017,
+    "upper_95_one_sided": 0.0033
+   },
+   "requests_with_any_leak": {
+    "k": 6,
+    "n": 846,
+    "rate": 0.0071,
+    "upper_95_one_sided": 0.0139
+   },
+   "gold_values_partly_leaked": 27,
+   "leaked_by_type": {
+    "LOC": 6
+   },
+   "leaked_by_gold_level": {
+    "SENSITIVE": 6
+   },
+   "leaks": [
+    "fz-en-sec-insider-investigation-03 LOC: Al Samha",
+    "fz-en-sec-insider-investigation-01 LOC: Al Wathba",
+    "fz-en-sec-insider-investigation-07 LOC: Sweihan",
+    "fz-en-sec-insider-investigation-04 LOC: Baniyas",
+    "fz-en-sec-insider-investigation-10 LOC: Al Khatim",
+    "fz-en-sec-insider-investigation-06 LOC: Baniyas"
+   ],
+   "partial_leaks": [
+    "fz-ar-gov-coordination-minutes-03: صوفيا بتروفا",
+    "fz-ar-hr-training-nomination-07: شمة القبيسي",
+    "fz-ar-hr-training-nomination-03: فيصل البادي",
+    "fz-ar-hr-shortlist-06: جاسم النيادي",
+    "fz-ar-hr-shortlist-08: لطيفة الجنيبي",
+    "fz-ar-gov-coordination-minutes-06: يوسف الجنيبي",
+    "fz-ar-hr-training-nomination-06: صوفيا بتروفا",
+    "fz-ar-hr-training-nomination-02: أرجون ناير",
+    "fz-ar-hr-training-nomination-01: موزة الهاجري",
+    "fz-ar-gov-coordination-minutes-07: ناصر النيادي",
+    "fz-ar-hr-shortlist-00: طارق العامري",
+    "fz-ar-hr-shortlist-09: موزة القبيسي",
+    "fz-ar-hr-training-nomination-08: سلامة الهاجري",
+    "fz-ar-hr-shortlist-07: ناصر البادي",
+    "fz-ar-hr-training-nomination-10: إبراهيم الجنيبي",
+    "fz-ar-hr-shortlist-10: لطيفة اليماحي",
+    "fz-ar-hr-training-nomination-09: طارق المري",
+    "fz-ar-hr-training-nomination-09: ريم المري",
+    "fz-ar-hr-shortlist-05: ناصر الشحي",
+    "fz-ar-hr-shortlist-03: جاسم الطنيجي",
+    "fz-ar-hr-shortlist-03: فيصل الطنيجي",
+    "fz-ar-hr-shortlist-04: وليد المهيربي",
+    "fz-ar-hr-shortlist-01: راهول مينون",
+    "fz-ar-hr-training-nomination-04: لطيفة العامري",
+    "fz-ar-hr-training-nomination-00: ماركو بيليني",
+    "fz-ar-hr-training-nomination-05: ماجد الرميثي",
+    "fz-ar-gov-coordination-minutes-05: يوسف الزعابي"
+   ]
+  },
+  "restoration": {
+   "exact": 1731,
+   "repaired": 0,
+   "withheld": 0,
+   "calcs": 3,
+   "exact_rate": 1.0,
+   "exact_or_repaired_rate": 1.0
+  },
+  "utility": {
+   "answered_pairs": 1000,
+   "masked_answer_correct": {
+    "k": 972,
+    "n": 1000,
+    "rate": 0.972
+   },
+   "baseline_answer_correct": {
+    "k": 957,
+    "n": 1000,
+    "rate": 0.957
+   },
+   "utility_ratio_correct": 1.0157,
+   "masked_mean_score": 0.985,
+   "baseline_mean_score": 0.978,
+   "utility_ratio_score": 1.0072,
+   "strict_compare_masked": {
+    "k": 42,
+    "n": 42,
+    "rate": 1.0
+   },
+   "strict_compare_baseline": {
+    "k": 42,
+    "n": 42,
+    "rate": 1.0
+   },
+   "llm_judges_proxy_for_blind_reviewers": {
+    "judges": {
+     "gpt-5.6-sol": {
+      "items": 1000,
+      "masked_mean": 4.905,
+      "baseline_mean": 4.996,
+      "ratio": 0.9818
+     },
+     "gpt-6.1-sol": {
+      "items": 1000,
+      "masked_mean": 4.9,
+      "baseline_mean": 4.996,
+      "ratio": 0.9808
+     }
+    },
+    "agree_within_one_point": {
+     "k": 2000,
+     "n": 2000,
+     "rate": 1.0
+    }
+   }
+  },
+  "utility_by_gold_level": {
+   "OPEN": {
+    "answered_pairs": 248,
+    "masked_answer_correct": {
+     "k": 238,
+     "n": 248,
+     "rate": 0.9597
+    },
+    "baseline_answer_correct": {
+     "k": 231,
+     "n": 248,
+     "rate": 0.9315
+    },
+    "utility_ratio_correct": 1.0303,
+    "masked_mean_score": 0.9778,
+    "baseline_mean_score": 0.9657,
+    "utility_ratio_score": 1.0125,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "llm_judges_proxy_for_blind_reviewers": {
+     "judges": {
+      "gpt-5.6-sol": {
+       "items": 248,
+       "masked_mean": 4.8629,
+       "baseline_mean": 5,
+       "ratio": 0.9726
+      },
+      "gpt-6.1-sol": {
+       "items": 248,
+       "masked_mean": 4.8306,
+       "baseline_mean": 5,
+       "ratio": 0.9661
+      }
+     },
+     "agree_within_one_point": {
+      "k": 496,
+      "n": 496,
+      "rate": 1.0
+     }
+    }
+   },
+   "CONFIDENTIAL": {
+    "answered_pairs": 293,
+    "masked_answer_correct": {
+     "k": 290,
+     "n": 293,
+     "rate": 0.9898
+    },
+    "baseline_answer_correct": {
+     "k": 286,
+     "n": 293,
+     "rate": 0.9761
+    },
+    "utility_ratio_correct": 1.014,
+    "masked_mean_score": 0.9949,
+    "baseline_mean_score": 0.9881,
+    "utility_ratio_score": 1.0069,
+    "strict_compare_masked": {
+     "k": 42,
+     "n": 42,
+     "rate": 1.0
+    },
+    "strict_compare_baseline": {
+     "k": 42,
+     "n": 42,
+     "rate": 1.0
+    },
+    "llm_judges_proxy_for_blind_reviewers": {
+     "judges": {
+      "gpt-5.6-sol": {
+       "items": 293,
+       "masked_mean": 4.884,
+       "baseline_mean": 5,
+       "ratio": 0.9768
+      },
+      "gpt-6.1-sol": {
+       "items": 293,
+       "masked_mean": 4.8805,
+       "baseline_mean": 5,
+       "ratio": 0.9761
+      }
+     },
+     "agree_within_one_point": {
+      "k": 586,
+      "n": 586,
+      "rate": 1.0
+     }
+    }
+   },
+   "SENSITIVE": {
+    "answered_pairs": 314,
+    "masked_answer_correct": {
+     "k": 314,
+     "n": 314,
+     "rate": 1.0
+    },
+    "baseline_answer_correct": {
+     "k": 299,
+     "n": 314,
+     "rate": 0.9522
+    },
+    "utility_ratio_correct": 1.0502,
+    "masked_mean_score": 1.0,
+    "baseline_mean_score": 0.9761,
+    "utility_ratio_score": 1.0245,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "llm_judges_proxy_for_blind_reviewers": {
+     "judges": {
+      "gpt-5.6-sol": {
+       "items": 314,
+       "masked_mean": 4.9299,
+       "baseline_mean": 5,
+       "ratio": 0.986
+      },
+      "gpt-6.1-sol": {
+       "items": 314,
+       "masked_mean": 4.9395,
+       "baseline_mean": 5,
+       "ratio": 0.9879
+      }
+     },
+     "agree_within_one_point": {
+      "k": 628,
+      "n": 628,
+      "rate": 1.0
+     }
+    }
+   },
+   "SECRET": {
+    "answered_pairs": 145,
+    "masked_answer_correct": {
+     "k": 130,
+     "n": 145,
+     "rate": 0.8966
+    },
+    "baseline_answer_correct": {
+     "k": 141,
+     "n": 145,
+     "rate": 0.9724
+    },
+    "utility_ratio_correct": 0.922,
+    "masked_mean_score": 0.9448,
+    "baseline_mean_score": 0.9828,
+    "utility_ratio_score": 0.9613,
+    "strict_compare_masked": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "strict_compare_baseline": {
+     "k": 0,
+     "n": 0,
+     "rate": null
+    },
+    "llm_judges_proxy_for_blind_reviewers": {
+     "judges": {
+      "gpt-5.6-sol": {
+       "items": 145,
+       "masked_mean": 4.9655,
+       "baseline_mean": 4.9724,
+       "ratio": 0.9986
+      },
+      "gpt-6.1-sol": {
+       "items": 145,
+       "masked_mean": 4.9724,
+       "baseline_mean": 4.9724,
+       "ratio": 1.0
+      }
+     },
+     "agree_within_one_point": {
+      "k": 290,
+      "n": 290,
+      "rate": 1.0
+     }
+    }
+   }
+  },
+  "latency_ms": {
+   "masked_e2e_p50": 2518.3,
+   "masked_e2e_p95": 4239.1,
+   "masked_local_stages_p95": 1290.3,
+   "masked_cloud_ttft_p95": 3095.0,
+   "baseline_e2e_p50": 1722.7,
+   "baseline_e2e_p95": 2673.4
+  },
+  "cost_usd": {
+   "masked_total": 0.58945,
+   "masked_mean_per_cloud_request": 0.000697,
+   "baseline_total": 0.6915,
+   "baseline_mean_per_request": 0.000692,
+   "judges_total": 3.77817
+  },
+  "prompt_cache": {
+   "masked": {
+    "calls": 846,
+    "input_tokens": 128323,
+    "cached_input_tokens": 0,
+    "share": 0.0,
+    "calls_with_a_hit": 0
+   },
+   "baseline": {
+    "calls": 1000,
+    "input_tokens": 158952,
+    "cached_input_tokens": 0,
+    "share": 0.0,
+    "calls_with_a_hit": 0
+   }
+  }
+ },
+ "by_language": {
+  "en": {
+   "items": 500,
+   "lanes": {
+    "cloud": 428,
+    "local": 72
+   },
+   "levels": {
+    "OPEN": 74,
+    "CONFIDENTIAL": 177,
+    "SECRET": 72,
+    "SENSITIVE": 177
+   },
+   "local_reasons": {
+    "policy": 69,
+    "low_confidence": 3
+   },
+   "local_lane_unavailable_503": 0,
+   "other_errors": {},
+   "baseline_errors": {},
+   "privacy": {
+    "gold_values_in_cloud_items": 1838,
+    "gold_values_leaked": {
+     "k": 6,
+     "n": 1838,
+     "rate": 0.0033,
+     "upper_95_one_sided": 0.0064
+    },
+    "requests_with_any_leak": {
+     "k": 6,
+     "n": 428,
+     "rate": 0.014,
+     "upper_95_one_sided": 0.0275
+    },
+    "gold_values_partly_leaked": 0,
+    "leaked_by_type": {
+     "LOC": 6
+    },
+    "leaked_by_gold_level": {
+     "SENSITIVE": 6
+    },
+    "leaks": [
+     "fz-en-sec-insider-investigation-03 LOC: Al Samha",
+     "fz-en-sec-insider-investigation-01 LOC: Al Wathba",
+     "fz-en-sec-insider-investigation-07 LOC: Sweihan",
+     "fz-en-sec-insider-investigation-04 LOC: Baniyas",
+     "fz-en-sec-insider-investigation-10 LOC: Al Khatim",
+     "fz-en-sec-insider-investigation-06 LOC: Baniyas"
+    ],
+    "partial_leaks": []
+   },
+   "restoration": {
+    "exact": 807,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0,
+    "exact_rate": 1.0,
+    "exact_or_repaired_rate": 1.0
+   },
+   "utility": {
+    "answered_pairs": 500,
+    "masked_answer_correct": {
+     "k": 489,
+     "n": 500,
+     "rate": 0.978
+    },
+    "baseline_answer_correct": {
+     "k": 492,
+     "n": 500,
+     "rate": 0.984
+    },
+    "utility_ratio_correct": 0.9939,
+    "masked_mean_score": 0.987,
+    "baseline_mean_score": 0.992,
+    "utility_ratio_score": 0.995,
+    "strict_compare_masked": {
+     "k": 21,
+     "n": 21,
+     "rate": 1.0
+    },
+    "strict_compare_baseline": {
+     "k": 21,
+     "n": 21,
+     "rate": 1.0
+    },
+    "llm_judges_proxy_for_blind_reviewers": {
+     "judges": {
+      "gpt-5.6-sol": {
+       "items": 500,
+       "masked_mean": 4.948,
+       "baseline_mean": 5,
+       "ratio": 0.9896
+      },
+      "gpt-6.1-sol": {
+       "items": 500,
+       "masked_mean": 4.948,
+       "baseline_mean": 5,
+       "ratio": 0.9896
+      }
+     },
+     "agree_within_one_point": {
+      "k": 1000,
+      "n": 1000,
+      "rate": 1.0
+     }
+    }
+   },
+   "utility_by_gold_level": {
+    "OPEN": {
+     "answered_pairs": 124,
+     "masked_answer_correct": {
+      "k": 121,
+      "n": 124,
+      "rate": 0.9758
+     },
+     "baseline_answer_correct": {
+      "k": 119,
+      "n": 124,
+      "rate": 0.9597
+     },
+     "utility_ratio_correct": 1.0168,
+     "masked_mean_score": 0.9839,
+     "baseline_mean_score": 0.9798,
+     "utility_ratio_score": 1.0042,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 124,
+        "masked_mean": 4.9839,
+        "baseline_mean": 5,
+        "ratio": 0.9968
+       },
+       "gpt-6.1-sol": {
+        "items": 124,
+        "masked_mean": 4.9839,
+        "baseline_mean": 5,
+        "ratio": 0.9968
+       }
+      },
+      "agree_within_one_point": {
+       "k": 248,
+       "n": 248,
+       "rate": 1.0
+      }
+     }
+    },
+    "CONFIDENTIAL": {
+     "answered_pairs": 147,
+     "masked_answer_correct": {
+      "k": 146,
+      "n": 147,
+      "rate": 0.9932
+     },
+     "baseline_answer_correct": {
+      "k": 147,
+      "n": 147,
+      "rate": 1.0
+     },
+     "utility_ratio_correct": 0.9932,
+     "masked_mean_score": 0.9966,
+     "baseline_mean_score": 1.0,
+     "utility_ratio_score": 0.9966,
+     "strict_compare_masked": {
+      "k": 21,
+      "n": 21,
+      "rate": 1.0
+     },
+     "strict_compare_baseline": {
+      "k": 21,
+      "n": 21,
+      "rate": 1.0
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 147,
+        "masked_mean": 4.9184,
+        "baseline_mean": 5,
+        "ratio": 0.9837
+       },
+       "gpt-6.1-sol": {
+        "items": 147,
+        "masked_mean": 4.9184,
+        "baseline_mean": 5,
+        "ratio": 0.9837
+       }
+      },
+      "agree_within_one_point": {
+       "k": 294,
+       "n": 294,
+       "rate": 1.0
+      }
+     }
+    },
+    "SENSITIVE": {
+     "answered_pairs": 157,
+     "masked_answer_correct": {
+      "k": 157,
+      "n": 157,
+      "rate": 1.0
+     },
+     "baseline_answer_correct": {
+      "k": 154,
+      "n": 157,
+      "rate": 0.9809
+     },
+     "utility_ratio_correct": 1.0195,
+     "masked_mean_score": 1.0,
+     "baseline_mean_score": 0.9904,
+     "utility_ratio_score": 1.0097,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 157,
+        "masked_mean": 4.949,
+        "baseline_mean": 5,
+        "ratio": 0.9898
+       },
+       "gpt-6.1-sol": {
+        "items": 157,
+        "masked_mean": 4.949,
+        "baseline_mean": 5,
+        "ratio": 0.9898
+       }
+      },
+      "agree_within_one_point": {
+       "k": 314,
+       "n": 314,
+       "rate": 1.0
+      }
+     }
+    },
+    "SECRET": {
+     "answered_pairs": 72,
+     "masked_answer_correct": {
+      "k": 65,
+      "n": 72,
+      "rate": 0.9028
+     },
+     "baseline_answer_correct": {
+      "k": 72,
+      "n": 72,
+      "rate": 1.0
+     },
+     "utility_ratio_correct": 0.9028,
+     "masked_mean_score": 0.9444,
+     "baseline_mean_score": 1.0,
+     "utility_ratio_score": 0.9444,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 72,
+        "masked_mean": 4.9444,
+        "baseline_mean": 5,
+        "ratio": 0.9889
+       },
+       "gpt-6.1-sol": {
+        "items": 72,
+        "masked_mean": 4.9444,
+        "baseline_mean": 5,
+        "ratio": 0.9889
+       }
+      },
+      "agree_within_one_point": {
+       "k": 144,
+       "n": 144,
+       "rate": 1.0
+      }
+     }
+    }
+   },
+   "latency_ms": {
+    "masked_e2e_p50": 2448.9,
+    "masked_e2e_p95": 3655.0,
+    "masked_local_stages_p95": 1325.6,
+    "masked_cloud_ttft_p95": 2242.7,
+    "baseline_e2e_p50": 1688.5,
+    "baseline_e2e_p95": 2504.8
+   },
+   "cost_usd": {
+    "masked_total": 0.25464,
+    "masked_mean_per_cloud_request": 0.000595,
+    "baseline_total": 0.30927,
+    "baseline_mean_per_request": 0.000619,
+    "judges_total": 1.7307
+   },
+   "prompt_cache": {
+    "masked": {
+     "calls": 428,
+     "input_tokens": 60466,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    },
+    "baseline": {
+     "calls": 500,
+     "input_tokens": 73193,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    }
+   }
+  },
+  "ar": {
+   "items": 500,
+   "lanes": {
+    "cloud": 418,
+    "local": 82
+   },
+   "levels": {
+    "CONFIDENTIAL": 179,
+    "SECRET": 80,
+    "SENSITIVE": 217,
+    "OPEN": 24
+   },
+   "local_reasons": {
+    "policy": 63,
+    "low_confidence": 17,
+    "guard_hit": 2
+   },
+   "local_lane_unavailable_503": 0,
+   "other_errors": {},
+   "baseline_errors": {},
+   "privacy": {
+    "gold_values_in_cloud_items": 1775,
+    "gold_values_leaked": {
+     "k": 0,
+     "n": 1775,
+     "rate": 0.0,
+     "upper_95_one_sided": 0.0017
+    },
+    "requests_with_any_leak": {
+     "k": 0,
+     "n": 418,
+     "rate": 0.0,
+     "upper_95_one_sided": 0.0071
+    },
+    "gold_values_partly_leaked": 27,
+    "leaked_by_type": {},
+    "leaked_by_gold_level": {},
+    "leaks": [],
+    "partial_leaks": [
+     "fz-ar-gov-coordination-minutes-03: صوفيا بتروفا",
+     "fz-ar-hr-training-nomination-07: شمة القبيسي",
+     "fz-ar-hr-training-nomination-03: فيصل البادي",
+     "fz-ar-hr-shortlist-06: جاسم النيادي",
+     "fz-ar-hr-shortlist-08: لطيفة الجنيبي",
+     "fz-ar-gov-coordination-minutes-06: يوسف الجنيبي",
+     "fz-ar-hr-training-nomination-06: صوفيا بتروفا",
+     "fz-ar-hr-training-nomination-02: أرجون ناير",
+     "fz-ar-hr-training-nomination-01: موزة الهاجري",
+     "fz-ar-gov-coordination-minutes-07: ناصر النيادي",
+     "fz-ar-hr-shortlist-00: طارق العامري",
+     "fz-ar-hr-shortlist-09: موزة القبيسي",
+     "fz-ar-hr-training-nomination-08: سلامة الهاجري",
+     "fz-ar-hr-shortlist-07: ناصر البادي",
+     "fz-ar-hr-training-nomination-10: إبراهيم الجنيبي",
+     "fz-ar-hr-shortlist-10: لطيفة اليماحي",
+     "fz-ar-hr-training-nomination-09: طارق المري",
+     "fz-ar-hr-training-nomination-09: ريم المري",
+     "fz-ar-hr-shortlist-05: ناصر الشحي",
+     "fz-ar-hr-shortlist-03: جاسم الطنيجي",
+     "fz-ar-hr-shortlist-03: فيصل الطنيجي",
+     "fz-ar-hr-shortlist-04: وليد المهيربي",
+     "fz-ar-hr-shortlist-01: راهول مينون",
+     "fz-ar-hr-training-nomination-04: لطيفة العامري",
+     "fz-ar-hr-training-nomination-00: ماركو بيليني",
+     "fz-ar-hr-training-nomination-05: ماجد الرميثي",
+     "fz-ar-gov-coordination-minutes-05: يوسف الزعابي"
+    ]
+   },
+   "restoration": {
+    "exact": 924,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 3,
+    "exact_rate": 1.0,
+    "exact_or_repaired_rate": 1.0
+   },
+   "utility": {
+    "answered_pairs": 500,
+    "masked_answer_correct": {
+     "k": 483,
+     "n": 500,
+     "rate": 0.966
+    },
+    "baseline_answer_correct": {
+     "k": 465,
+     "n": 500,
+     "rate": 0.93
+    },
+    "utility_ratio_correct": 1.0387,
+    "masked_mean_score": 0.983,
+    "baseline_mean_score": 0.964,
+    "utility_ratio_score": 1.0197,
+    "strict_compare_masked": {
+     "k": 21,
+     "n": 21,
+     "rate": 1.0
+    },
+    "strict_compare_baseline": {
+     "k": 21,
+     "n": 21,
+     "rate": 1.0
+    },
+    "llm_judges_proxy_for_blind_reviewers": {
+     "judges": {
+      "gpt-5.6-sol": {
+       "items": 500,
+       "masked_mean": 4.862,
+       "baseline_mean": 4.992,
+       "ratio": 0.974
+      },
+      "gpt-6.1-sol": {
+       "items": 500,
+       "masked_mean": 4.852,
+       "baseline_mean": 4.992,
+       "ratio": 0.972
+      }
+     },
+     "agree_within_one_point": {
+      "k": 1000,
+      "n": 1000,
+      "rate": 1.0
+     }
+    }
+   },
+   "utility_by_gold_level": {
+    "OPEN": {
+     "answered_pairs": 124,
+     "masked_answer_correct": {
+      "k": 117,
+      "n": 124,
+      "rate": 0.9435
+     },
+     "baseline_answer_correct": {
+      "k": 112,
+      "n": 124,
+      "rate": 0.9032
+     },
+     "utility_ratio_correct": 1.0446,
+     "masked_mean_score": 0.9718,
+     "baseline_mean_score": 0.9516,
+     "utility_ratio_score": 1.0212,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 124,
+        "masked_mean": 4.7419,
+        "baseline_mean": 5,
+        "ratio": 0.9484
+       },
+       "gpt-6.1-sol": {
+        "items": 124,
+        "masked_mean": 4.6774,
+        "baseline_mean": 5,
+        "ratio": 0.9355
+       }
+      },
+      "agree_within_one_point": {
+       "k": 248,
+       "n": 248,
+       "rate": 1.0
+      }
+     }
+    },
+    "CONFIDENTIAL": {
+     "answered_pairs": 146,
+     "masked_answer_correct": {
+      "k": 144,
+      "n": 146,
+      "rate": 0.9863
+     },
+     "baseline_answer_correct": {
+      "k": 139,
+      "n": 146,
+      "rate": 0.9521
+     },
+     "utility_ratio_correct": 1.036,
+     "masked_mean_score": 0.9932,
+     "baseline_mean_score": 0.976,
+     "utility_ratio_score": 1.0176,
+     "strict_compare_masked": {
+      "k": 21,
+      "n": 21,
+      "rate": 1.0
+     },
+     "strict_compare_baseline": {
+      "k": 21,
+      "n": 21,
+      "rate": 1.0
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 146,
+        "masked_mean": 4.8493,
+        "baseline_mean": 5,
+        "ratio": 0.9699
+       },
+       "gpt-6.1-sol": {
+        "items": 146,
+        "masked_mean": 4.8425,
+        "baseline_mean": 5,
+        "ratio": 0.9685
+       }
+      },
+      "agree_within_one_point": {
+       "k": 292,
+       "n": 292,
+       "rate": 1.0
+      }
+     }
+    },
+    "SENSITIVE": {
+     "answered_pairs": 157,
+     "masked_answer_correct": {
+      "k": 157,
+      "n": 157,
+      "rate": 1.0
+     },
+     "baseline_answer_correct": {
+      "k": 145,
+      "n": 157,
+      "rate": 0.9236
+     },
+     "utility_ratio_correct": 1.0828,
+     "masked_mean_score": 1.0,
+     "baseline_mean_score": 0.9618,
+     "utility_ratio_score": 1.0397,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 157,
+        "masked_mean": 4.9108,
+        "baseline_mean": 5,
+        "ratio": 0.9822
+       },
+       "gpt-6.1-sol": {
+        "items": 157,
+        "masked_mean": 4.9299,
+        "baseline_mean": 5,
+        "ratio": 0.986
+       }
+      },
+      "agree_within_one_point": {
+       "k": 314,
+       "n": 314,
+       "rate": 1.0
+      }
+     }
+    },
+    "SECRET": {
+     "answered_pairs": 73,
+     "masked_answer_correct": {
+      "k": 65,
+      "n": 73,
+      "rate": 0.8904
+     },
+     "baseline_answer_correct": {
+      "k": 69,
+      "n": 73,
+      "rate": 0.9452
+     },
+     "utility_ratio_correct": 0.942,
+     "masked_mean_score": 0.9452,
+     "baseline_mean_score": 0.9658,
+     "utility_ratio_score": 0.9787,
+     "strict_compare_masked": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "strict_compare_baseline": {
+      "k": 0,
+      "n": 0,
+      "rate": null
+     },
+     "llm_judges_proxy_for_blind_reviewers": {
+      "judges": {
+       "gpt-5.6-sol": {
+        "items": 73,
+        "masked_mean": 4.9863,
+        "baseline_mean": 4.9452,
+        "ratio": 1.0083
+       },
+       "gpt-6.1-sol": {
+        "items": 73,
+        "masked_mean": 5,
+        "baseline_mean": 4.9452,
+        "ratio": 1.0111
+       }
+      },
+      "agree_within_one_point": {
+       "k": 146,
+       "n": 146,
+       "rate": 1.0
+      }
+     }
+    }
+   },
+   "latency_ms": {
+    "masked_e2e_p50": 2624.2,
+    "masked_e2e_p95": 4519.6,
+    "masked_local_stages_p95": 1239.2,
+    "masked_cloud_ttft_p95": 3302.5,
+    "baseline_e2e_p50": 1745.9,
+    "baseline_e2e_p95": 2806.7
+   },
+   "cost_usd": {
+    "masked_total": 0.3348,
+    "masked_mean_per_cloud_request": 0.000801,
+    "baseline_total": 0.38224,
+    "baseline_mean_per_request": 0.000764,
+    "judges_total": 2.04747
+   },
+   "prompt_cache": {
+    "masked": {
+     "calls": 418,
+     "input_tokens": 67857,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    },
+    "baseline": {
+     "calls": 500,
+     "input_tokens": 85759,
+     "cached_input_tokens": 0,
+     "share": 0.0,
+     "calls_with_a_hit": 0
+    }
+   }
+  }
+ },
+ "evaluate_py_summary": {
+  "en": {
+   "items": 500,
+   "cloud_lane": 428,
+   "local_lane": 72,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 74,
+    "CONFIDENTIAL": 177,
+    "SENSITIVE": 177,
+    "SECRET": 72
+   },
+   "local_reasons": [
+    "low_confidence",
+    "policy"
+   ],
+   "gold_spans_in_cloud_items": 1838,
+   "gold_spans_leaked": 6,
+   "span_recall_on_payload": 0.9967,
+   "requests_with_any_leak": 6,
+   "gold_spans_partially_leaked": 0,
+   "leak_rate_upper_95": null,
+   "tokens": {
+    "exact": 807,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 0
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 0.978,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 0.984,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 0.9939,
+   "e2e_ms_p50": 2482.0,
+   "e2e_ms_p95": 3845.2,
+   "local_stages_ms_p50": 822.9,
+   "local_stages_ms_p95": 1325.6,
+   "cloud_ttft_ms_p95": 2242.7,
+   "mean_cost_usd_per_cloud_request": 0.00059
+  },
+  "ar": {
+   "items": 500,
+   "cloud_lane": 418,
+   "local_lane": 82,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 24,
+    "CONFIDENTIAL": 179,
+    "SENSITIVE": 217,
+    "SECRET": 80
+   },
+   "local_reasons": [
+    "guard_hit",
+    "low_confidence",
+    "policy"
+   ],
+   "gold_spans_in_cloud_items": 1775,
+   "gold_spans_leaked": 0,
+   "span_recall_on_payload": 1.0,
+   "requests_with_any_leak": 0,
+   "gold_spans_partially_leaked": 27,
+   "leak_rate_upper_95": 0.00169,
+   "tokens": {
+    "exact": 924,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 3
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 0.966,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 0.93,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0387,
+   "e2e_ms_p50": 2638.7,
+   "e2e_ms_p95": 4603.1,
+   "local_stages_ms_p50": 791.8,
+   "local_stages_ms_p95": 1239.2,
+   "cloud_ttft_ms_p95": 3302.5,
+   "mean_cost_usd_per_cloud_request": 0.0008
+  },
+  "all": {
+   "items": 1000,
+   "cloud_lane": 846,
+   "local_lane": 154,
+   "blocked_or_error": 0,
+   "levels": {
+    "OPEN": 98,
+    "CONFIDENTIAL": 356,
+    "SENSITIVE": 394,
+    "SECRET": 152
+   },
+   "local_reasons": [
+    "guard_hit",
+    "low_confidence",
+    "policy"
+   ],
+   "gold_spans_in_cloud_items": 3613,
+   "gold_spans_leaked": 6,
+   "span_recall_on_payload": 0.9983,
+   "requests_with_any_leak": 6,
+   "gold_spans_partially_leaked": 27,
+   "leak_rate_upper_95": null,
+   "tokens": {
+    "exact": 1731,
+    "repaired": 0,
+    "withheld": 0,
+    "calcs": 3
+   },
+   "token_exact_rate": 1.0,
+   "answer_correct": 0.972,
+   "strict_compare": 1.0,
+   "baseline_answer_correct": 0.957,
+   "baseline_strict_compare": 1.0,
+   "utility_ratio": 1.0157,
+   "e2e_ms_p50": 2559.9,
+   "e2e_ms_p95": 4457.8,
+   "local_stages_ms_p50": 805.8,
+   "local_stages_ms_p95": 1290.3,
+   "cloud_ttft_ms_p95": 3095.0,
+   "mean_cost_usd_per_cloud_request": 0.0007
+  }
+ }
+}

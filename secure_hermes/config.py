@@ -89,7 +89,8 @@ class Settings:
     # system runs without provider keys. Never used for an evaluation.
     offline: bool = False
     # SH_DEVICE_MODEL_URL: an OpenAI-compatible model on this machine (llama-server, ADR-33). When
-    # set, Sovereign turns are classified without Core42 and answered by it; None: Core42 as before.
+    # set, it answers Sovereign turns (classified without Core42) and the turns that fail closed or
+    # that the local-lane answer model does not answer (ADR-40). None: the local lane alone.
     device_model_url: str | None = None
     device_model_name: str = "qwen3.5-9b"
     device_timeout_s: float = 120.0
@@ -100,6 +101,8 @@ class Settings:
     local_lane: str = "core42"
     # config/models.json local.answer_provider: where local-only answers go (ADR-40). "foundry": the
     # Azure Foundry endpoint (AZURE_FOUNDRY_*) with local.answer as its deployment; "core42": Core42.
+    # With "foundry" the gateway sends that model only turns the policy routes local; a turn that
+    # is local because a safeguard failed goes to the device model or is refused.
     local_answer_provider: str = "core42"
     device_assess_timeout_s: float = 20.0  # one classification call on the device
     device_parallel: int = 3  # SH_DEVICE_PARALLEL: requests llama-server serves at once (scripts/device_model.sh)

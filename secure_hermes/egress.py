@@ -143,15 +143,7 @@ class CloudEgress:
                     first = await asyncio.wait_for(gen.__anext__(), self._first_token_s)
                 except (TimeoutError, ProviderError, StopAsyncIteration) as exc:
                     await gen.aclose()
-                    err = (
-                        exc
-                        if isinstance(exc, ProviderError)
-                        else ProviderError(
-                            f"{model.name}: no first token in {self._first_token_s:.0f}s",
-                            retryable=True,
-                            code="timeout",
-                        )
-                    )
+                    err = exc if isinstance(exc, ProviderError) else self._no_first_event(model, exc)
                     last = err
                     log.warning("egress %s attempt %d failed: %s", model.name, attempt + 1, err)
                     if not err.retryable:
@@ -175,6 +167,14 @@ class CloudEgress:
                     await gen.aclose()
         code = last.code if last else None
         raise EgressFailed(f"all cloud routes failed: {last}", code=code)
+
+    def _no_first_event(self, model: CloudModel, exc: BaseException) -> ProviderError:
+        """The retryable error for a call that produced no event: too slow, or an empty stream."""
+        if isinstance(exc, StopAsyncIteration):
+            return ProviderError(f"{model.name}: empty stream", retryable=True, code="stream_error")
+        return ProviderError(
+            f"{model.name}: no first token in {self._first_token_s:.0f}s", retryable=True, code="timeout"
+        )
 
     # ---------------------------------------------------------------- transports
 
@@ -233,6 +233,9 @@ class CloudEgress:
                     raise ProviderError(f"provider stream error: {str(err)[:200]}", retryable=True, code="stream_error")
         finally:
             await resp.aclose()
+        # The stream closed with no response.completed: a cut-off answer is a failure, never a
+        # short answer reported as complete.
+        raise _truncated()
 
     async def _chat(self, model: CloudModel, messages, tools, max_tokens, tool_choice=None) -> AsyncIterator[Event]:
         body: dict = {
@@ -253,7 +256,7 @@ class CloudEgress:
         )
         resp = await self._open(url, body)
         calls: dict[int, dict] = {}
-        finish = "stop"
+        finish = ""
         usage: dict = {}
         try:
             async for data in _sse_data(resp):
@@ -275,6 +278,8 @@ class CloudEgress:
                         finish = choice["finish_reason"]
         finally:
             await resp.aclose()
+        if not finish:  # the stream closed before any finish_reason: cut off, not complete
+            raise _truncated()
         for _, c in sorted(calls.items()):
             yield ToolCall(c["id"], c["name"], c["arguments"] or "{}")
         cached = (usage.get("prompt_tokens_details") or {}).get("cached_tokens") or 0
@@ -386,8 +391,23 @@ def _responses_tool(tool: dict) -> dict:
     }
 
 
+def _truncated() -> ProviderError:
+    """The error for a stream that closed before the provider said the answer was complete."""
+    return ProviderError("provider stream ended before the answer was complete", retryable=True, code="stream_error")
+
+
 async def _sse_data(resp: httpx.Response) -> AsyncIterator[dict]:
-    async for line in resp.aiter_lines():
+    """The JSON events of a server-sent-events body. A connection that breaks while the body is
+    read is a provider error like one that breaks before it: retried before the first token,
+    reported after it."""
+    lines = resp.aiter_lines()
+    while True:
+        try:
+            line = await anext(lines)
+        except StopAsyncIteration:
+            return
+        except httpx.HTTPError as exc:
+            raise ProviderError(f"provider stream broke: {type(exc).__name__}", retryable=True, code="network") from exc
         if not line.startswith("data:"):
             continue
         payload = line[5:].strip()

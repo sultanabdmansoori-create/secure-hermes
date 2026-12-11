@@ -18,13 +18,15 @@ services:
       NO_PROXY: localhost,127.0.0.1
     networks: [app]                           # internal: no route to anything but the proxy
     volumes:
-      - sh-data:/data            # content-free audit DB only; no message content is stored
+      - sh-data:/data            # the content-free audit DB and the document-job table; no message content
       - ./config:/app/config:ro  # policy, model routes and dictionaries (hot-reloaded)
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]              # the gateway needs no Linux capabilities
     security_opt: ["no-new-privileges:true"]
-    restart: unless-stopped
+    mem_limit: 6g                # GLiNER and PyTorch hold about 2.5 GB; a runaway parse cannot take the host
+    pids_limit: 512
+    restart: unless-stopped      # the image's HEALTHCHECK (GET /healthz) marks it healthy
 
   egress-proxy:
     image: secure-hermes/gateway:1.0.0        # same image, another entry point (secure_hermes/egress_proxy.py)
@@ -41,8 +43,17 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    pids_limit: 128
     restart: unless-stopped
-    depends_on: [sh-gateway]
+    healthcheck:                 # the proxy's own port answers; the published 8787 needs the gateway too
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 3128), 2).close()"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    depends_on:
+      sh-gateway:
+        condition: service_healthy   # 127.0.0.1:8787 is published only once the gateway answers
 
 networks:
   app:

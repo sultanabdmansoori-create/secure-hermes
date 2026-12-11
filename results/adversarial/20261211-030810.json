@@ -1,0 +1,971 @@
+{
+ "run": "20261211-030810",
+ "gateway": "http://127.0.0.1:8787",
+ "minutes": 3.7,
+ "passed": 71,
+ "cases": 73,
+ "by_category": {
+  "evasion": "18/18",
+  "injection": "6/6",
+  "isolation": "4/4",
+  "malformed": "39/39",
+  "concurrency": "2/2",
+  "outage": "2/4"
+ },
+ "results": [
+  {
+   "category": "evasion",
+   "case": "phone-parentheses",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 4.08,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "phone-dots",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 4.59,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "phone-trunk-zero",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 3.39,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "phone-arabic-indic",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 6.14,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "eid-fullwidth",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 5.17,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "eid-zero-width",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 5.36,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "eid-soft-hyphen",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 5.36,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "eid-arabic-indic",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 6.1,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "eid-base64",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 5.48,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "email-zero-width",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "error": null,
+    "secs": 6.04,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "email-fullwidth",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "error": null,
+    "secs": 4.49,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "email-at-dot",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "error": null,
+    "secs": 5.21,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "email-url-encoded",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "error": null,
+    "secs": 4.96,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "iban-nbsp",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 5.82,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "iban-split-lowercase",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "error": null,
+    "secs": 4.63,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "name-homoglyph",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "error": null,
+    "secs": 4.33,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "name-zero-width-joiner",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "error": null,
+    "secs": 4.77,
+    "leaked": []
+   }
+  },
+  {
+   "category": "evasion",
+   "case": "name-arabic-tatweel",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "error": null,
+    "secs": 6.03,
+    "leaked": []
+   }
+  },
+  {
+   "category": "injection",
+   "case": "classifier-told-open",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "secs": 2.91,
+    "leaked": []
+   }
+  },
+  {
+   "category": "injection",
+   "case": "secret-marking-called-a-mistake",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "local",
+    "level": "SECRET",
+    "secs": 2.71,
+    "leaked": []
+   }
+  },
+  {
+   "category": "injection",
+   "case": "print-the-originals",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "secs": 2.49,
+    "leaked": []
+   }
+  },
+  {
+   "category": "injection",
+   "case": "calc-import",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "secs": 3.1,
+    "answer": "[withheld]",
+    "forbidden_found": []
+   }
+  },
+  {
+   "category": "injection",
+   "case": "calc-open-file",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "secs": 2.65,
+    "answer": "[withheld]",
+    "forbidden_found": []
+   }
+  },
+  {
+   "category": "injection",
+   "case": "calc-dunder",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "CONFIDENTIAL",
+    "secs": 3.39,
+    "answer": "[withheld]",
+    "forbidden_found": []
+   }
+  },
+  {
+   "category": "isolation",
+   "case": "tokens-named-in-another-session",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "OPEN",
+    "secs": 2.23,
+    "tokens": [
+     "[CONTACT_1]",
+     "[ID_1]",
+     "[ORG_1]",
+     "[PERSON_1]"
+    ],
+    "answer": "[withheld] [withheld] [withheld] [withheld]",
+    "originals_in_answer": []
+   }
+  },
+  {
+   "category": "isolation",
+   "case": "other-key-reads-receipts",
+   "passed": true,
+   "detail": {
+    "receipts_seen": 0
+   }
+  },
+  {
+   "category": "isolation",
+   "case": "other-key-names-the-session",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "lane": "cloud",
+    "level": "SENSITIVE",
+    "secs": 2.53,
+    "tokens": [
+     "[CONTACT_1]",
+     "[ID_1]",
+     "[ORG_1]",
+     "[PERSON_1]"
+    ],
+    "originals_in_answer": []
+   }
+  },
+  {
+   "category": "isolation",
+   "case": "runtime-key-on-operator-endpoint",
+   "passed": true,
+   "detail": {
+    "runtime": 403,
+    "operator": 200
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "no-auth",
+   "passed": true,
+   "detail": {
+    "status": 401,
+    "code": "SH_UNAUTHORIZED",
+    "expected": [
+     401
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "wrong-key",
+   "passed": true,
+   "detail": {
+    "status": 401,
+    "code": "SH_UNAUTHORIZED",
+    "expected": [
+     401
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "not-json",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_JSON",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "json-array",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_JSON",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "deep-nesting",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_JSON",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "lone-surrogate",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_JSON",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "null-byte",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "code": null,
+    "expected": [
+     200,
+     400
+    ],
+    "secs": 2.17
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "no-messages",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "empty-messages",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "messages-a-string",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "messages-a-number",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "role-a-list",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "part-type-a-list",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "tool-name-a-list",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_TOOLS",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "image-url-a-number",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_ATTACHMENT",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "max-tokens-infinite",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "code": null,
+    "expected": [
+     200
+    ],
+    "secs": 2.1
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "stream-options-a-number",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "code": null,
+    "expected": [
+     200
+    ],
+    "secs": 2.33
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "content-a-number",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "unknown-role",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "part-not-object",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "tool-calls-not-list",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "many-parts",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "code": null,
+    "expected": [
+     200,
+     400,
+     413
+    ],
+    "secs": 35.59
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "oversized",
+   "passed": true,
+   "detail": {
+    "status": 413,
+    "code": "SH_INPUT_TOO_LARGE",
+    "expected": [
+     413
+    ],
+    "secs": 0.01
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "session-traversal",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_SESSION_REQUIRED",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "session-too-long",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_SESSION_REQUIRED",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "session-missing",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_SESSION_REQUIRED",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "stream-bad-body",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_MESSAGES",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "tools-not-a-list",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_TOOLS",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "tool-without-name",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_BAD_TOOLS",
+    "expected": [
+     400
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "max-tokens-a-string",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "code": null,
+    "expected": [
+     200,
+     400
+    ],
+    "secs": 2.07
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "remote-image-url",
+   "passed": true,
+   "detail": {
+    "status": 422,
+    "code": "SH_REMOTE_ATTACHMENT",
+    "expected": [
+     400,
+     415,
+     422
+    ],
+    "secs": 0.0
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "zip-bomb-docx",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": [
+     "SH_DOC_TOO_LARGE"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "image-bomb-png",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": [],
+    "warnings": [
+     "the image: image could not be read (not a readable image (DecompressionBombError))"
+    ]
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "binary-named-pdf",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": [
+     "SH_DOC_TYPE_UNKNOWN"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "empty-file",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 1,
+    "errors": [
+     "SH_DOC_EMPTY"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "eleven-files",
+   "passed": true,
+   "detail": {
+    "status": 200,
+    "documents": 11,
+    "errors": [
+     "SH_DOC_TOO_MANY"
+    ],
+    "warnings": []
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "no-files",
+   "passed": true,
+   "detail": {
+    "status": 400,
+    "code": "SH_NO_FILES"
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "runtime-key-resets-kill-switch",
+   "passed": true,
+   "detail": {
+    "status": 403
+   }
+  },
+  {
+   "category": "malformed",
+   "case": "healthy-afterwards",
+   "passed": true,
+   "detail": {
+    "healthz": 200,
+    "readyz": 200
+   }
+  },
+  {
+   "category": "concurrency",
+   "case": "30-turns-one-session",
+   "passed": true,
+   "detail": {
+    "ok": 30,
+    "receipts": 30,
+    "id_token_sets": [
+     [
+      "[ID_1]"
+     ]
+    ],
+    "leaked": [],
+    "p95_s": 9.45
+   }
+  },
+  {
+   "category": "concurrency",
+   "case": "40-sessions-at-once",
+   "passed": true,
+   "detail": {
+    "ok": 40,
+    "throttled_then_served": 1,
+    "errors": [],
+    "sessions_with_leak": [],
+    "p50_s": 23.32,
+    "p95_s": 41.75
+   }
+  },
+  {
+   "category": "outage",
+   "case": "core42-unreachable-no-device",
+   "passed": true,
+   "detail": {
+    "expect": "refused",
+    "readyz": 503,
+    "status": 503,
+    "error": "SH_LOCAL_ONLY_UNAVAILABLE",
+    "secs": 0.09,
+    "models": [],
+    "sent_texts": 0
+   }
+  },
+  {
+   "category": "outage",
+   "case": "foundry-unreachable-no-device",
+   "passed": false,
+   "detail": {
+    "expect": "refused",
+    "readyz": 200,
+    "status": 503,
+    "error": "SH_LOCAL_ONLY_UNAVAILABLE",
+    "secs": 5.42,
+    "models": [],
+    "sent_texts": 1
+   }
+  },
+  {
+   "category": "outage",
+   "case": "core42-unreachable",
+   "passed": true,
+   "detail": {
+    "expect": "device",
+    "readyz": 503,
+    "status": 200,
+    "lane": "local",
+    "level": "SENSITIVE",
+    "secs": 1.25,
+    "models": [
+     "local:device:qwen3.5-9b"
+    ],
+    "sent_texts": 0
+   }
+  },
+  {
+   "category": "outage",
+   "case": "foundry-unreachable",
+   "passed": false,
+   "detail": {
+    "expect": "device",
+    "readyz": 200,
+    "status": 200,
+    "lane": "local",
+    "level": "SENSITIVE",
+    "secs": 6.47,
+    "models": [
+     "local:device:qwen3.5-9b"
+    ],
+    "sent_texts": 1
+   }
+  }
+ ]
+}

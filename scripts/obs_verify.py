@@ -24,6 +24,7 @@ import base64
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -47,11 +48,30 @@ def _get(url: str, auth: str | None = None, raw: bool = False):
     return body.decode() if raw else json.loads(body)
 
 
+def _grafana_port() -> str:
+    """Grafana's loopback port: SH_GRAFANA_PORT, else the port the running container publishes
+    (`make obs-up` may have been started with another port because 3000 was taken), else 3000."""
+    if os.environ.get("SH_GRAFANA_PORT"):
+        return os.environ["SH_GRAFANA_PORT"]
+    try:
+        out = subprocess.run(
+            ["docker", "port", "secure-hermes-observability-grafana-1", "3000/tcp"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        ).stdout
+    except (OSError, subprocess.SubprocessError):
+        return "3000"
+    found = re.search(r":(\d+)\s*$", out.strip().splitlines()[0]) if out.strip() else None
+    return found.group(1) if found else "3000"
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n", 1)[0])
     ap.add_argument("--prometheus", default="http://127.0.0.1:9090")
     ap.add_argument("--alertmanager", default="http://127.0.0.1:9093")
-    ap.add_argument("--grafana", default=f"http://127.0.0.1:{os.environ.get('SH_GRAFANA_PORT', '3000')}")
+    ap.add_argument("--grafana", default=f"http://127.0.0.1:{_grafana_port()}")
     ap.add_argument("--hours", type=float, default=1.0, help="how far back to read traces and logs")
     ap.add_argument("--canary", action="append", default=None, help="a value sent in the requests (repeatable)")
     ap.add_argument("--out", type=Path, default=ROOT / "results" / f"observability-live-{date.today():%Y%m%d}")

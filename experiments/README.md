@@ -16,21 +16,21 @@ needed (the local model stands in for the cloud model in EXP-1).
 ## Run
 
 ```bash
-uv venv --python 3.12 .venv
-VIRTUAL_ENV=.venv uv pip install gliner presidio-analyzer presidio-anonymizer cryptography faker httpx numpy pandas sentencepiece tiktoken protobuf
+uv venv --python 3.12 .venv-exp          # its own environment: the gateway uses .venv with pinned versions
+VIRTUAL_ENV=.venv-exp uv pip install gliner presidio-analyzer presidio-anonymizer cryptography faker httpx numpy pandas sentencepiece tiktoken protobuf
 brew install llama.cpp                       # build 11669 was used
-.venv/bin/hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf --local-dir models
+.venv-exp/bin/hf download unsloth/Qwen3.5-9B-GGUF Qwen3.5-9B-Q4_K_M.gguf --local-dir models
 # sha256 03b74727a860a56338e042c4420bb3f04b2fec5734175f4cb9fa853daf52b7e8
 cd experiments
 llama-server -m ../models/Qwen3.5-9B-Q4_K_M.gguf -np 16 -c 65536 --port 8080 --metrics --jinja &
-../.venv/bin/python make_dataset.py
-../.venv/bin/python run_exp1.py --llm http://127.0.0.1:8080 --concurrency 4 --no-think
-../.venv/bin/python rescore_compare.py
-../.venv/bin/python run_hint_variants.py --concurrency 4          # EXP-1b
+../.venv-exp/bin/python make_dataset.py
+../.venv-exp/bin/python run_exp1.py --llm http://127.0.0.1:8080 --concurrency 4 --no-think
+../.venv-exp/bin/python rescore_compare.py
+../.venv-exp/bin/python run_hint_variants.py --concurrency 4          # EXP-1b
 llama-bench -m ../models/Qwen3.5-9B-Q4_K_M.gguf -p 512,2048 -n 128 -r 3 -o json > results/exp2_llama_bench.json
-../.venv/bin/python bench_serving.py --levels 1,4,8 --configs doc-first:cache,doc-first:nocache --per-worker 2
-../.venv/bin/python bench_serving.py --levels 1 --configs instr-first:cache --per-worker 2 --out results/exp2_instr_first.json
-../.venv/bin/python bench_serving.py --levels 1 --configs doc-first:cache --per-worker 2 --extract-max-tokens 512 --out results/exp2_json512.json
+../.venv-exp/bin/python bench_serving.py --levels 1,4,8 --configs doc-first:cache,doc-first:nocache --per-worker 2
+../.venv-exp/bin/python bench_serving.py --levels 1 --configs instr-first:cache --per-worker 2 --out results/exp2_instr_first.json
+../.venv-exp/bin/python bench_serving.py --levels 1 --configs doc-first:cache --per-worker 2 --extract-max-tokens 512 --out results/exp2_json512.json
 ```
 
 `run_all.sh` chains the same steps and records the environment. Notes on the recorded run:

@@ -70,29 +70,39 @@ class PolicyDoc:
     def from_json(cls, data: dict) -> PolicyDoc:
         """Build the document from parsed policy.json; raises KeyError or ValueError on a broken file."""
         admission = data.get("admission", {})
-        if not isinstance(admission, dict):
-            raise ValueError("policy 'admission' must be an object")
+        kill_switch = data.get("kill_switch", {})
+        if not isinstance(admission, dict) or not isinstance(kill_switch, dict):
+            raise ValueError("policy 'admission' and 'kill_switch' must be objects")
+        levels = {
+            name: {k: Level.parse(v) for k, v in _table(data.get(name, {}), name).items() if not k.startswith("_")}
+            for name in ("rule_floors", "tools_max_level", "visual_floors", "msip_labels")
+        }
         return cls(
             version=str(data["version"]),
-            egress_enabled=bool(data["egress_enabled"]),
-            confidence_threshold=float(data["confidence_threshold"]),
+            # Strict types: bool("false") is True, which would leave the manual kill switch on.
+            egress_enabled=_flag(data["egress_enabled"], "egress_enabled"),
+            confidence_threshold=_share(data["confidence_threshold"], "confidence_threshold"),
             default_level=Level.parse(data["default_level"]),
-            profiles={Level.parse(k): v for k, v in data["profiles"].items()},
-            secret_approved_task_types=frozenset(data.get("secret_approved_task_types", [])),
-            rule_floors={k: Level.parse(v) for k, v in data.get("rule_floors", {}).items()},
-            label_markers={Level.parse(k): tuple(v) for k, v in data.get("label_markers", {}).items()},
-            tools_max_level={k: Level.parse(v) for k, v in data.get("tools_max_level", {}).items()},
-            max_tool_iterations=int(data["max_tool_iterations"]),
-            max_input_tokens=int(data["max_input_tokens"]),
-            max_output_tokens=int(data["max_output_tokens"]),
-            visual_floors={k: Level.parse(v) for k, v in data.get("visual_floors", {}).items()},
-            msip_labels={
-                k.lower(): Level.parse(v) for k, v in data.get("msip_labels", {}).items() if not k.startswith("_")
+            profiles={Level.parse(k): _text(v, "profiles") for k, v in _table(data["profiles"], "profiles").items()},
+            secret_approved_task_types=frozenset(
+                _names(data.get("secret_approved_task_types", []), "secret_approved_task_types")
+            ),
+            rule_floors=levels["rule_floors"],
+            label_markers={
+                Level.parse(k): tuple(_names(v, "label_markers"))
+                for k, v in _table(data.get("label_markers", {}), "label_markers").items()
             },
-            attachments=dict(data.get("attachments", {})),
-            workspace_tools=frozenset(data.get("workspace_tools", [])),
-            kill_switch_hits=int(data.get("kill_switch", {}).get("severe_hits", 2)),
-            kill_switch_window_s=int(data.get("kill_switch", {}).get("window_s", 3600)),
+            tools_max_level=levels["tools_max_level"],
+            max_tool_iterations=_positive_int(data["max_tool_iterations"], "max_tool_iterations"),
+            max_input_tokens=_positive_int(data["max_input_tokens"], "max_input_tokens"),
+            max_output_tokens=_positive_int(data["max_output_tokens"], "max_output_tokens"),
+            visual_floors=levels["visual_floors"],
+            msip_labels={k.lower(): v for k, v in levels["msip_labels"].items()},
+            attachments=dict(_table(data.get("attachments", {}), "attachments")),
+            # A bare string here would be read as its letters: no tool confined to the workspace.
+            workspace_tools=frozenset(_names(data.get("workspace_tools", []), "workspace_tools")),
+            kill_switch_hits=_positive_int(kill_switch.get("severe_hits", 2), "kill_switch.severe_hits"),
+            kill_switch_window_s=_positive_int(kill_switch.get("window_s", 3600), "kill_switch.window_s"),
             max_in_flight=_positive_int(admission.get("max_in_flight", 32), "admission.max_in_flight"),
             per_principal_per_minute=_positive_int(
                 admission.get("per_principal_per_minute", 120), "admission.per_principal_per_minute"
@@ -109,6 +119,35 @@ def _only_switches_egress_off(old: PolicyDoc, new: PolicyDoc) -> bool:
         and not new.egress_enabled
         and replace(new, egress_enabled=True, version=old.version) == replace(old, version=old.version)
     )
+
+
+def _flag(value, name: str) -> bool:
+    """A switch from the policy file: JSON true or false, nothing else."""
+    if not isinstance(value, bool):
+        raise ValueError(f"policy {name} must be true or false, not {value!r}")
+    return value
+
+
+def _text(value, name: str) -> str:
+    """A name from the policy file: a JSON string."""
+    if not isinstance(value, str):
+        raise ValueError(f"policy {name} must hold text, not {value!r}")
+    return value
+
+
+def _names(value, name: str) -> list[str]:
+    """A list of names from the policy file. A bare string is refused: iterated, it would become
+    its letters, and the tools or markings it was meant to list would silently not apply."""
+    if not isinstance(value, list):
+        raise ValueError(f"policy {name} must be a list, not {value!r}")
+    return [_text(item, name) for item in value]
+
+
+def _table(value, name: str) -> dict:
+    """A table from the policy file: a JSON object."""
+    if not isinstance(value, dict):
+        raise ValueError(f"policy {name} must be an object, not {value!r}")
+    return value
 
 
 def _positive_int(value, name: str) -> int:
@@ -173,7 +212,7 @@ class PolicySigners:
         """Modification times of the signature files, so a signature added later triggers a reload."""
         if not self.signatures_dir.is_dir():
             return ()
-        return tuple((p.name, p.stat().st_mtime) for p in sorted(self.signatures_dir.glob("*.sig")))
+        return tuple((p.name, p.stat().st_mtime_ns) for p in sorted(self.signatures_dir.glob("*.sig")))
 
 
 class Policy:
@@ -197,17 +236,39 @@ class Policy:
         self.current()  # fail fast on a broken or unapproved policy at startup
 
     def current(self) -> PolicyDoc:
-        """The policy document, re-read from disk when the file (or a signature) has changed."""
-        stamp = (self._path.stat().st_mtime, self._signers.stamp() if self._signers else ())
+        """The policy document, re-read from disk when the file (or a signature) has changed.
+
+        Once a version is in force, a file that cannot be read or is not a valid policy never
+        fails a request. It cannot be told apart from an operator's hurried attempt to switch
+        egress off, so the version in force stays in force **with egress switched off** until the
+        file is valid again, and :attr:`rejected` says why (``/readyz`` shows it). At start there
+        is no version to keep, so the error stops the start.
+        """
         with self._lock:
-            if self._doc is None or stamp != self._stamp:
+            try:
+                st = self._path.stat()
+                stamp: tuple = (st.st_mtime_ns, st.st_size, self._signers.stamp() if self._signers else ())
+                if self._doc is not None and stamp == self._stamp:
+                    return self._doc
                 data = self._path.read_bytes()
                 doc = PolicyDoc.from_json(json.loads(data.decode("utf-8")))
-                self._stamp = stamp
-                if self._signers is None:
-                    self._doc = doc
-                else:
-                    self._approve(doc, data)
+            except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError) as exc:
+                if self._doc is None:
+                    raise
+                # Content that was judged is not judged again until it changes. A file that could
+                # not be read has no stamp: it is read again even if it comes back unchanged.
+                self._stamp = () if isinstance(exc, OSError) else stamp
+                why = "cannot be read" if isinstance(exc, OSError) else "is not a valid policy"
+                rejected = f"the policy file on disk {why} ({type(exc).__name__}); egress is off until it is fixed"
+                if self.rejected != rejected:
+                    log.error("%s; keeping the rules of policy %s", rejected, self._doc.version)
+                self._doc, self.rejected = replace(self._doc, egress_enabled=False), rejected
+                return self._doc
+            self._stamp = stamp
+            if self._signers is None:
+                self._doc, self.rejected = doc, None
+            else:
+                self._approve(doc, data)
             assert self._doc is not None
             return self._doc
 

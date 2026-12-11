@@ -14,10 +14,20 @@ from pathlib import Path
 from ..textnorm import blank_escapes, fold_ci, norm
 from .spans import Span
 
+# Arabic writes its one-letter particles onto the next word: و and ف (and), ب (with), ل (to),
+# ك (like), also two together ("ول", "وب"). A name after one starts in the middle of a written
+# word: "ناصر الهاجري وجاسم النيادي". The frozen set's second pass (2026-12-11) found 30 names the
+# local model had proposed and this matcher then could not place, so they left in clear.
+_AR_START = re.compile(r"[\u0621-\u064A]")
+_PROCLITIC_START = r"(?:(?<![\w])|(?<=(?<![\w])[وفبلك])|(?<=(?<![\w])[وف][بلك]))"
+
 
 def _boundary_pattern(term: str) -> re.Pattern[str]:
-    # Word boundaries that also work for Arabic: not preceded/followed by a letter or digit.
-    return re.compile(rf"(?<![\w]){re.escape(fold_ci(term))}(?![\w])")
+    # Word boundaries that also work for Arabic: not preceded/followed by a letter or digit. An
+    # Arabic term may also start right after a proclitic; the particle itself stays outside the span.
+    folded = fold_ci(term)
+    start = _PROCLITIC_START if _AR_START.match(folded) else r"(?<![\w])"
+    return re.compile(rf"{start}{re.escape(folded)}(?![\w])")
 
 
 def find_terms(text: str, terms: dict[str, str], source: str, score: float = 1.0) -> list[Span]:

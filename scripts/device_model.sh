@@ -7,9 +7,11 @@
 #   scripts/device_model.sh status    print whether it answers /health
 #   scripts/device_model.sh vision    exit 0 when the running server reads images (vision projector loaded)
 #
-# Then run the gateway with SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1: it becomes the local lane
-# (classification, residual spans, local-only answers; ADR-36), and turns the user marks Sovereign
-# are classified by the deterministic floors and answered here, with no external call (ADR-33).
+# Then run the gateway with SH_DEVICE_MODEL_URL=http://127.0.0.1:8089/v1 (make up does): turns the
+# user marks Sovereign are classified by the deterministic floors and answered here, with no
+# external call (ADR-33), and so are turns that fail closed or that the local-lane answer model
+# does not answer (ADR-40). With SH_LOCAL_LANE=device it is the whole local lane: classification,
+# residual spans, images and local-only answers (ADR-36).
 #
 # Settings (environment):
 #   SH_DEVICE_PORT        port (default 8089)

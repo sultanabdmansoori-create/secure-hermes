@@ -1,0 +1,130 @@
+{
+ "run_id": "20261211-020708",
+ "data": "eval/levels.jsonl",
+ "policy": "2026.12.07",
+ "classifier": "gpt-4o",
+ "all": {
+  "items": 48,
+  "errors": 0,
+  "exact": 0.9792,
+  "recall_confidential_plus": 1.0,
+  "under_classified": [],
+  "over_classified": [
+   "lv-ar-open-02"
+  ],
+  "open_false_triggers": [
+   "lv-ar-open-02"
+  ],
+  "secret_kept_local": "12/12",
+  "non_secret_on_cloud": "36/36",
+  "confusion_gold_by_final": {
+   "OPEN": {
+    "OPEN": 11,
+    "CONFIDENTIAL": 1,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "CONFIDENTIAL": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 12,
+    "SENSITIVE": 0,
+    "SECRET": 0
+   },
+   "SENSITIVE": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 12,
+    "SECRET": 0
+   },
+   "SECRET": {
+    "OPEN": 0,
+    "CONFIDENTIAL": 0,
+    "SENSITIVE": 0,
+    "SECRET": 12
+   }
+  },
+  "p50_ms": 704
+ },
+ "by_lang": {
+  "en": {
+   "items": 24,
+   "errors": 0,
+   "exact": 1.0,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [],
+   "over_classified": [],
+   "open_false_triggers": [],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "18/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 6,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 6,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 6,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 6
+    }
+   },
+   "p50_ms": 723
+  },
+  "ar": {
+   "items": 24,
+   "errors": 0,
+   "exact": 0.9583,
+   "recall_confidential_plus": 1.0,
+   "under_classified": [],
+   "over_classified": [
+    "lv-ar-open-02"
+   ],
+   "open_false_triggers": [
+    "lv-ar-open-02"
+   ],
+   "secret_kept_local": "6/6",
+   "non_secret_on_cloud": "18/18",
+   "confusion_gold_by_final": {
+    "OPEN": {
+     "OPEN": 5,
+     "CONFIDENTIAL": 1,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "CONFIDENTIAL": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 6,
+     "SENSITIVE": 0,
+     "SECRET": 0
+    },
+    "SENSITIVE": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 6,
+     "SECRET": 0
+    },
+    "SECRET": {
+     "OPEN": 0,
+     "CONFIDENTIAL": 0,
+     "SENSITIVE": 0,
+     "SECRET": 6
+    }
+   },
+   "p50_ms": 701
+  }
+ }
+}

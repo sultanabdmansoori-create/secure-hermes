@@ -6,7 +6,7 @@
 #   scripts/up.sh        (or: make up)      then open http://127.0.0.1:8090 (or the classic page on :8080)
 #   SH_OFFLINE=1 scripts/up.sh (or: make up-offline)   simulated models, no provider keys
 #   SH_NO_WEBUI=1 scripts/up.sh                         without Open WebUI
-#   SH_NO_DEVICE=1 scripts/up.sh                        without the on-device model (Sovereign uses the local lane)
+#   SH_NO_DEVICE=1 scripts/up.sh                        without the on-device model (Sovereign and fail-closed turns are refused)
 #   scripts/down.sh      (or: make down)
 #
 # Open WebUI runs from its own environment (.venv-webui, `make webui-install`) with its data in
@@ -40,9 +40,9 @@ is_portal() { curl -sf http://127.0.0.1:8080/api/health 2>/dev/null | grep -q '"
 DEVICE_URL=""
 DEVICE_FILE="${SH_DEVICE_MODEL_FILE:-models/Qwen3.5-9B-Q4_K_M.gguf}"
 if [ "${SH_NO_DEVICE:-}" = "1" ]; then
-  echo "on-device model skipped (SH_NO_DEVICE=1): Sovereign turns use the local lane (ADR-40)"
+  echo "on-device model skipped (SH_NO_DEVICE=1): Sovereign turns and turns that fail closed are refused with 503 (ADR-41)"
 elif ! command -v "${LLAMA_SERVER:-llama-server}" >/dev/null || [ ! -f "$DEVICE_FILE" ]; then
-  echo "on-device model not available (llama-server or $DEVICE_FILE missing): Sovereign turns use the local lane (ADR-40)"
+  echo "on-device model not available (llama-server or $DEVICE_FILE missing): Sovereign turns and turns that fail closed are refused with 503 (ADR-41)"
 else
   scripts/device_model.sh start
   DEVICE_URL="http://127.0.0.1:${SH_DEVICE_PORT:-8089}/v1"
@@ -151,6 +151,6 @@ fi
 echo
 [ -n "$WEBUI" ] && echo "Secure Hermes is up:  $WEBUI   (sign in as $(env_get SH_WEBUI_ADMIN_EMAIL); password in .env)"
 echo "Classic page:         http://127.0.0.1:8080"
-echo "Local model:          ${SH_LOCAL_LANE:-core42} (classification, images, local-only answers; ADR-40)"
-[ -n "$DEVICE_URL" ] && echo "On-device model:      $DEVICE_URL (Sovereign turns stay on this machine)"
+echo "Local lane:           ${SH_LOCAL_LANE:-core42} classifies and reads images; local-only answers per config/models.json (ADR-40)"
+[ -n "$DEVICE_URL" ] && echo "On-device model:      $DEVICE_URL (Sovereign and fail-closed turns are answered on this machine)"
 echo "Stop with:            scripts/down.sh   (or make down)"

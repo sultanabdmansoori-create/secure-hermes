@@ -138,7 +138,7 @@ async def test_local_model_down_blocks_with_explicit_error(client, fakes):
     r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
     assert r.status_code == 503
     err = r.json()["error"]
-    assert err["code"] == "SH_LOCAL_ONLY_UNAVAILABLE" and "Nothing was sent outside" in err["message"]
+    assert err["code"] == "SH_LOCAL_ONLY_UNAVAILABLE" and "not sent to the cloud lane" in err["message"]
     assert egress.calls == []
 
 
@@ -162,6 +162,41 @@ async def test_provider_failure_before_first_token_falls_back_local(client, fake
     r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
     assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"  # decided cloud, answered locally
     assert r.json()["model"].startswith("secure-hermes/local:") and len(egress.calls) == 1
+
+
+@pytest.mark.parametrize("cause", ["classifier", "detector", "kill_switch", "cloud_routes"])
+async def test_without_a_device_a_safeguard_turn_is_refused_when_local_answers_share_the_cloud_provider(
+    client, fakes, config_dir, cause
+):
+    """ADR-40: local answers on the cloud provider's resource are for turns the policy routes
+    there. A turn that is local because a safeguard failed or tripped is not sent to that provider
+    in plaintext; with no on-device model it is refused, and the message says what is true."""
+    ner, local, egress = fakes
+    local.answer_provider = "foundry"
+    if cause == "classifier":
+        local.assess_error = LocalModelUnavailable("down")
+    elif cause == "detector":
+        ner.down = True
+    elif cause == "kill_switch":
+        set_policy(config_dir, egress_enabled=False)
+    else:
+        egress.error_before_first = ProviderError("HTTP 503", status=503, retryable=True, code="http_503")
+    r = await client.post("/v1/chat/completions", json=chat(MEMO), headers=headers())
+    assert r.status_code == 503 and local.answer_calls == []
+    err = r.json()["error"]
+    assert (
+        err["code"] == "SH_LOCAL_ONLY_UNAVAILABLE"
+        and "Nothing unmasked was sent to the cloud provider" in err["message"]
+    )
+
+
+async def test_a_secret_turn_is_answered_by_the_answer_model_at_the_cloud_provider(client, fakes):
+    """The user's choice in ADR-40: level routing sends a Secret turn to the configured answer model."""
+    _, local, egress = fakes
+    local.answer_provider = "foundry"
+    r = await client.post("/v1/chat/completions", json=chat("SECRET\nThe drill is on 12 June."), headers=headers())
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "local"
+    assert len(local.answer_calls) == 1 and egress.calls == []
 
 
 async def test_provider_failure_mid_stream_reports_error(client, fakes):
@@ -380,6 +415,20 @@ async def test_implausible_model_spans_are_not_masked(client, fakes):
     )
     sent = egress.payload_text()
     assert r.status_code == 200 and "approved the contract" in sent and "Khalid Al Shamsi" not in sent
+
+
+async def test_an_arabic_name_written_after_and_is_masked(client, fakes):
+    """Found on the frozen set (2026-12-11): the local model proposed the second of two names, but
+    Arabic writes "and" onto it ("وجاسم النيادي"), no word boundary matched, and the name left in
+    clear. The particle stays; the name becomes a token, also after "to" and "and to"."""
+    _, local, egress = fakes
+    local.spans = [("ناصر الهاجري", "PERSON"), ("جاسم النيادي", "PERSON")]
+    memo = "تضم القائمة مرشحَين هما ناصر الهاجري وجاسم النيادي. تُرسل النتيجة لجاسم النيادي ولناصر الهاجري."
+    r = await client.post("/v1/chat/completions", json=chat(memo), headers=headers("ar-and"))
+    sent = egress.payload_text()
+    assert r.status_code == 200 and r.headers["x-sh-lane"] == "cloud"
+    assert "النيادي" not in sent and "الهاجري" not in sent
+    assert "و[PERSON_2]" in sent and "ل[PERSON_2]" in sent and "ول[PERSON_1]" in sent
 
 
 @pytest.mark.parametrize(

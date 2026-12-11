@@ -15,6 +15,7 @@ from secure_hermes.levels import Level
 from secure_hermes.masking import apply_rank_tags, compute_rank_tags, parse_amount, parse_date
 from secure_hermes.policy import Decision, Policy
 from secure_hermes.restore import restore_loose
+from secure_hermes.sanitizer.dictionary import find_terms
 from secure_hermes.sanitizer.pipeline import plausible_span
 from secure_hermes.sanitizer.rules import detect_arabic_org_heads, detect_rules, iban_valid, looks_like_date, luhn_valid
 from secure_hermes.sanitizer.segments import MessageFormatError, segment_messages
@@ -27,6 +28,24 @@ from .conftest import set_policy
 
 def found(text: str) -> list[tuple[str, str]]:
     return [(text[s.start : s.end], s.type) for s in detect_rules(text)]
+
+
+def placed(text: str, term: str) -> list[tuple[int, str]]:
+    return [(s.start, text[s.start : s.end]) for s in find_terms(text, {term: "PERSON"}, "llm")]
+
+
+def test_a_term_is_found_after_an_arabic_particle_written_onto_it():
+    name = "جاسم النيادي"
+    assert placed("هما ناصر الهاجري وجاسم النيادي.", name) == [(18, name)]  # the particle is not in the span
+    assert [t for _, t in placed("لجاسم النيادي ثم ولجاسم النيادي وبجاسم النيادي", name)] == [name] * 3
+    assert placed("كتب جاسم النيادي", name) == [(4, name)]  # a plain word start still matches
+
+
+def test_a_term_is_not_found_inside_another_word():
+    assert placed("هذه مجاسم النيادي", "جاسم النيادي") == []  # م is no particle
+    assert placed("ووجاسم النيادي", "جاسم النيادي") == []  # nor is a doubled one
+    assert placed("xJohn Smith, bJohn Smith", "John Smith") == []  # Latin terms keep the plain boundary
+    assert placed("جاسم النياديون", "جاسم النيادي") == []  # the end boundary is unchanged
 
 
 # ---------------------------------------------------------------- recognisers

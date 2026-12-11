@@ -138,6 +138,16 @@ def test_answer_score_and_comparison_use_the_normalised_match():
     assert runner.compare_ok({"answers": []}, "anything") is None
 
 
+def test_the_leak_check_sees_an_arabic_value_written_after_a_particle():
+    """Until 11 December 2026 the check asked for a word boundary, so a whole name that left as
+    "وجاسم النيادي" counted as a partial leak and an organisation after "و" did not count at all."""
+    present, norm = runner.e2e_eval.present, runner.e2e_eval.norm
+    payload = norm("هما [PERSON_1] وجاسم النيادي، ولبوابة الشمال لأنظمة البيانات. Sent to xSmith.")
+    assert present("جاسم النيادي", payload) and present("بوابة الشمال لأنظمة البيانات", payload)
+    assert not present("اسم النيادي", payload)  # still whole words only
+    assert not present("Smith", payload) and present("Smith", norm("Sent to Smith."))
+
+
 def test_result_paths_never_name_a_home_directory(tmp_path):
     assert runner.relative(ROOT / "results" / "x") == "results/x"
     assert runner.relative(tmp_path / "rows.jsonl") == "rows.jsonl"

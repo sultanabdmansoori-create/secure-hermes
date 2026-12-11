@@ -1,0 +1,83 @@
+........................................................................ [  6%]
+........................................................................ [ 12%]
+........................................................................ [ 19%]
+........................................................................ [ 25%]
+........................................................................ [ 32%]
+........................................................................ [ 38%]
+........................................................................ [ 45%]
+........................................................................ [ 51%]
+........................................................................ [ 58%]
+........................................................................ [ 64%]
+........................................................................ [ 71%]
+........................................................................ [ 77%]
+........................................................................ [ 84%]
+........................................................................ [ 90%]
+........................................................................ [ 97%]
+.............................                                            [100%]
+================================ tests coverage ================================
+______________ coverage: platform darwin, python 3.12.11-final-0 _______________
+
+Name                                        Stmts   Miss  Cover
+---------------------------------------------------------------
+secure_hermes/__init__.py                       1      0   100%
+secure_hermes/admission.py                    101      1    99%
+secure_hermes/app.py                          528     24    95%
+secure_hermes/artifacts/__init__.py             0      0   100%
+secure_hermes/artifacts/mcp_server.py          75      4    95%
+secure_hermes/artifacts/render.py             597     33    94%
+secure_hermes/artifacts/spec.py               363     43    88%
+secure_hermes/attachments/__init__.py           0      0   100%
+secure_hermes/attachments/convert.py          100     74    26%
+secure_hermes/attachments/extract.py          516    322    38%
+secure_hermes/attachments/isolation.py        293     42    86%
+secure_hermes/attachments/jobs.py             162     13    92%
+secure_hermes/attachments/labels.py            11      1    91%
+secure_hermes/attachments/parse.py            131     44    66%
+secure_hermes/attachments/runtime.py           36      2    94%
+secure_hermes/attachments/scanner.py           90      6    93%
+secure_hermes/attachments/service.py          158      6    96%
+secure_hermes/attachments/types.py            163     48    71%
+secure_hermes/attachments/upload.py            44      4    91%
+secure_hermes/attachments/vision.py            93     17    82%
+secure_hermes/attachments/worker.py           109    109     0%
+secure_hermes/audit.py                        163      3    98%
+secure_hermes/backup.py                       165      6    96%
+secure_hermes/config.py                       149      6    96%
+secure_hermes/device_model.py                 113      6    95%
+secure_hermes/egress.py                       251     14    94%
+secure_hermes/egress_proxy.py                 171     42    75%
+secure_hermes/gateway.py                      709     30    96%
+secure_hermes/guard.py                         78      2    97%
+secure_hermes/levels.py                        19      1    95%
+secure_hermes/local_model.py                  209     20    90%
+secure_hermes/logship.py                       33      2    94%
+secure_hermes/masking.py                      103      5    95%
+secure_hermes/metrics.py                       84      2    98%
+secure_hermes/offline.py                       51      6    88%
+secure_hermes/policy.py                       184      4    98%
+secure_hermes/portal/__init__.py                0      0   100%
+secure_hermes/portal/app.py                   434     51    88%
+secure_hermes/release.py                      405     61    85%
+secure_hermes/restore.py                      225     16    93%
+secure_hermes/retention.py                    128     11    91%
+secure_hermes/sanitizer/__init__.py             0      0   100%
+secure_hermes/sanitizer/dictionary.py          36      1    97%
+secure_hermes/sanitizer/generic.py             13      0   100%
+secure_hermes/sanitizer/ner.py                 60     37    38%
+secure_hermes/sanitizer/pipeline.py           355      5    99%
+secure_hermes/sanitizer/quasi.py               43      0   100%
+secure_hermes/sanitizer/rules.py              185      3    98%
+secure_hermes/sanitizer/segments.py           120     11    91%
+secure_hermes/sanitizer/spans.py               23      1    96%
+secure_hermes/sessions.py                      59      1    98%
+secure_hermes/textnorm.py                      50      0   100%
+secure_hermes/tracing.py                      178     27    85%
+secure_hermes/vault.py                        170      8    95%
+secure_hermes/webui/__init__.py                 0      0   100%
+secure_hermes/webui/action_review.py          167     32    81%
+secure_hermes/webui/filter_sovereign.py        20      4    80%
+secure_hermes/webui/pipe_secure_hermes.py     417     61    85%
+---------------------------------------------------------------
+TOTAL                                        9141   1272    86%
+Required test coverage of 82.0% reached. Total coverage: 86.08%
+1109 passed, 3 deselected in 72.21s (0:01:12)

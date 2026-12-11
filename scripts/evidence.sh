@@ -13,11 +13,16 @@ PY=.venv/bin/python
 D=$(date +%Y-%m-%d)
 LOG=results/evidence-$D.log
 curl -sf http://127.0.0.1:8080/api/health >/dev/null || { echo "start the stack first: make up"; exit 1; }
-step() { echo "=== $(date '+%H:%M:%S') $*" | tee -a "$LOG"; "$@" >> "$LOG" 2>&1; echo "=== exit $? $(date '+%H:%M:%S')" | tee -a "$LOG"; }
+# Each step's output goes to the log with this machine's paths removed (a library warning prints them).
+step() {
+  echo "=== $(date '+%H:%M:%S') $*" | tee -a "$LOG"
+  "$@" 2>&1 | sed -e "s#$PWD#.#g" -e "s#$HOME#~#g" >> "$LOG"
+  echo "=== exit ${PIPESTATUS[0]} $(date '+%H:%M:%S')" | tee -a "$LOG"
+}
 : > "$LOG"
 step scripts/clean_room.sh
 step $PY -m pytest -m live -q
-SH_NER=off $PY -m pytest -q --cov --cov-report=term > "results/coverage-$D.txt" 2>&1; tail -3 "results/coverage-$D.txt" | tee -a "$LOG"
+SH_NER=off $PY -m pytest -q --cov --cov-report=term 2>&1 | sed "s#$PWD#.#g" > "results/coverage-$D.txt"; tail -3 "results/coverage-$D.txt" | tee -a "$LOG"
 step $PY scripts/evaluate_levels.py --out "results/levels-$D"
 step $PY scripts/evaluate_precision.py --out "results/precision-$D"
 step $PY scripts/evaluate.py --concurrency 4 --out "results/eval-$D-final"
