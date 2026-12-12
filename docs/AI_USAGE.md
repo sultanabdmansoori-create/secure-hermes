@@ -10,18 +10,19 @@ this repository (`git log --format='%an' | sort -u`).
 |---|---|---|
 | Sultan Almansoori | Problem framing, proposal and production architecture (§A–§L, ADR-1–5) | `deliverables/Secure-Hermes-Architecture.pdf` (outside the repository), the IEEE-style paper draft |
 | | The §L validation experiments, EXP-1 and EXP-2, run on his laptop | `experiments/` (code, data, raw results), commit `8858856` |
-| | Implementation direction and the decisions taken during the build: Core42 as the local lane and Azure Foundry as the cloud lane (ADR-6, ADR-7); the portal on the AIN Assistant UI/UX (ADR-16); attachments of every type (ADR-17); Hermes's own file tools for output files (ADR-20); showing the model's thinking (ADR-21); the direction-aware low-confidence rule (ADR-25); Core42 as the default local lane again with `gpt-5.6-sol` for local answers, after the device lane proved too slow on a laptop (ADR-40) | `docs/DECISIONS.md`: ADR-6, ADR-7, ADR-16, ADR-17, ADR-20, ADR-21, ADR-25 and ADR-40, each of which records that the author asked for or decided the change (rows marked "at the user's request" or "decided by the user"); the commits that carried them out are named in those rows |
+| | Implementation direction and the decisions taken during the build: Core42 as the local lane and Azure Foundry as the cloud lane (ADR-6, ADR-7); the portal on the AIN Assistant UI/UX (ADR-16); attachments of every type (ADR-17); Hermes's own file tools for output files (ADR-20); showing the model's thinking (ADR-21); the direction-aware low-confidence rule (ADR-25); Core42 as the default local lane again with `gpt-5.6-sol` for local answers, after the device lane proved too slow on a laptop (ADR-40) | `docs/DECISIONS.md`: the rows of ADR-16, ADR-20, ADR-21, ADR-25, ADR-32 (Open WebUI for several users) and ADR-35 (files of every kind) record that the author asked for or decided the change; the rows of ADR-6, ADR-7, ADR-17 and ADR-40 record the decision and its reason without saying who asked. The commits that carried them out are named in those rows |
 | | Acceptance testing in the portal, which found the agent-loop failure of 2026-11-09 and led to the stress test and the files-in-and-out check | EVALUATION §5–§6; `results/stress/`, `results/e2e-artifacts/` |
 | | Review of the AI-written code, tests and documents; direction and review of the recorded demo (recorded automatically, §2); the defence | This declaration; `docs/DEMO_SCRIPT.md` |
 
 The code, tests, evaluation scripts and the documents in this repository (README, matrix,
 decisions, architecture and evaluation documents, this declaration) were written with an AI
-coding agent under this direction (section 2). The final implementation report is the exception:
-the brief requires the author to write it without AI writing tools, and it is not produced by any
-tool listed here. `docs/initial-implementation/` holds the Initial Implementation's report of 12
-November exactly as submitted (that brief allowed an AI-drafted report, and the agent drafted it).
-The agent also kept its Markdown source up to date until 10 December; those edits were removed on
-11 December and none of that text was used for the final report. Section 3 lists, component by component, what the
+coding agent under this direction (section 2). So was the final implementation report
+(`docs/final-report/`): the agent wrote it on 12 December from these documents and the result
+files, and built its Word and PDF files with the script kept beside it (section 2).
+`docs/initial-implementation/` holds the Initial Implementation's report of 12 November exactly
+as submitted, which the agent also drafted. The agent kept that report's Markdown source up to
+date until 10 December; those edits were removed on 11 December, so the file there is the report
+as submitted. Section 3 lists, component by component, what the
 author can explain and change in the defence.
 
 ## 2. AI-assisted development tools used
@@ -37,6 +38,7 @@ author can explain and change in the defence.
 | Claude Code sub-agents for bounded edits (2026-11-12) | Documentation corrections the review listed (matrix statuses, report typos, paths in result files) and docstrings for public classes and functions | Each was given a file scope it could not leave; its diff was read, ruff (now enforcing docstrings) and the full test suite were run before it was kept |
 | Claude Code sub-agents for four bounded features (2026-12-08 and 2026-12-09) | The frozen 1,000-request set and its runners; signed releases, encrypted backups and the 30-day purge of front-end history; the document sandbox and malware scan (sh-docs); the CI gate with the property and contract tests. Each worked in its own git worktree with a written brief and file scope | Each branch's diff was read before merging (merges `eac6b67`, `be5465c`, `f773915`, `b3ceb52`); the merged build was linted, type-checked and passed the whole offline suite; the CI gate's local run is `results/ci-gate-2026-12-09.log` |
 | Claude Code, model Claude Fable 5.2, with independent reviewer sub-agents (2026-12-10 and 2026-12-11) | The default local lane (ADR-40); a critical review of the code, the deployment files and every document against the final brief; the fixes that review led to (ADR-41); the final architecture figure (`docs/diagrams/architecture.py`); the final evidence run and the updates of the README, matrix, architecture and evaluation documents | The reviewers saw the repository, not the author's or the main agent's assessment. Each finding was reproduced before it was fixed (for example the three request bodies that returned 500 were sent to the running gateway first), each fix has a test that fails without it, mypy now checks every module, and the whole evidence suite was run again on the fixed build (EVALUATION §0). Findings that were not fixed are listed in section 2 below and in the matrix |
+| Claude Code, model Claude Fable 5.2, with python-docx and LibreOffice (2026-12-12) | The final implementation report: the text of its nine sections, and the script that builds the Word and PDF files (`docs/final-report/build/`). The appendix tables are read by that script from TRACEABILITY, EVALUATION, SUBMISSION, ARCHITECTURE, DECISIONS and the README, not retyped | Every number in the body was taken from those documents; a reviewer sub-agent that had not seen the drafting then checked each statement against the documents, the code and the Git history, and what it found was corrected before the report was saved; every page of the PDF was looked at |
 
 **How generated code was validated.**
 

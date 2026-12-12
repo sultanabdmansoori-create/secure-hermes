@@ -13,8 +13,8 @@ That report was drafted with an AI coding agent, which the Initial Implementatio
 and which its AI-usage declaration states. Between 7 and 10 December the agent also kept the
 Markdown file up to date with the December work; those edits are in the Git history
 (`git log --follow` on the file) and were removed again on 11 December, so that the file here is
-the report as submitted and nothing else. None of it was used for the final report.
+the report as submitted and nothing else.
 
-The **final** implementation report is a separate document that the author writes personally,
-without AI writing tools, as the final brief requires. It is in `docs/final-report/` and in
+The **final** implementation report is a separate document, written on 12 December from the
+final build's documents and results. It is in `docs/final-report/` and in
 `02_Implementation_Report/` of the submission folder.

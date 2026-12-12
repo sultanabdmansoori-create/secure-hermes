@@ -215,8 +215,8 @@ adding detector capacity trades refusals for slow answers.
 | `secure_hermes/egress_proxy.py` | The forward proxy: CONNECT to allowlisted hosts only (ADR-39) | 260 |
 | `secure_hermes/release.py`, `backup.py` | Signed release manifests and rollback; encrypted backups and the restore drill | 970 |
 
-Total: about 16,400 lines of Python in 59 files in the package (plus the portal's page), 10,400
-lines of tests and 9,000 lines of evaluation, stress, adversarial, scenario, end-to-end, load and
+Total: about 16,900 lines of Python in 59 files in the package (plus the portal's page), 11,400
+lines of tests and 9,700 lines of evaluation, stress, adversarial, scenario, end-to-end, load and
 operations scripts, all formatted with `ruff format`. Every public module, class and function has
 a docstring, no function exceeds a cyclomatic complexity of 15 (both enforced by ruff in CI), and
 mypy checks all 59 files with no module exempt. The HTTP layer is split into route groups (`app.py`: health, sessions,

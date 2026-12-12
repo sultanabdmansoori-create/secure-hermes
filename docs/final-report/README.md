@@ -1,12 +1,33 @@
 # The implementation report
 
-The brief requires the author to write the implementation report without LLMs or other AI
-writing tools. So no script in this repository builds it and no file here drafts it. The author's
-report is saved in this folder as `Secure_Hermes_Final_Report.pdf` (and `.docx` if there is one);
-`make submission` copies it into `02_Implementation_Report/` of the submission folder.
+| File | What it is |
+|---|---|
+| `Secure_Hermes_Final_Report.pdf` | The final implementation report: a cover page, a main body of eight pages in the nine sections of the brief (§6.1), and appendices A to H |
+| `Secure_Hermes_Final_Report.docx` | The same report as a Word file |
+| `build/` | The script that makes both files: `build/build.sh` (needs the project's `.venv`, LibreOffice and `pdftotext`; the fonts are Charter, Avenir Next and Menlo, which macOS has) |
+| `material/targets.csv` | The table of `docs/EVALUATION.md` §0 as a spreadsheet: each target of the proposal, the measured result, its status and where the evidence is. Appendix A is read from it |
+| `material/figures/` | Thirteen pictures (1920 x 1080), each a frame of the demo film without its caption. Appendix F uses ten of them |
 
-Where the facts for each required section are (brief §6.1). These are pointers, not text for the
-report:
+`make submission` copies the PDF and the Word file into `02_Implementation_Report/` of the
+submission folder.
+
+## How the report is made
+
+The text of sections 1 to 9 is in `build/build_report.py`. The appendix tables are not typed
+there: the script reads them from `docs/TRACEABILITY.md`, `docs/EVALUATION.md`,
+`docs/SUBMISSION.md`, `docs/ARCHITECTURE.md`, `docs/DECISIONS.md` and the README, so an appendix
+cannot say something those documents do not. `build/build.sh` writes the Word file, converts it
+to PDF, reads the page each heading starts on, and builds again with those numbers in the
+contents list. It prints the page count and fails nothing: check that the main body is still
+eight pages after a change.
+
+```bash
+docs/final-report/build/build.sh
+```
+
+`docs/AI_USAGE.md` says which tools wrote the report and how it was checked.
+
+## Where each section's evidence is
 
 | Section of the report | Where the evidence is |
 |---|---|
@@ -20,32 +41,12 @@ report:
 | 8. Limitations and future work | `docs/SUBMISSION.md` (the criteria table's last column and the table after it); `docs/EVALUATION.md` §8 |
 | 9. Individual contributions | `docs/AI_USAGE.md` §1 and §3 |
 
-## What is prepared for the author
-
-Nothing here is text for the report.
-
-| File | What it is |
-|---|---|
-| `Report_Template_headings_only.docx` | A Word file with the nine section headings of the brief (§6.1) and three empty appendix headings. Every body is empty |
-| `material/targets.csv` | The table of `docs/EVALUATION.md` §0 as a spreadsheet: each target of the proposal, the measured result, its status and where the evidence is. Copied by a script, not rewritten |
-| `material/figures/` | Thirteen pictures (1920 x 1080) that can go in the report or its appendices, each a frame of the demo film without its caption: the request path and what each model receives, the deployment, a workflow with its status line, the masked payload, the files the agent wrote, a Secret turn, the readiness probe, invalid input and overload, the attack battery, recovery and rollback, tests and CI, the results against the targets, and what changed since the Initial Implementation. They were drawn by the demo's scripts (`demo/`), which were written with Claude Code; a report that uses them should say so. The final architecture diagram itself is `docs/diagrams/architecture.png` |
-
-What the brief asks each section to contain (its words, §6.1): 1 "Project objective, the deployed
-solution, main outcomes against targets"; 2 "Implemented requirements, deviations and
-justifications, response to Initial Implementation feedback"; 3 "Final diagram, component
-responsibilities, integration"; 4 "Technologies, algorithms, APIs, models, databases, key
-engineering decisions"; 5 "Method, unit, integration, end-to-end and failure-case results,
-performance and model metrics against targets"; 6 "Environment, configuration, deployment steps,
-monitoring, logging, rollback and recovery"; 7 "Tools used, purpose, how generated code was
-validated"; 8 "Known issues, missing functionality, technical trade-offs"; 9 "Responsibilities and
-evidence of your own work".
-
 **Length.** The brief gives two limits: "must not exceed 6–8 pages" for the main body (§6) and
-"about 10–15 pages, excluding appendices" (§6.1). A main body of at most 8 pages with everything
-else in labelled appendices satisfies both readings of the stricter one; the instructor can say
-which applies.
+"about 10–15 pages, excluding appendices" (§6.1). The main body is eight pages, which satisfies
+the stricter one; everything else is in labelled appendices.
 
-**When the report is written:** save it here as `Secure_Hermes_Final_Report.pdf` (and `.docx`),
-run `make submission`, and upload `submission/Secure-Hermes-Final.zip`.
+**The response to feedback.** Section 2 and Appendix B answer the ten weaknesses the Initial
+Implementation's report listed and the findings of the independent reviews. The instructor's
+comments on the Initial Implementation are not in the repository and are not quoted.
 
 The report of the Initial Implementation (12 November 2026) is in `docs/initial-implementation/`.

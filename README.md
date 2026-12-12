@@ -37,7 +37,7 @@ Deliverable; [docs/SUBMISSION.md](docs/SUBMISSION.md) maps every item of the bri
 |---|---|
 | [docs/SUBMISSION.md](docs/SUBMISSION.md) | **Start here when grading:** every item and requirement of the final brief mapped to its file |
 | [docs/diagrams/architecture.png](docs/diagrams/architecture.png) | **The final architecture diagram** of the deployed system: components, interfaces, data flows and where each runs |
-| [docs/initial-implementation/](docs/initial-implementation/README.md) | The Initial Implementation's report exactly as submitted on 12 Nov 2026, kept for the history. It is not the final report: that one is written by the author without AI tools (`docs/final-report/`, see SUBMISSION.md) |
+| [docs/initial-implementation/](docs/initial-implementation/README.md) | The Initial Implementation's report exactly as submitted on 12 Nov 2026, kept for the history. It is not the final report: that one is `docs/final-report/Secure_Hermes_Final_Report.pdf` |
 | [docs/TRACEABILITY.md](docs/TRACEABILITY.md) | **Proposal-to-implementation matrix**: every requirement, component, interface and commitment, with its status (Completed / Partial / Modified / Simulated / Not implemented) and evidence |
 | [docs/API.md](docs/API.md) | The HTTP API of the gateway and the portal: routes, keys, sessions, error codes, limits |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | Every implementation decision (ADR-6 to ADR-41): what changed, why, what it costs |

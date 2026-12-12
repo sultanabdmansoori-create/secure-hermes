@@ -46,8 +46,8 @@ The twelve-service topology is Modified into one process plus Hermes and the fro
 Since 7 December the build serves several users through Open WebUI with local accounts (ADR-32),
 answers Sovereign turns on the device (ADR-33), and has admission control, Prometheus metrics and a
 SIEM export of the audit chain (ADR-34). The work of 8–9 December added: the device as the whole
-local lane (ADR-36); the strict profile, the Secret residual-risk gate, write tools stopped at
-Sensitive and two-person signed policy (ADR-37); one OpenTelemetry trace per turn and an
+local lane (ADR-36); the strict profile, the Secret residual-risk gate, tools that write files
+refused above Sensitive, and a two-person signed policy (opt-in) (ADR-37); one OpenTelemetry trace per turn and an
 observability stack with an alert for each §K row (ADR-38; run live on this host, EVALUATION §7d);
 an allowlisting egress proxy with the gateway on an internal network (ADR-39; run
 live with the built gateway image in its seat, 28 / 28); attachment parsing in a sandboxed worker, ClamAV and
@@ -68,7 +68,7 @@ Across the 97 rows below: **34 Completed, 31 Modified, 25 Partial, 2 Simulated,
 ## 0. What changed since the Initial Implementation
 
 The Initial Implementation was submitted on 12 November 2026 (commit `a55ebe1`, 40 commits). The
-final code is 50 commits later (commit `20af746`, 90 commits in all; the commits after it change only documents, the demo's scripts and narration, the script that builds the submission folder, and result logs; nothing under `secure_hermes/` or `tests/`). Statuses in this matrix moved as follows:
+final code is 50 commits later (commit `20af746`, 90 commits in all; the commits after it change only documents, the demo's scripts and narration, the implementation report and the script that builds it, the script that builds the submission folder, and result logs; nothing under `secure_hermes/` or `tests/`). Statuses in this matrix moved as follows:
 
 | Status | Initial Implementation (12 Nov) | Final (11 Dec) |
 |---|---|---|
@@ -85,7 +85,7 @@ final code is 50 commits later (commit `20af746`, 90 commits in all; the commits
 | Failure paths | Fail-closed turns answered by Core42; a kill switch a restart cleared; three malformed requests returned 500 | Fail-closed turns answered on the device or refused; the kill switch kept across restarts; every malformed request a typed 4xx; cut-off provider streams reported as errors; the egress guard off the event loop with a budget; a request a bug or a client disconnect interrupts ends `FAILED`; a Sovereign marker or an unsure classifier never moves a turn to the cloud provider unmasked | ADR-41; `tests/test_failure_paths.py`, `tests/test_egress.py`, `tests/test_device_model.py`; EVALUATION §6b |
 | Files the agent makes | Markdown, CSV, HTML, JSON | Also Word, PDF, Excel with computed formulas, and PowerPoint, rendered locally with no terminal or code execution; eight pinned skills | ADR-35; EVALUATION §6e |
 | Attachment parsing | In the gateway process | In a sandboxed worker with limits, an optional clamd scan, and a queue for uploads | TRACEABILITY §3 (sh-docs); `tests/test_sh_docs.py` |
-| Policy | One JSON file, hot-reloaded | Also a strict profile, a residual-risk gate for Secret, write tools stopped at Sensitive, and two signatures before a policy loads | ADR-37; `tests/test_policy_signatures.py` |
+| Policy | One JSON file, hot-reloaded | Also a strict profile, a residual-risk gate for Secret, tools that write files refused above Sensitive, and (opt-in) two signatures before a policy loads | ADR-37; `tests/test_policy_signatures.py` |
 | Admission and metrics | Health and readiness probes, logs | Admission control (32 in flight, 120 calls a minute per user, 429 with `Retry-After`), Prometheus metrics, an export of the audit chain for a SIEM | ADR-34; `tests/test_admission.py` |
 | Tracing and alerts | None | One OpenTelemetry trace per turn with no request text; collector, Tempo, Loki, Prometheus with 18 alert rules, Alertmanager and Grafana in Compose, run live | ADR-38; EVALUATION §7d (14 / 14) |
 | Container and network | A Dockerfile and Compose file, not graded and not run behind a network rule | The image built from a hashed lock, model files checked against their published hashes, and run on an internal network whose only way out is an allowlisting proxy | ADR-39; EVALUATION §7d (28 / 28) |
@@ -101,8 +101,8 @@ final code is 50 commits later (commit `20af746`, 90 commits in all; the commits
 The table answers, point by point, the weaknesses recorded for the Initial Implementation in
 this repository: the ten the Initial Implementation report listed itself (its §2.3 and §8,
 numbered as there) and the ones the independent reviews found (AI_USAGE.md §2). The instructor's
-comments on the Initial Implementation are not stored in the repository; the implementation
-report answers them in its own feedback table. "Open" means the point still stands.
+comments on the Initial Implementation are not stored in the repository, so this table does not
+quote them. "Open" means the point still stands.
 
 | # | Point raised on the Initial Implementation | What changed in the final build | Evidence | Now |
 |---|---|---|---|---|

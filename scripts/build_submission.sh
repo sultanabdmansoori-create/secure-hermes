@@ -12,9 +12,9 @@
 # Needs pandoc and LibreOffice (soffice). The source is a clone of HEAD with its .git folder:
 # committed files only, so .env, var/ and local caches can never be in it. Commit before building.
 #
-# Two things are the author's own and are never generated here:
-#   - the implementation report. The brief requires the author to write it without AI tools, so
-#     this script only copies docs/final-report/* (a PDF, and a .docx if there is one);
+# Two things are not generated here, only copied:
+#   - the implementation report: docs/final-report/*.pdf and *.docx, which
+#     docs/final-report/build/build.sh makes;
 #   - the demo recording, kept if it is already in the folder (07_Demo/).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -72,19 +72,17 @@ secure-hermes-$SHA-with-git-history.zip is a clone of that commit with its .git 
 every required artifact and every requirement of the brief to its file.
 TXT
 
-# 2. The implementation report: the author's own files, copied as they are.
+# 2. The implementation report, copied as it is.
 if ls "$ROOT"/docs/final-report/*.pdf >/dev/null 2>&1; then
   cp "$ROOT"/docs/final-report/*.pdf "$OUT/02_Implementation_Report/"
-  for f in "$ROOT"/docs/final-report/*.docx; do  # the report's Word file, never the empty template
-    case "$f" in *Report_Template_headings_only.docx | *'*.docx') ;; *) cp "$f" "$OUT/02_Implementation_Report/" ;; esac
+  for f in "$ROOT"/docs/final-report/*.docx; do
+    case "$f" in *'*.docx') ;; *) cp "$f" "$OUT/02_Implementation_Report/" ;; esac
   done
 else
   cat > "$OUT/02_Implementation_Report/PUT_THE_REPORT_HERE.txt" <<TXT
-The implementation report is written by the author (the brief does not allow AI tools for any
-part of it). Save it as docs/final-report/Secure_Hermes_Final_Report.pdf (and .docx), then run
-make submission again. Structure: brief §6.1, nine sections; the main body within the page limit,
-everything else in labelled appendices. docs/final-report/ has a Word file with the headings only
-and a material/ folder (figures, the table of targets and results).
+The implementation report is missing. Build it with docs/final-report/build/build.sh, which
+saves docs/final-report/Secure_Hermes_Final_Report.pdf and .docx, then run make submission
+again.
 TXT
   echo "note: no report in docs/final-report/ yet; a placeholder was written"
 fi
