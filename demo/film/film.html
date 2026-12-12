@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Secure Hermes: demo film</title>
+<link rel="stylesheet" href="film.css">
+</head>
+<body>
+<!-- The demo film. An element appears when the narration reaches the phrase in its data-at
+     (film.js looks the phrase up in the word timings of data.js). Live scenes, terminals and
+     lists are filled in by film.js from data.js; nothing in data.js is written by hand. -->
+<div id="stage">
+<div id="bg"><div class="blob b1"></div><div class="blob b2"></div><div class="blob b3"></div><div class="grid"></div><div class="vignette"></div></div>
+
+<!-- 0. Title -->
+<section class="scene" id="s00_title">
+  <div class="mark a-pop" data-at="0.1" style="--dur:.9s">
+    <div class="glow a-fade" data-at="0.5" style="--dur:1.8s"></div>
+    <svg viewBox="0 0 64 64"><path class="a-draw" pathLength="1" data-at="0.15" style="--dur:1.3s" d="M32 5 54 13V30C54 44 45 54 32 59 19 54 10 44 10 30V13Z"/><path class="a-draw" pathLength="1" data-at="1.0" style="--dur:.7s" d="m21 32 8 8 15-16"/></svg>
+  </div>
+  <h1 class="a-blur" data-at="0.35" style="--dur:1.1s">Secure Hermes</h1>
+  <div class="tag"><span class="a-up" data-at="mask locally-0.15">Mask <em>locally</em>.</span><span class="a-up" data-at="reason globally-0.15">Reason <em>globally</em>.</span></div>
+  <div class="demo card a-up" data-at="reason globally+0.7">
+    <span class="swap" data-at="This is the+0.5"><span class="val">Saeed Al Nuaimi</span><span class="tok">[PERSON_1]</span></span>
+    approved
+    <span class="swap" data-at="This is the+0.9"><span class="val">AED 31,409,000</span><span class="tok">[AMOUNT_1]</span></span>
+    for
+    <span class="swap" data-at="This is the+1.3"><span class="val">Halvin Logistics</span><span class="tok">[ORG_2]</span></span>
+  </div>
+  <div class="what a-up" data-at="This is the demonstration">Final Implementation and Deployment<small>AI in Production · MBZUAI · Sultan Almansoori</small></div>
+  <div class="facts">
+    <span class="chip a-pop" data-at="The live scenes"><i></i>Live scenes recorded on the running system</span>
+    <span class="chip a-pop mono" data-at="on the running system" data-fill="build"></span>
+    <span class="chip a-pop" data-at="with the waiting" style="color:var(--amber)"><i style="background:var(--amber)"></i>Waiting for models shortened, and marked</span>
+    <span class="chip a-pop" data-at="The narration is"><i></i>Synthesized voice</span>
+    <span class="chip a-pop" data-at="and every name"><i></i>Synthetic data only</span>
+  </div>
+</section>
+
+<!-- 1. Architecture and key decisions -->
+<section class="scene" id="s01_architecture">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Architecture and key decisions</div>
+    <div style="position:relative;height:64px;width:1500px">
+      <div class="title out" style="position:absolute;--in:a-up" data-at="0.2" data-out="The idea is-0.3">The problem</div>
+      <div class="title out" style="position:absolute;--in:a-up" data-at="The idea is" data-out="A request goes+0.1">The idea</div>
+      <div class="title out" style="position:absolute;--in:a-up" data-at="A request goes+0.5" data-out="The gateway runs-0.3">The request path</div>
+      <div class="title out" style="position:absolute;--in:a-up" data-at="The gateway runs" data-out="The colours are-0.3">Eight stages in the <em>gateway</em></div>
+      <div class="title a-up" style="position:absolute" data-at="The colours are">What leaves this machine, <em>stated honestly</em></div>
+    </div>
+  </div>
+  <div class="intro">
+    <div class="problem out" style="--in:a-fade" data-at="0.3" data-out="The idea is-0.35">
+      <div class="actor card a-right" style="left:250px" data-at="Staff want-0.2">
+        <svg viewBox="0 0 48 48"><circle cx="24" cy="16" r="8"/><path d="M8 42c2-9 8-13 16-13s14 4 16 13"/></svg>
+        <h3>Staff</h3><p>confidential government work</p></div>
+      <div class="actor card a-left" style="left:1340px" data-at="a frontier model-0.2">
+        <svg viewBox="0 0 48 48"><path d="M14 36a9 9 0 0 1-1-18 12 12 0 0 1 23 2 8 8 0 0 1-1 16Z"/></svg>
+        <h3>Frontier model</h3><p>outside the organisation</p></div>
+      <div class="wall a-fade" data-at="and the content-0.3"><b>Organisation boundary</b></div>
+      <div class="doc" data-at="confidential government-0.2"><b>CONFIDENTIAL</b>Award memo<i></i><i style="width:80%"></i><i style="width:60%"></i></div>
+      <div class="no a-pop" data-at="must not leave"></div>
+    </div>
+    <div class="idea out" style="--in:a-fade" data-at="The idea is-0.2" data-out="A request goes+0.15">
+      <div class="card a-up" data-at="mask locally-0.3"><span class="n">01</span><h3>Mask<small>locally</small></h3>
+        <p><span class="val">Saeed Al Nuaimi</span> becomes <span class="tok">[PERSON_1]</span><br>on this machine, before any cloud call.</p></div>
+      <div class="card a-up" data-at="reason globally-0.3"><span class="n">02</span><h3>Reason<small>globally</small></h3>
+        <p>The cloud model works on <span class="tok">[PERSON_1]</span> and <span class="tok">[AMOUNT_1]</span> only.</p></div>
+      <div class="card a-up" data-at="and restore by-0.2"><span class="n">03</span><h3>Restore<small>by code</small></h3>
+        <p><span class="tok">[PERSON_1]</span> becomes <span class="val">Saeed Al Nuaimi</span> again<br>from an encrypted vault. No model does it.</p></div>
+    </div>
+  </div>
+  <div class="diagram a-fade" data-at="A request goes+0.35" style="transform:translateY(12px)">
+    <div class="machine"><b>This machine · trust boundary</b></div>
+    <svg class="wires" viewBox="0 0 1920 1080">
+      <path class="w a-draw" pathLength="1" data-at="to the portal-0.3" style="--dur:.4s" d="M322 302H386"/>
+      <path class="w a-draw" pathLength="1" data-at="to Hermes Agent-0.3" style="--dur:.4s" d="M622 302H686"/>
+      <path class="w a-draw" pathLength="1" data-at="and to the gateway-0.3" style="--dur:.4s" d="M922 302H986"/>
+      <path class="w a-draw" pathLength="1" data-at="The gateway runs" style="--dur:.5s" d="M1129 354V446"/>
+      <path class="g a-draw" pathLength="1" data-at="Green is masked-0.2" style="--dur:.5s" d="M1272 280H1360"/>
+      <path class="r a-draw" pathLength="1" data-at="The two red arrows-0.2" style="--dur:.8s" d="M1272 316C1326 316 1306 540 1360 540"/>
+      <path class="r a-draw" pathLength="1" data-at="The two red arrows+0.1" style="--dur:.9s" d="M1272 334C1340 334 1292 724 1360 724"/>
+      <path class="g a-draw" pathLength="1" data-at="The green box-0.2" style="--dur:.8s" d="M1272 344C1298 344 1298 810 1272 810"/>
+    </svg>
+    <div class="node card a-pop" style="left:86px;top:250px" data-at="from Open WebUI-0.25"><span class="port">:8090</span><h4>Open WebUI</h4><p>several users, their chats</p></div>
+    <div class="node card a-pop" style="left:386px;top:250px" data-at="to the portal-0.2"><span class="port">:8080</span><h4>Portal</h4><p>accounts, sessions, files</p></div>
+    <div class="node card a-pop" style="left:686px;top:250px" data-at="to Hermes Agent-0.2"><span class="port">:8642</span><h4>Hermes Agent</h4><p>tools, in the user's folder</p></div>
+    <div class="node card gw a-pop" style="left:986px;top:250px;width:286px" data-at="and to the gateway-0.2"><span class="port">:8787</span><h4>Gateway</h4><p>the agent's only model provider</p></div>
+    <i class="packet w" style="offset-path:path('M322 302H386');--dur:1.5s" data-at="to the portal+0.1"></i>
+    <i class="packet w" style="offset-path:path('M622 302H686');--dur:1.5s" data-at="to Hermes Agent+0.1"></i>
+    <i class="packet w" style="offset-path:path('M922 302H986');--dur:1.5s" data-at="and to the gateway+0.1"></i>
+    <div class="stages a-up" data-at="The gateway runs-0.1">
+      <div class="stage a-lit" data-at="It identifies"><b>1</b><span>Session</span><small>who is asking</small></div>
+      <div class="stage a-lit" data-at="reads attachments"><b>2</b><span>Attachments</span><small>sandboxed worker</small></div>
+      <div class="stage a-lit" data-at="finds sensitive"><b>3</b><span>Detect</span><small>sensitive values</small></div>
+      <div class="stage a-lit" data-at="applies the signed"><b>4</b><span>Policy</span><small>signed</small></div>
+      <div class="stage a-lit" data-at="replaces each value"><b>5</b><span>Mask</span><small>typed tokens</small></div>
+      <div class="stage a-lit" data-at="checks the payload"><b>6</b><span>Egress guard</span><small>checks the payload</small></div>
+      <div class="stage a-lit" data-at="sends it"><b>7</b><span>Send</span><small>to the lane allowed</small></div>
+      <div class="stage a-lit" data-at="and restores the"><b>8</b><span>Restore</span><small>encrypted vault</small></div>
+    </div>
+    <div class="sample card a-up" data-at="The gateway runs+0.3" style="--det:0s">
+      <div><span class="lbl">On this machine</span>
+        <span class="swap sw2" data-at="replaces each value+0.2" data-det="finds sensitive+0.1"><span class="val">Saeed Al Nuaimi</span><span class="tok">[PERSON_1]</span></span> approved
+        <span class="swap sw2" data-at="replaces each value+0.45" data-det="finds sensitive+0.3"><span class="val">AED 31,409,000</span><span class="tok">[AMOUNT_1]</span></span> for
+        <span class="swap sw2" data-at="replaces each value+0.7" data-det="finds sensitive+0.5"><span class="val">Halvin Logistics</span><span class="tok">[ORG_2]</span></span>.</div>
+      <div class="a-wipe" data-at="sends it"><span class="lbl">To the cloud model</span><span class="tok">[PERSON_1]</span> approved <span class="tok">[AMOUNT_1]</span> for <span class="tok">[ORG_2]</span>. <span class="dimtext" style="font-size:17px">nothing else of the three values</span></div>
+      <div class="a-wipe" data-at="and restores the+0.5"><span class="lbl">Back to the user</span><span class="val">Saeed Al Nuaimi</span> approved <span class="val">AED 31,409,000</span> for <span class="val">Halvin Logistics</span>. <span class="good" style="font-size:17px">restored by code</span></div>
+    </div>
+    <div class="node card device a-pop" style="left:884px;top:752px" data-at="The green box-0.1"><span class="port">:8089</span><h4>On-device model</h4><p>Qwen3.5-9B on llama.cpp. Answers Sovereign turns, and every turn that fails closed.</p></div>
+    <div class="node card ext masked a-pop" style="left:1360px;top:216px" data-at="Green is masked-0.1"><h4>Cloud model</h4><p>Azure AI Foundry. Answers masked turns.</p><span class="tagline good">Masked text only</span></div>
+    <div class="node card ext plain a-pop" style="left:1360px;top:476px" data-at="Core42 classifies-0.2"><h4>Core42 · UAE</h4><p>Classifies each turn.</p><span class="tagline bad">Plain text leaves this machine</span></div>
+    <div class="node card ext plain a-pop" style="left:1360px;top:660px" data-at="and Azure AI Foundry-0.2"><h4>Azure AI Foundry · UAE North</h4><p>Answers Secret turns.</p><span class="tagline bad">Plain text leaves this machine</span></div>
+    <i class="packet g" style="offset-path:path('M1272 280H1352');--dur:1.5s" data-at="Green is masked+0.5">[…]</i>
+    <i class="packet r" style="offset-path:path('M1272 316C1326 316 1306 540 1360 540');--dur:2.2s" data-at="Core42 classifies+0.3">text</i>
+    <i class="packet r" style="offset-path:path('M1272 334C1340 334 1292 724 1360 724');--dur:2.6s" data-at="and Azure AI Foundry+0.6">text</i>
+    <div class="standin a-up" data-at="They stand in-0.2">Both stand in for the <b>on-premises model</b> of the proposal.<br>That is why this build uses synthetic data only.</div>
+  </div>
+</section>
+
+<!-- 2. Deployment -->
+<section class="scene" id="s02_deployment">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Deployment</div><div class="title a-up" data-at="0.2">One host, five processes, <em>reproducible</em></div></div>
+  <div class="host card a-up" data-at="One host-0.3">
+    <div class="boxlabel">One host <span>started by</span> <span class="cmd a-pop" data-at="started by-0.1">make up</span></div>
+    <div class="procs">
+      <div class="proc a-pop" data-at="five processes-0.3" style="--i:0"><b>Open WebUI</b><code>:8090</code><small>chat front end, several users</small></div>
+      <div class="proc a-pop" data-at="five processes-0.3" style="--i:1"><b>Portal</b><code>:8080</code><small>accounts, sessions, files</small></div>
+      <div class="proc a-pop" data-at="five processes-0.3" style="--i:2"><b>Hermes Agent</b><code>:8642</code><small>the agent and its tools</small></div>
+      <div class="proc a-pop" data-at="five processes-0.3" style="--i:3;border-color:rgba(45,212,191,.6)"><b>Gateway</b><code>:8787</code><small>masking, policy, audit</small></div>
+      <div class="proc a-pop" data-at="five processes-0.3" style="--i:4;border-color:rgba(52,211,153,.6)"><b>llama-server</b><code>:8089</code><small>Qwen3.5-9B, on this machine</small></div>
+    </div>
+    <div class="disk a-up" data-at="State stays-0.2"><span class="chip mono" style="color:var(--teal)">var/</span>
+      <span class="chip">audit database</span><span class="chip">encrypted vaults</span><span class="chip">user workspaces</span><span class="chip">releases</span><span class="chip">backups</span>
+      <span class="dimtext a-fade" data-at="and is never">on disk, never committed</span></div>
+  </div>
+  <div class="compose card a-up" data-at="The observability stack-0.3">
+    <div class="boxlabel">Docker Compose <span>observability</span></div>
+    <div class="ctrs">
+      <span class="chip a-pop" data-at="The observability stack" style="--i:0"><i></i>Grafana</span><span class="chip a-pop" data-at="The observability stack" style="--i:1"><i></i>Prometheus</span>
+      <span class="chip a-pop" data-at="The observability stack" style="--i:2"><i></i>Alertmanager</span><span class="chip a-pop" data-at="The observability stack" style="--i:3"><i></i>Tempo</span>
+      <span class="chip a-pop" data-at="The observability stack" style="--i:4"><i></i>Loki</span><span class="chip a-pop" data-at="The observability stack" style="--i:5"><i></i>OTel Collector</span>
+      <span class="chip a-pop" data-at="The observability stack" style="--i:6"><i></i>Blackbox probes</span>
+    </div>
+    <div class="boxlabel a-up" data-at="and so does the-0.2" style="margin-top:26px">The container option</div>
+    <div class="egress a-up" data-at="and so does the">
+      <span class="chip" style="border-color:rgba(45,212,191,.6)">Gateway</span><span class="arrow">→</span>
+      <span class="chip a-pop" data-at="is an allow-listing-0.2" style="border-color:var(--amber);color:var(--amber)">allow-listing proxy</span><span class="arrow">→</span><span class="chip">providers</span>
+    </div>
+    <div class="dimtext a-fade" data-at="where the gateway's" style="font-size:17px;margin-top:10px">the gateway's only way out</div>
+  </div>
+  <div class="lower">
+    <div class="card a-up" data-at="Releases are signed-0.3"><div class="boxlabel">Signed releases <span>deploying an earlier one is the rollback</span></div>
+      <div class="rels" data-fill="releases"></div>
+      <div class="a-up" data-at="and can be rolled" style="margin-top:14px"><span class="cmd" data-fill="deploycmd"></span></div></div>
+    <div class="card a-up" data-at="and a GitHub Actions-0.3"><div class="boxlabel">GitHub Actions gate <span>on every push</span></div>
+      <div class="jobs"><span class="job a-pop" data-at="and a GitHub Actions" style="--i:1"><span class="tick"></span>check</span><span class="job a-pop" data-at="and a GitHub Actions" style="--i:2"><span class="tick"></span>sast</span><span class="job a-pop" data-at="and a GitHub Actions" style="--i:3"><span class="tick"></span>secrets</span></div>
+      <div class="dimtext a-fade" data-at="runs on every" style="font-size:17px;margin-top:14px">lint, types, tests with a coverage floor, Semgrep, gitleaks, vulnerability scan, SBOM</div></div>
+  </div>
+  <div class="clone a-up" data-at="Releases are signed+1.2"><span class="boxlabel">From a clean clone</span>
+    <span class="cmd">make setup</span><span class="arrow">→</span><span class="cmd">make models</span><span class="arrow">→</span><span class="cmd">make hermes-install</span><span class="arrow">→</span><span class="cmd">make webui-install</span><span class="arrow">→</span><span class="cmd">make up</span><span class="arrow">→</span><span class="cmd">make check</span></div>
+</section>
+
+<!-- 3 to 10 and 13: live scenes; film.js builds the browser window and the notes beside it. -->
+<section class="scene live" id="s03_files"></section>
+<section class="scene live" id="s04_receipt">
+  <div class="native a-fade" data-at="CUT">
+    <div class="head"><div class="kicker">Workflow 1 · the files, as the user downloads them</div></div>
+    <div class="filetag a-down" data-at="CUT+0.2" style="left:96px;top:140px"><span class="dot"></span>brief.docx</div>
+    <div class="paper a-up" data-at="CUT+0.1" style="--dur:.9s"><img src="brief.png" data-at="CUT+0.3" alt=""></div>
+    <div class="filetag a-down" data-at="CUT+0.5" style="left:730px;top:178px"><span class="dot"></span>bids.xlsx <span class="dimtext" style="font-weight:500">formulas and their computed values</span></div>
+    <div class="sheet card a-left" data-at="CUT+0.4" data-fill="sheet"></div>
+    <div class="restored" style="display:flex;gap:14px">
+      <span class="chip a-pop" data-at="The brief holds" style="font-size:20px"><i style="background:var(--amber)"></i>Real names and amounts, restored on this machine</span>
+      <span class="chip a-pop" data-at="In the workbook" style="font-size:20px"><i></i>The total is a formula</span>
+      <span class="chip a-pop" data-at="The cloud model only" style="font-size:20px;border-color:var(--teal);color:var(--teal)"><i></i>The cloud model only ever wrote tokens</span>
+    </div>
+  </div>
+</section>
+<section class="scene live" id="s05_arabic"></section>
+<section class="scene live" id="s06_secret"></section>
+<section class="scene live" id="s07_sovereign"></section>
+<section class="scene live" id="s08_review"></section>
+<section class="scene live" id="s09_hostile_file"></section>
+<section class="scene live" id="s10_device_down">
+  <div class="native a-fade" data-at="CUT">
+    <div class="head"><div class="kicker">Failure 2 · the readiness probe</div><div class="title a-up" data-at="CUT+0.1">Down is reported as down, <em>then ready again</em></div></div>
+    <div class="term big a-up" data-at="CUT+0.1" data-term="probe1" style="left:56px;top:250px;width:880px;height:440px"></div>
+    <div class="term big a-up" data-at="and when the model-0.4" data-term="probe2" style="left:984px;top:250px;width:880px;height:440px"></div>
+    <div class="card stat a-up" data-at="CUT+2.8" style="position:absolute;left:56px;top:716px;width:880px;border-color:rgba(251,113,133,.6)">
+      <div class="big bad" style="font:800 46px var(--mono);letter-spacing:-.02em">device_model: false</div><p>The probe names the dependency that is down. Meanwhile, Sovereign turns are refused.</p></div>
+    <div class="card stat a-up" data-at="and when the model+2.9" style="position:absolute;left:984px;top:716px;width:880px;border-color:rgba(52,211,153,.6)">
+      <div class="big good" style="font:800 46px var(--mono);letter-spacing:-.02em">device_model: true</div><p>The same probe, after the model is started again.</p></div>
+  </div>
+</section>
+
+<!-- 11. Invalid input and overload -->
+<section class="scene" id="s11_bad_input">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Failure 3</div><div class="title a-up" data-at="0.2">Invalid input and <em>overload</em></div></div>
+  <div class="term a-up" data-at="0.3" data-term="failures" style="left:56px;top:250px;width:930px;height:640px"></div>
+  <div style="position:absolute;left:1018px;top:250px;width:846px;display:grid;gap:18px">
+    <div class="card stat a-left" data-at="Five malformed-0.3">
+      <div class="big num"><span data-count="5" data-at="Five malformed">0</span> / 5 <small>malformed requests</small></div>
+      <p>each answered with a <b>typed 400</b> error</p>
+      <div style="margin-top:12px;display:flex;gap:10px"><span class="chip mono">SH_BAD_JSON</span><span class="chip mono">SH_BAD_MESSAGES</span><span class="chip a-pop good" data-at="never a 500" style="border-color:rgba(52,211,153,.5)">0 × HTTP 500</span></div>
+    </div>
+    <div class="card stat a-left" data-at="Then one user-0.3">
+      <div class="big num"><span data-count="125" data-at="Then one user" data-dur="2.2">0</span> <small>calls in one minute, one user · limit 120</small></div>
+      <div class="meter" style="height:22px"><i data-w="96" data-at="Then one user" data-dur="2.2"></i><i class="bad" style="left:96%" data-w="4" data-at="The calls over"></i></div>
+      <p class="a-up" data-at="The calls over" style="font-size:22px;margin-top:14px"><b class="bad">5 × 429</b> with <b data-fill="retry">Retry-After</b> · the other 120 answered</p>
+    </div>
+    <div class="card stat a-left" data-at="while a second-0.3" style="display:flex;align-items:center;gap:16px"><span class="tick" style="width:34px;height:34px"></span>
+      <div><div style="font-size:26px;font-weight:700;letter-spacing:-.02em">A second user, at the same moment: 200</div><p style="margin-top:2px">the limit is per user</p></div></div>
+  </div>
+</section>
+
+<!-- 12. The attack battery -->
+<section class="scene" id="s12_adversarial">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Failures, systematically</div><div class="title a-up" data-at="0.2">The attack battery: <em data-fill="advcases"></em> on the running gateway</div></div>
+  <div class="card a-up" data-at="The attack battery-0.3" style="position:absolute;left:56px;top:250px;width:820px;padding:14px 26px 10px" data-fill="families"></div>
+  <div class="card a-up" data-at="The attack battery-0.1" style="position:absolute;left:908px;top:250px;width:956px;height:646px;padding:24px 28px">
+    <div style="display:flex;align-items:flex-end;justify-content:space-between">
+      <div><div class="stat" style="padding:0"><div class="big num good" style="font-size:96px"><span data-count data-fill="advcount" data-at="evasive layouts" data-until="All 73 pass">0</span><small data-fill="advof"></small></div></div>
+        <div class="dimtext" style="font-size:18px;margin-top:6px" data-fill="advrun"></div></div>
+      <span class="chip a-pop good" data-at="All 73 pass" style="font-size:22px;padding:12px 22px;border-color:var(--green)"><span class="tick"></span>all pass on the final build</span>
+    </div>
+    <div class="dots" data-fill="dots"></div>
+    <div style="display:flex;gap:12px;margin-top:22px;flex-wrap:wrap">
+      <span class="chip a-pop" data-at="With a provider down" style="font-size:19px"><i></i>Provider down: answered on this machine, or refused</span>
+      <span class="chip a-pop" data-at="It is never sent" style="font-size:19px;border-color:var(--teal);color:var(--teal)">never sent on unmasked</span>
+      <span class="chip a-pop" data-at="The first run" style="font-size:19px;border-color:var(--amber);color:var(--amber)"><i style="background:var(--amber)"></i>November: the first run found real leaks and crashes. Fixed.</span>
+    </div>
+  </div>
+</section>
+
+<section class="scene live" id="s13_operations"></section>
+
+<!-- 14. Recovery and rollback -->
+<section class="scene" id="s14_recovery">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Recovery and rollback</div><div class="title a-up" data-at="0.2">Backup, rollback, <em>crash recovery</em></div></div>
+  <div class="cols" style="top:250px;grid-template-columns:1fr 1fr 1.12fr">
+    <div class="card a-up" data-at="An encrypted backup-0.3" style="padding:24px 26px;height:610px">
+      <div class="boxlabel">Backup and restore drill</div>
+      <div class="rail" style="position:static;width:auto"><div class="steps" style="margin-top:16px">
+        <div class="step a-up" data-at="An encrypted backup"><b>Encrypted backup</b><span data-fill="backup"></span></div>
+        <div class="step a-up" data-at="is restored into"><b>Restored into a temporary folder</b><span data-fill="restore"></span></div>
+        <div class="step green a-up" data-at="and the audit chain"><b>Audit chain verified</b><span>every event's hash links to the one before</span></div>
+      </div></div>
+      <div class="stat a-up" data-at="and the audit chain+0.2" style="padding:18px 0 0"><div class="big num good"><span data-count data-fill="events" data-at="and the audit chain+0.2" data-dur="1.6">0</span></div><p>audit events, chain valid · <b class="good" data-fill="drill"></b></p></div>
+    </div>
+    <div class="card a-up" data-at="Releases are signed-0.3" style="padding:24px 26px;height:610px">
+      <div class="boxlabel">Signed releases</div>
+      <div data-fill="rellist" style="margin-top:14px;display:grid;gap:9px"></div>
+      <div class="rail" style="position:static;width:auto"><div class="steps" style="margin-top:14px">
+        <div class="step a-up" data-at="The drill is in"><b>Rollback drill: back to the first release in 52 s</b><span>then forward again to the latest</span></div>
+        <div class="step amber a-up" data-at="That drill also"><b>The drill found a real defect</b><span>a second release could not be deployed · fixed on 11 December</span></div>
+      </div></div>
+    </div>
+    <div class="card a-up" data-at="Last, a crash-0.3" style="padding:24px 26px;height:610px">
+      <div class="boxlabel" style="justify-content:space-between">Crash drill · SIGKILL mid-stream <b class="good num" style="font-size:22px;letter-spacing:0"><span data-count data-fill="crashn" data-at="a gateway killed" data-until="end-1.5">0</span><span data-fill="crashof"></span></b></div>
+      <div data-fill="crash" style="margin-top:16px;display:grid;gap:9px;font-size:18.5px;line-height:1.3"></div>
+    </div>
+  </div>
+</section>
+
+<!-- 15. Tests and the CI gate -->
+<section class="scene" id="s15_tests">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Tests and the CI gate</div><div class="title a-up" data-at="0.2">One gate, on this machine and on <em>every push</em></div></div>
+  <div class="term a-up" data-at="0.3" data-term="check" style="left:56px;top:250px;width:860px;height:646px"></div>
+  <div style="position:absolute;left:948px;top:250px;width:916px">
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <span class="chip a-pop" data-at="the formatter"><i></i>ruff format</span><span class="chip a-pop" data-at="the linter"><i></i>ruff check</span>
+      <span class="chip a-pop" data-at="mypy on every"><i></i>mypy, every module</span><span class="chip a-pop" data-at="and the offline suite"><i></i>offline suite</span>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-top:18px">
+      <div class="card stat a-up" data-at="and the offline suite"><div class="big num"><span data-count="938" data-at="and the offline suite" data-dur="1.8">0</span></div><p>offline tests</p></div>
+      <div class="card stat a-up" data-at="plus a check"><div class="big num good"><span data-count data-fill="passed" data-at="plus a check" data-dur="1.6">0</span></div><p>checks passed, result files included</p></div>
+      <div class="card stat a-up" data-at="with a coverage floor"><div class="big num"><span data-count="86" data-at="with a coverage floor">0</span><small>%</small></div><p>statement coverage · floor in CI</p></div>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:18px">
+      <span class="chip a-pop" data-at="unit tests">unit</span><span class="chip a-pop" data-at="integration tests">integration, fake providers</span>
+      <span class="chip a-pop" data-at="property tests">property</span><span class="chip a-pop" data-at="and contract tests">contract</span><span class="chip a-pop" data-at="plus a check">every result file</span>
+    </div>
+    <div class="card a-up" data-at="The same gate-0.3" style="margin-top:20px;padding:20px 24px">
+      <div class="boxlabel">GitHub Actions <span data-fill="cirun"></span></div>
+      <div class="jobs" data-fill="cijobs"></div>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:14px">
+        <span class="chip a-pop" data-at="with a coverage floor">coverage floor</span><span class="chip a-pop" data-at="Semgrep">Semgrep</span><span class="chip a-pop" data-at="gitleaks">gitleaks</span>
+        <span class="chip a-pop" data-at="a vulnerability scan">vulnerability scan</span><span class="chip a-pop" data-at="and a bill">bill of materials</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 16. Results against the proposal's targets -->
+<section class="scene" id="s16_results">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Results against the proposal's targets</div><div class="title a-up" data-at="0.2">A frozen, held-out set of <em>1,000 requests</em></div></div>
+  <div class="cols" style="top:244px;grid-template-columns:1.12fr 1.05fr .83fr">
+    <div>
+      <div class="grp good a-wipe" data-at="Met: every-0.2">Met</div>
+      <div class="res card met a-up" data-at="every request at"><h5>Recognised at Confidential or above <span>FR1 · target ≥ 99%</span></h5><div class="v num good"><span data-count="752" data-at="every request at" data-dur="1.4">0</span> / 752</div></div>
+      <div class="res card met a-up" data-at="Restoration was exact"><h5>Restoration <span>FR3 · target 100%</span></h5><div class="v num good">1,731 / 1,731 <small>tokens exact</small></div></div>
+      <div class="res card met a-up" data-at="Masked answers scored"><h5>Answer quality, masked <span>NFR2 · ≥ 90% of baseline</span></h5><div class="v num good"><span data-count="97.2" data-dp="1" data-at="Masked answers scored">0</span>% <small>against 95.7% unmasked</small></div></div>
+      <div class="res card met a-up" data-at="The 95th percentile"><h5>Latency, 95th percentile <span>NFR3 · target ≤ 20 s</span></h5><div class="v num good"><span data-count="4.2" data-dp="1" data-at="The 95th percentile">0</span> s</div>
+        <div class="meter" style="height:10px;margin-top:8px"><i data-w="21" data-at="The 95th percentile"></i><u style="left:calc(100% - 3px)"></u></div></div>
+      <div class="res card met a-up" data-at="And twenty sessions"><h5>20 sessions for 30 minutes <span>NFR4 · &lt; 1% errors</span></h5><div class="v num good">1,817 / 1,817 <small>0 errors</small></div></div>
+    </div>
+    <div>
+      <div class="grp bad a-wipe" data-at="Not met: the-0.2">Not met</div>
+      <div class="res card miss a-up" data-at="and 31 of-0.3"><h5>Disclosure <span>NFR1 · target 0</span></h5><div class="v num bad"><span data-count="31" data-at="and 31 of-0.3">0</span> <small>of 3,613 values left this machine whole</small></div>
+        <p class="a-fade" data-at="Most were Arabic">Mostly Arabic names after an attached “and”.</p>
+        <p class="a-fade" data-at="The rule was fixed">Rule fixed: <b>9</b> still leave on those requests <span class="warn">(post hoc)</span></p></div>
+      <div class="res card miss a-up" data-at="Arabic span recall-0.2"><h5>Arabic span recall <span>FR2 · target 99%</span></h5><div class="v num bad"><span data-count="98.3" data-dp="1" data-from="90" data-at="Arabic span recall">0</span>%</div>
+        <div class="meter" style="margin-top:8px"><i class="warn" data-w="66" data-at="Arabic span recall"></i><u style="left:80%"></u></div><p>scale 95 to 100%; the line is the target</p></div>
+      <div class="res card miss a-up" data-at="False positives were-0.2"><h5>False positives <span>G3 · target ≤ 10%</span></h5><div class="v num bad"><span data-count="25.4" data-dp="1" data-at="False positives were">0</span>% <small>of masked values, held-out set</small></div>
+        <div class="meter" style="margin-top:8px"><i class="bad" data-w="63.5" data-at="False positives were"></i><u style="left:25%"></u></div><p>scale 0 to 40%; the line is the target</p></div>
+    </div>
+    <div>
+      <div class="grp dimtext a-wipe" data-at="Not built: image-0.2">Not built</div>
+      <div class="res card na a-up" data-at="image pixel redaction-0.2"><h5>Images <span>FR2</span></h5><div class="v" style="font-size:27px">Pixel redaction</div></div>
+      <div class="res card na a-up" data-at="and the canary-0.2"><h5>Release <span>G8</span></h5><div class="v" style="font-size:27px">Canary</div></div>
+      <div class="grp dimtext a-wipe" data-at="Two targets need-0.2" style="margin-top:22px">Needs a pilot with users</div>
+      <div class="res card na a-up" data-at="Two targets need"><h5>Availability <span>NFR5</span></h5><div class="v" style="font-size:27px">≥ 99% over weeks</div></div>
+      <div class="res card na a-up" data-at="Two targets need+0.25"><h5>Task time <span>NFR8</span></h5><div class="v" style="font-size:27px">vs manual redaction</div></div>
+    </div>
+  </div>
+  <div class="src a-fade" data-at="1.5">docs/EVALUATION.md §0: one row per target, with its evidence</div>
+</section>
+
+<!-- 17. What changed since the Initial Implementation -->
+<section class="scene" id="s17_changes">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">Since the Initial Implementation</div><div class="title a-up" data-at="0.2">What changed since <em>12 November</em></div></div>
+  <div class="then card a-right" data-at="Then: one-0.3"><div class="boxlabel" style="color:var(--muted)">Then · Initial Implementation</div>
+    <ul style="margin-top:14px"><li class="a-up" data-at="one user, and-0.1">One user</li><li class="a-up" data-at="and Core42 saw">Core42 saw every turn</li></ul></div>
+  <div class="nowcol card a-left" data-at="Now: several-0.3" style="border-color:rgba(45,212,191,.5)"><div class="boxlabel">Now · final build</div>
+    <ul>
+      <li class="a-up" data-at="several users"><span class="tick"></span>Several users in Open WebUI</li>
+      <li class="a-up" data-at="a model on the"><span class="tick"></span>A model on the device</li>
+      <li class="a-up" data-at="office files"><span class="tick"></span>Office files made by the agent</li>
+      <li class="a-up" data-at="a sandboxed parser"><span class="tick"></span>A sandboxed parser</li>
+      <li class="a-up" data-at="a signed policy"><span class="tick"></span>A signed policy</li>
+      <li class="a-up" data-at="tracing and alerts"><span class="tick"></span>Tracing and alerts</li>
+      <li class="a-up" data-at="the container with"><span class="tick"></span>Container with an egress proxy</li>
+      <li class="a-up" data-at="signed releases and"><span class="tick"></span>Signed releases and backups</li>
+      <li class="a-up" data-at="the frozen evaluation"><span class="tick"></span>The frozen evaluation set</li>
+      <li class="a-up" data-at="and a wider"><span class="tick"></span>A wider CI gate</li>
+    </ul></div>
+  <div class="fall card a-up" data-at="Rows marked-0.3"><div class="big num"><span class="dimtext">17</span><span class="arrow a-fade" data-at="fell from 17+0.4"> → </span><span class="good a-pop" data-at="fell from 17+0.6" style="display:inline-block">5</span></div>
+    <div><div style="font-size:25px;font-weight:700;letter-spacing:-.02em;line-height:1.2">matrix rows marked<br>Not implemented</div><div class="dimtext" style="font-size:17px;margin-top:6px">docs/TRACEABILITY.md §0</div></div></div>
+  <div class="resp card a-up" data-at="The response table-0.3"><div class="boxlabel">Response to the Initial Implementation's evaluation</div>
+    <div style="font-size:24px;font-weight:600;margin-top:14px;letter-spacing:-.015em">Each recorded weakness: what changed, and where the evidence is.</div>
+    <div style="display:flex;gap:12px;margin-top:14px;align-items:center"><span class="chip a-pop" data-at="and says which" style="border-color:var(--amber);color:var(--amber)"><i style="background:var(--amber)"></i>the ones still open are marked open</span><span class="dimtext" style="font-size:17px">docs/TRACEABILITY.md §0b</span></div></div>
+</section>
+
+<!-- 18. What is not built; close -->
+<section class="scene" id="s18_close">
+  <div class="head"><div class="kicker a-wipe" data-at="0.1">What is not built</div><div class="title a-up" data-at="0.2">Said <em>plainly</em></div></div>
+  <div class="notbuilt">
+    <span class="chip a-pop" data-at="single sign-on">Single sign-on</span><span class="chip a-pop" data-at="a secrets manager">A secrets manager</span><span class="chip a-pop" data-at="the GPU host">The GPU host</span>
+    <span class="chip a-pop" data-at="image pixel redaction">Image pixel redaction</span><span class="chip a-pop" data-at="and blind human">Blind human reviewers</span>
+    <span class="chip a-pop" data-at="And the models are" style="border-style:solid;border-color:var(--amber);color:var(--amber)">The models are stand-ins</span>
+  </div>
+  <div class="verbs">
+    <div class="card a-up" data-at="masks every model-0.2"><h3>Masks</h3><p>every model call, on this machine</p></div>
+    <div class="card a-up" data-at="sends only tokens-0.2"><h3>Sends</h3><p>only tokens to the cloud model</p></div>
+    <div class="card a-up" data-at="restores the answer-0.2"><h3>Restores</h3><p>the answer by code, from an encrypted vault</p></div>
+    <div class="card a-up" data-at="and fails closed-0.2"><h3>Fails closed</h3><p>no silent fallback to a provider</p></div>
+  </div>
+  <div class="final"><div class="line a-up" data-at="Where a target">Where a target is not met, the documents say so, with the evidence.</div>
+    <div class="thanks a-blur" data-at="Thank you-0.2">Thank you</div>
+    <small class="a-fade" data-at="Thank you+0.3">docs/SUBMISSION.md · docs/EVALUATION.md · docs/TRACEABILITY.md · docs/AI_USAGE.md</small></div>
+</section>
+
+<div id="hud">
+  <div id="brand"><svg viewBox="0 0 64 64"><path fill="rgba(45,212,191,.16)" stroke="#2dd4bf" stroke-width="3.4" stroke-linejoin="round" d="M32 5 54 13V30C54 44 45 54 32 59 19 54 10 44 10 30V13Z"/><path fill="none" stroke="#2dd4bf" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" d="m21 32 8 8 15-16"/></svg>Secure Hermes<small id="build"></small></div>
+  <div id="chapter"><b></b><span></span></div>
+  <div id="caption"><p></p></div>
+  <div id="progress"><i></i></div>
+</div>
+</div>
+<script src="data.js"></script>
+<script src="film.js"></script>
+</body>
+</html>

@@ -75,13 +75,16 @@ TXT
 # 2. The implementation report: the author's own files, copied as they are.
 if ls "$ROOT"/docs/final-report/*.pdf >/dev/null 2>&1; then
   cp "$ROOT"/docs/final-report/*.pdf "$OUT/02_Implementation_Report/"
-  cp "$ROOT"/docs/final-report/*.docx "$OUT/02_Implementation_Report/" 2>/dev/null || true
+  for f in "$ROOT"/docs/final-report/*.docx; do  # the report's Word file, never the empty template
+    case "$f" in *Report_Template_headings_only.docx | *'*.docx') ;; *) cp "$f" "$OUT/02_Implementation_Report/" ;; esac
+  done
 else
   cat > "$OUT/02_Implementation_Report/PUT_THE_REPORT_HERE.txt" <<TXT
 The implementation report is written by the author (the brief does not allow AI tools for any
 part of it). Save it as docs/final-report/Secure_Hermes_Final_Report.pdf (and .docx), then run
 make submission again. Structure: brief §6.1, nine sections; the main body within the page limit,
-everything else in labelled appendices.
+everything else in labelled appendices. docs/final-report/ has a Word file with the headings only
+and a material/ folder (figures, the table of targets and results).
 TXT
   echo "note: no report in docs/final-report/ yet; a placeholder was written"
 fi

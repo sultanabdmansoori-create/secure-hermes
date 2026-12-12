@@ -999,14 +999,18 @@ Alice; Bob's checks used his own session token against Open WebUI's API. The fil
 The pipe's attachment path is now also driven by the scenario suite (`pipe-attachment`, §6c),
 so it no longer depends on a check by hand.
 
-**Final build, 11 December.** The same walk through the browser is now a script
-(`demo/record.py`, Playwright driving Open WebUI on release `c6eeda237cb6`), and its recording is
-the demo video: files in and out (a Word memo and a CSV; `brief.docx` and `bids.xlsx` made; 18
-values masked), an Arabic memo, a Secret request (local lane, the cloud lane not used), a Sovereign
-request (answered on the device), approval of an answer, a second user who sees none of the
-first user's chats, an executable refused, and a Sovereign request refused while the on-device
-model was stopped. That last case found a defect in the interface (AI_USAGE item 115), fixed
-before the recording. Frames of it are in the README.
+**Final build, 11 and 12 December.** The same walk through the browser is now a script
+(`demo/record.py`, Playwright driving Open WebUI on release `c6eeda237cb6`). It was run on
+11 December and again on 12 December, and the second run is the live part of the demo film: files
+in and out (a Word memo and a CSV; `brief.docx` and `bids.xlsx` made; 18 values masked on the
+first run and 20 on the second), an Arabic memo, a Secret request (local lane, the cloud lane not
+used), a Sovereign request (answered on the device), approval of an answer, a second user who sees
+none of the first user's chats, an executable refused, and a Sovereign request refused while the
+on-device model was stopped. That last case found a defect in the interface (AI_USAGE item 115),
+fixed before the recording. The executable is refused by its type before it is opened and the
+user is told so ("tool.exe: executable programs are refused."); the rest of the turn is still
+answered, without the file, which the first narration of the demo misdescribed (AI_USAGE item
+120). Frames of the first run are in the README.
 
 **User-friendliness was not measured with users.** Nobody but the author has used the system:
 there is no user study, no task-time measurement (NFR8) and no accessibility review. What exists

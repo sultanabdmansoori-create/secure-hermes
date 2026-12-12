@@ -68,7 +68,7 @@ Across the 97 rows below: **34 Completed, 31 Modified, 25 Partial, 2 Simulated,
 ## 0. What changed since the Initial Implementation
 
 The Initial Implementation was submitted on 12 November 2026 (commit `a55ebe1`, 40 commits). The
-final code is 50 commits later (commit `20af746`, 90 commits in all; the commits after it change only documents, the demo's narration text and result logs). Statuses in this matrix moved as follows:
+final code is 50 commits later (commit `20af746`, 90 commits in all; the commits after it change only documents, the demo's scripts and narration, the script that builds the submission folder, and result logs; nothing under `secure_hermes/` or `tests/`). Statuses in this matrix moved as follows:
 
 | Status | Initial Implementation (12 Nov) | Final (11 Dec) |
 |---|---|---|

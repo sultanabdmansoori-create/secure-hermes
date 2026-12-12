@@ -44,7 +44,7 @@ Deliverable; [docs/SUBMISSION.md](docs/SUBMISSION.md) maps every item of the bri
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | The architecture as built: the deployed system, trust boundary, state machine, sequence, capacity, code map |
 | [docs/EVALUATION.md](docs/EVALUATION.md) | Tests and measured privacy, utility, level accuracy, latency, load, cost; every run with its file |
 | [docs/AI_USAGE.md](docs/AI_USAGE.md) | Contribution and AI-usage declaration |
-| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | The recorded demo: contents with times, the narration, how it was recorded on the running system |
+| [docs/DEMO_SCRIPT.md](docs/DEMO_SCRIPT.md) | The recorded demo: contents with times, the narration, how it was recorded on the running system and what is drawn |
 | [experiments/](experiments/README.md) | The §L validation experiments (EXP-1, EXP-2) and the synthetic dataset generator |
 
 ## Results at a glance
@@ -273,7 +273,7 @@ see anyone else's chats, files or privacy receipts; the admin cannot open users'
 
 ![Open WebUI: a Sovereign turn refused while the on-device model is stopped; nothing was sent to a model](docs/images/openwebui-refused.jpg)
 
-The three pictures are frames of the recorded demo (11 December 2026, release `c6eeda237cb6`).
+The three pictures are frames of the demo's first recording (11 December 2026, release `c6eeda237cb6`).
 
 | Feature | How it works |
 |---|---|
@@ -618,7 +618,7 @@ tests/                unit, integration, property, contract, failure and live te
 scripts/              up/down, Hermes install, Open WebUI setup, on-device model, SIEM export, policy verification,
                       releases, backups, dependency audit, evaluations (frozen set too), stress, scenarios, files in and out, load, smoke, demo files
 eval/                 the labelled level set; eval/frozen/: the frozen, held-out set of 1,000 requests and its generator
-demo/                 the scripts that recorded the demo video on the running system (narration, browser capture, captions, assembly)
+demo/                 the scripts that made the demo film: narration timing, the recorder of the live scenes, the animated page, the renderer
 models/               the on-device model's GGUF files (not committed; see Requirements)
 experiments/          §L experiments and the synthetic dataset generator
 results/              evaluation outputs referenced by docs/EVALUATION.md

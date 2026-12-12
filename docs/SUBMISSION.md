@@ -2,7 +2,7 @@
 
 **Project:** Secure Hermes: Mask Locally, Reason Globally. A privacy gateway between Hermes Agent and cloud LLMs.
 **Author:** Sultan Almansoori (one-person project) · MBZUAI, AI in Production · Final deliverable, December 2026.
-**Repository:** https://github.com/sultanabdmansoori-create/secure-hermes (branch `main`). The repository is private; the submission folder holds a zip of it **with its Git history**.
+**Repository:** https://github.com/sultanabdmansoori-create/secure-hermes (branch `main`). The repository is public; the submission folder also holds a zip of it **with its Git history**.
 
 Earlier deliverables: the Proposal and Architecture document (*Mask Locally, Reason Globally*,
 25 October 2026) and the Initial Implementation (12 November 2026, commit `a55ebe1`).
@@ -20,7 +20,7 @@ from the committed repository.
 | 4 | Proposal-to-implementation traceability matrix | `04_Proposal_to_Implementation_Matrix.pdf` | `docs/TRACEABILITY.md`: §0 what changed since the Initial Implementation, §0b the response table, §1–§12 the 97 rows |
 | 5 | README and setup instructions | `05_README_Setup_and_Usage.pdf` | `README.md` |
 | 6 | Testing and evaluation evidence | `06_Testing_and_Evaluation/` | `docs/EVALUATION.md` (§0: the final build against the proposal's targets, met or not met), `tests/`, `results/` |
-| 7 | Recorded demo | `07_Demo/`: `Secure_Hermes_Final_Demo.mp4` (9 to 10 minutes, captions burnt in and as `.srt`) and `Demo_Script.pdf` (contents with times, the narration, how it was made and what is disclosed) | `docs/DEMO_SCRIPT.md`; the scripts that recorded it on the running system are in `demo/` |
+| 7 | Recorded demo | `07_Demo/`: `Secure_Hermes_Final_Demo.mp4` (under 10 minutes: live scenes recorded on the running system and animated scenes drawn from its data; captions on screen and as `.srt`) and `Demo_Script.pdf` (contents with times, the narration, how it was made and what is disclosed) | `docs/DEMO_SCRIPT.md`; the scripts that recorded and rendered it are in `demo/` |
 | 8 | Contribution and AI-usage declaration | `08_Contribution_and_AI_Usage_Declaration.pdf` | `docs/AI_USAGE.md` |
 
 Reference material is in `09_Reference/`: every implementation decision with its reason and cost
@@ -42,7 +42,7 @@ document as submitted.
 | §4.3 | Error handling | README "Failure behaviour" (a table of every failure and what the turn does); typed `SH_` error codes; ADR-41 |
 | §4.3 | Configuration and security (authentication, input validation, least privilege) | `.env.example`, `config/policy.json` (signed, hot-reloaded), `config/models.json`; provider keys only in the gateway process (ADR-29); no credentials in the repository (gitleaks in CI, `tests/test_results_hygiene.py`). Authentication: a key on every gateway and portal route but health and metrics, compared in constant time; operator routes need a separate key (`docs/API.md`). Input validation: typed 4xx for every malformed body, message and file. Least privilege: Hermes holds no provider key, each user's agent tools are confined to that user's folder, documents are parsed in a sandboxed worker without network, every service binds to loopback, and in the container option the gateway's only route out is an allow-listing proxy |
 | §4.3 | Pinned dependencies | `requirements.lock`, `requirements-runtime.lock` (with hashes), `requirements-semgrep.lock`; the base image by digest; Hermes by commit; CI actions by commit; model files by SHA-256 |
-| §4.3 | Version control; tests in CI | 90 commits up to the final code, 40 of them at the Initial Implementation (`git log`); `.github/workflows/ci.yml` on every push, green on the final code (run 48768792849, commit `20af746`). The commits after it record the release cut from that code, the regression runs on it and the demo (documents, result files and the demo recorder; nothing under `secure_hermes/` changes), and CI is green on them too (run 48776367851 on `8ddf7a8`) |
+| §4.3 | Version control; tests in CI | 90 commits up to the final code, 40 of them at the Initial Implementation (`git log`); `.github/workflows/ci.yml` on every push, green on the final code (run 48768792849, commit `20af746`). The commits after it record the release cut from that code, the regression runs on it and the demo (documents, result files and the demo recorder; nothing under `secure_hermes/` changes), and CI is green on them too (run 48776367851 on `8ddf7a8`, 48776874224 on `9401c3f`). The commit after those holds the demo film's scripts and its documents |
 | §4.4 | Final architecture diagram of the deployed system | `docs/diagrams/architecture.png`; `docs/ARCHITECTURE.md` (deployment table, trust boundary, what crosses each boundary, state machine, sequence, capacity and scaling) |
 | §4.5 | Unit, integration, end-to-end, failure-case tests | EVALUATION §1 lists every test file and what it covers; failure cases: `tests/test_failure_paths.py`, `tests/test_egress.py`, `tests/test_device_model.py`, `tests/test_sh_docs.py`; end to end: `scripts/scenarios.py`, `stress.py`, `e2e_artifacts.py`, `adversarial.py` |
 | §4.5 | Performance: latency, throughput, resource use | EVALUATION §0 and §4: latency percentiles; throughput in a 30-minute load test at 20 sessions and in a 40-session burst; memory, CPU and disk of each part on the deployment host (§4 "Resource use") |
